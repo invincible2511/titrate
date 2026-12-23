@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "titrate-ai"
-version = "0.3.0"
+version = "0.4.0.dev0"
 description = "Exactly enough context: tested AI skills that load only when a task needs them."
 readme = "README.md"
 requires-python = ">=3.11"
