@@ -7,6 +7,30 @@ Claude Code can use Titrate in two ways. You can use both.
 | **Router hook** | On each request, Burette suggests a skill when one clearly fits | 0 tokens, about 40 per suggestion |
 | **MCP tools** | Claude can search for a skill and read it when it thinks one would help | about 300 tokens |
 
+## As a Claude Code plugin
+
+The plugin needs [uv](https://docs.astral.sh/uv/). Run this inside Claude Code:
+
+```text
+/plugin install titrate --marketplace invincible2511/titrate
+```
+
+or this in a terminal:
+
+```bash
+claude plugin install titrate --marketplace invincible2511/titrate
+```
+
+The plugin adds both the router hook and the MCP tools, and nothing else: no skills are loaded up front. It runs a released `titrate-ai` package through `uvx`, which downloads it once, when the next Claude Code session starts. Without uv, every request shows a hook error and `/mcp` lists the server as failed; use `titrate install` below instead.
+
+To limit suggestions to some [skill packs](choose-packs.md), run this once in a terminal:
+
+```bash
+uvx --from titrate-ai==0.3.0 titrate install --no-hook --no-mcp --packs teacher,student
+```
+
+Use the plugin or `titrate install`, not both: with both, every hint and both MCP tools come twice, and `titrate doctor` says so. If you used `titrate install` before, run `titrate uninstall --keep-data` first. Remove the plugin with `/plugin uninstall titrate@titrate`.
+
 ## Automatic setup
 
 ```bash

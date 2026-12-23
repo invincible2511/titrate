@@ -1,0 +1,12 @@
+{
+  "name": "titrate",
+  "owner": {"name": "invincible2511"},
+  "description": "Titrate: tested AI skills that load only when a task needs them.",
+  "plugins": [
+    {
+      "name": "titrate",
+      "source": "./plugins/titrate",
+      "description": "Points Claude to the right skill when a request needs one, and lets it find and read skills on demand."
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uvx",
+            "args": ["--from", "titrate-ai[mcp]==0.3.0", "titrate", "hook", "claude-code"],
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

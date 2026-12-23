@@ -49,6 +49,22 @@ def test_detects_a_hook_and_an_mcp_server_from_parsed_settings(home):
     assert connections["Cursor MCP"] is False
 
 
+def test_detects_the_plugin_and_warns_when_install_also_connects_claude_code(home):
+    write(home / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"titrate@titrate": True, "other@x": True}}))
+    connections = doctor.detect_connections(home)
+    assert connections["Claude Code plugin"] is True and not doctor.doubled(connections)
+    write(home / ".claude" / "settings.json", json.dumps({
+        "enabledPlugins": {"titrate@titrate": True},
+        "hooks": {"UserPromptSubmit": [{"hooks": [{"command": "/x/titrate", "args": ["hook", "claude-code"]}]}]}}))
+    assert doctor.doubled(doctor.detect_connections(home))
+    assert "both connect Claude Code" in doctor.render(doctor.report(home))
+
+
+def test_a_disabled_plugin_is_not_a_connection(home):
+    write(home / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"titrate@titrate": False}}))
+    assert doctor.detect_connections(home)["Claude Code plugin"] is False
+
+
 def test_the_word_titrate_elsewhere_is_not_a_connection(home):
     write(home / ".cursor" / "mcp.json", json.dumps({"mcpServers": {"other": {"args": ["titrate"]}}, "note": "titrate"}))
     assert doctor.detect_connections(home)["Cursor MCP"] is False

@@ -49,7 +49,8 @@ def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
     from .install import claude_dir, mcp_targets
 
     found = {"Claude Code hook": ("hook", [claude_dir(home) / "settings.json", claude_dir(home) / "settings.local.json"]),
-             "Claude Code MCP": ("mcp", [home / ".claude.json"])}
+             "Claude Code MCP": ("mcp", [home / ".claude.json"]),
+             "Claude Code plugin": ("plugin", [claude_dir(home) / "settings.json"])}
     for target in mcp_targets(home, "titrate"):
         found[f"{target['tool']} MCP"] = ("mcp", [target["file"], *([target["unless"]] if target.get("unless") else [])])
     return found
@@ -95,7 +96,10 @@ def detect_tools(home: Path) -> list[dict]:
 
 
 def _mentions_titrate(data, kind: str) -> bool:
-    """Walk parsed settings: an MCP server named titrate, or a hook command that runs `titrate hook`."""
+    """Walk parsed settings: an MCP server named titrate, a hook command that runs `titrate hook`, or the plugin."""
+    if kind == "plugin":
+        enabled = data.get("enabledPlugins") if isinstance(data, dict) else None
+        return isinstance(enabled, dict) and any(k.startswith("titrate@") and v for k, v in enabled.items())
     stack = [data]
     while stack:
         item = stack.pop()
@@ -114,6 +118,12 @@ def _mentions_titrate(data, kind: str) -> bool:
     return False
 
 
+def doubled(connections: dict[str, bool]) -> bool:
+    """True when the Claude Code plugin and a `titrate install` hook or MCP entry are both connected."""
+    return connections.get("Claude Code plugin", False) and (
+        connections.get("Claude Code hook", False) or connections.get("Claude Code MCP", False))
+
+
 def detect_connections(home: Path) -> dict[str, bool]:
     result = {}
     for label, (kind, files) in connection_files(home).items():
@@ -128,7 +138,7 @@ def detect_connections(home: Path) -> dict[str, bool]:
             try:
                 found = _mentions_titrate(json.loads(text), kind)
             except ValueError:   # not plain JSON (comments, for example): fall back to a text search
-                found = ("titrate hook" if kind == "hook" else '"titrate"') in text
+                found = {"hook": "titrate hook", "mcp": '"titrate"', "plugin": '"titrate@'}[kind] in text
             if found:
                 result[label] = True
                 break
@@ -200,6 +210,9 @@ def render(data: dict) -> str:
     lines += ["", "Titrate connected"]
     connected = [k for k, v in data["connections"].items() if v]
     lines += [f"  {k}" for k in connected] or ["  nowhere yet"]
+    if doubled(data["connections"]):
+        lines.append("  The plugin and `titrate install` both connect Claude Code, so hints and MCP tools come twice;"
+                     " keep one (`titrate uninstall --keep-data` leaves only the plugin).")
     lines += ["", f"Router cache: {data['cache_bytes'] // 1024} KB in {data['cache_folder']}"]
     if "budget" in data:
         b = data["budget"]
