@@ -54,10 +54,10 @@ def test_near_misses_rarely_load_a_skill(result):
 # can flatter the router over time. The held-out set was written from the skill descriptions alone, never sees an
 # example, and is used only to measure, so it is the fairest check of wording the router has never seen.
 #
-# Floors are the 0.3.0 release on the same requests, rounded down, so no release can be less accurate than that one.
-# One exception: on the held-out set 0.3.0 made 4 wrong hints and 0.4.0 makes 5 while giving 8 more right ones, so
-# its precision floor (0.96) allows about three more wrong hints than today. No-skill fires: at most 0.3.0's 4 of 60
-# on dev, and at most 1 of 34 on held-out, where 0.3.0 fired on none.
+# Floors are the 0.3.0 release on the same requests, rounded down, so no release can be less accurate than that one,
+# with two exceptions on the held-out set. Precision: 0.3.0 made 4 wrong hints and 0.4.0 makes 5 while giving 8 more
+# right ones, so the floor (0.96) allows about three more wrong hints than today. No-skill fires: 0.3.0 fired on none
+# of 34 and the floor allows one. On dev, no-skill fires stay at or below 0.3.0's 4 of 60.
 #   dev      0.3.0: precision 0.858, recall 0.534, top-3 0.848   0.4.0: 0.906, 0.618, 0.892, fires on 4 of 60 none
 #   held-out 0.3.0: precision 0.979, recall 0.714, top-3 0.977   0.4.0: 0.975, 0.745, 0.985, fires on 0 of 34 none
 EVALS = Path(__file__).resolve().parent.parent / "library" / "evals"

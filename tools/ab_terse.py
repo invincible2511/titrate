@@ -271,16 +271,18 @@ def main(argv: list[str] | None = None) -> int:
     decide_items = decision_requests(root, known)
     decided = score(decide_items, run(decide_items, {"plain": listing(skills, None), "terse": listing(skills, terse)},
                                       ask, args.cache, identity), skills, terse)
+    if args.write and decided["compared"] < MIN_ANSWERED * decided["requests"]:
+        # Checked before the held-out phase, so a run that cannot be written costs no more calls.
+        print(f"error: only {decided['compared']} of {decided['requests']} trigger and dev requests were answered "
+              f"under both listings (plain {decided['accuracy']['plain']:.1%}, all terse "
+              f"{decided['accuracy']['terse']:.1%} on those); nothing written", file=sys.stderr)
+        return 1
     use = {r["skill"]: r["use"] for r in decided["per_skill"]}
     chosen = {name: entry for name, entry in terse.items() if use.get(name) == "terse"}
     measure_items = measure_requests(root, known)
     measured = score(measure_items, run(measure_items, {"plain": listing(skills, None), "chosen": listing(skills, chosen)},
                                         ask, args.cache, identity), skills, {})
     if args.write:
-        if decided["compared"] < MIN_ANSWERED * decided["requests"]:
-            print(f"error: only {decided['compared']} of {decided['requests']} requests were answered under both "
-                  "listings; nothing written", file=sys.stderr)
-            return 1
         write_terse(terse_path, use)
     result = {"decide": decided, "measure": {k: measured[k] for k in ("accuracy", "compared", "requests")},
               "listing_tokens": decided["listing_tokens"], "terse_wins": decided["terse_wins"]}

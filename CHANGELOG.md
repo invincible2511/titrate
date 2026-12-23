@@ -13,7 +13,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Changed
 
 - Bundled skills now come with twelve example requests each instead of six, which Burette learns everyday wording from. Four skill descriptions now use everyday wording. On a new held-out set of 293 requests, written from the skill descriptions alone and used only to measure: recall 71.4% to 74.5%, top-3 97.7% to 98.5%, precision 97.9% to 97.5% (one more wrong hint, eight more right ones), and no hints on requests that need no skill. 96 of 100 skills now pass the audit, up from 77 of 102.
-- The earlier held-out set is now the dev set (`evals/dev/`): it informed which skills to sharpen, so it no longer counts as held out. On it: precision 85.8% to 90.6%, recall 53.4% to 61.8%, top-3 84.8% to 89.2%. Accuracy tests guard both sets against falling below 0.3.0.
+- The earlier held-out set is now the dev set (`evals/dev/`): it informed which skills to sharpen, so it no longer counts as held out. On it: precision 85.8% to 90.6%, recall 53.4% to 61.8%, top-3 84.8% to 89.2%. Accuracy tests keep both sets at or above 0.3.0, except that held-out precision may fall to 96% and one held-out request that needs no skill may get a hint.
 
 ### Removed
 

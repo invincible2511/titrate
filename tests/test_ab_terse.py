@@ -152,6 +152,10 @@ def test_held_out_answers_never_change_the_decision(main_run, monkeypatch):
 
 def test_write_refuses_a_run_where_most_requests_went_unanswered(main_run, monkeypatch):
     calls, written = main_run
-    monkeypatch.setattr(ab_terse, "run", lambda items, variants, *a: {v: ["?"] * len(items) for v in variants})
+    def run(items, variants, *rest):
+        calls.append([it["prompt"] for it in items])
+        return {v: ["?"] * len(items) for v in variants}
+
+    monkeypatch.setattr(ab_terse, "run", run)
     assert ab_terse.main(["--backend", "openai", "--model", "m", "--write"]) == 1
-    assert written == []
+    assert written == [] and len(calls) == 1   # the held-out phase never ran
