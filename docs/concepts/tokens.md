@@ -4,9 +4,9 @@ Every word in an AI tool's context costs tokens: money on paid plans, speed and 
 
 ## Three ways to give an AI tool skills
 
-| Way | What the AI sees every session | Cost with 102 skills |
+| Way | What the AI sees every session | Cost with 100 skills |
 |---|---|---|
-| **List every skill up front** (how most collections work) | each skill's name and description | about 11,600 tokens |
+| **List every skill up front** (how most collections work) | each skill's name and description | about 11,500 tokens |
 | **Titrate's router hook** | nothing, until a request clearly needs a skill; then one short line | 0, plus about 40 per hint |
 | **Titrate's MCP tools** | two small tool definitions; skills only when the AI asks | about 300 |
 

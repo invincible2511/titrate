@@ -11,7 +11,11 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ### Changed
 
-- Bundled skills now come with twelve example requests each instead of six, which Burette learns everyday wording from. On the held-out set: precision 85.8% to 90.6%, recall 53.4% to 61.8%, top-3 86.3% to 89.7%, with no more hints on requests that need no skill. 90 of 102 skills now pass the audit, up from 77.
+- Bundled skills now come with twelve example requests each instead of six, which Burette learns everyday wording from. Four skill descriptions now use everyday wording. On the held-out set: precision 85.8% to 91.4%, recall 53.4% to 62.6%, top-3 86.3% to 89.7%, with no more hints on requests that need no skill. 96 of 100 skills now pass the audit, up from 77 of 102.
+
+### Removed
+
+- Two curated skills that overlapped others: `java-architect` (use `spring-boot-engineer`, which covers the same ground) and `sre-engineer` (rarely found; its requests went to `observability-and-instrumentation`, `writing-incident-postmortems` and `cloud-architect`). Titrate now ships 100 skills; packs and settings need no change.
 
 ## [0.3.0] - 2026-12-23
 

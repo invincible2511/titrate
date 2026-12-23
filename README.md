@@ -10,9 +10,9 @@
 
 Most skill collections list every skill in your AI tool's context at the start of every session. Titrate keeps that list out. Its router, Burette, runs on your machine with no model call and points the AI to a skill only when one clearly fits.
 
-| | Standing cost per session (102 skills) |
+| | Standing cost per session (100 skills) |
 |---|---|
-| Listing every skill up front | about 11,600 tokens |
+| Listing every skill up front | about 11,500 tokens |
 | Titrate's router hook (Claude Code) | 0, plus about 40 per hint |
 | Titrate's MCP tools (any MCP client) | about 300 |
 
@@ -51,7 +51,7 @@ Full guide: **[invincible2511.github.io/titrate](https://invincible2511.github.i
 
 ## The skills
 
-The 102 skills come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library), included here as the `library/` submodule at a reviewed commit. The library works on its own too: every skill is also a copy-paste prompt for any assistant.
+The 100 skills come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library), included here as the `library/` submodule at a reviewed commit. The library works on its own too: every skill is also a copy-paste prompt for any assistant.
 
 ## Contributing
 

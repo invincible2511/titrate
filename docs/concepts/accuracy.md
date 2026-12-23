@@ -6,7 +6,7 @@ Claims about AI tooling are cheap. Titrate's accuracy figures come from tests an
 
 Both sets live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library) under `evals/`.
 
-- **Trigger cases** (`evals/triggers/`): for every skill, twelve requests that should load it (half of them short) and six near misses that should not, many aimed at the skills it is most often confused with. A near miss sounds related but needs a different skill, or no skill.
+- **Trigger cases** (`evals/triggers/`): for every skill, at least twelve requests that should load it (half of them short) and six or more near misses that should not, many aimed at the skills it is most often confused with. A near miss sounds related but needs a different skill, or no skill.
 - **Held-out set** (`evals/heldout/`): 264 requests written independently, by a different model that never saw the trigger cases. Two per skill, plus 60 everyday requests that need no skill at all. These are never used to tune the router.
 
 ## The measures
@@ -24,14 +24,14 @@ On the held-out set, the fairest test:
 
 | Measure | Now | In 0.3.0 |
 |---|---|---|
-| Precision | 90.6% | 85.8% |
-| Recall | 61.8% | 53.4% |
+| Precision | 91.4% | 85.8% |
+| Recall | 62.6% | 53.4% |
 | Top-3 | 89.7% | 86.3% |
 | Fires on everyday requests that need no skill | 6.7% (4 of 60) | 6.7% |
 
-The gain comes from doubling the example requests per skill, not from tuning on this set.
+The gain comes from more example requests per skill, clearer descriptions and removing two overlapping skills, not from tuning on this set.
 
-On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 89.0%, recall 45.5%, top-3 82.7%, and 1.1% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
+On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 90.1%, recall 46.1%, top-3 83.9%, and 1.3% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
 
 Before example requests were added, Burette matched only rare words from skill names, and recall on the trigger cases was about 11%.
 
@@ -39,7 +39,7 @@ Before example requests were added, Burette matched only rare words from skill n
 
 - When a hint appears, it is right about nine times in ten.
 - About six in ten requests that need a skill get an automatic hint. The rest get no hint, which costs nothing; through MCP, the right skill is still in the top three about 90% of the time.
-- Short requests ("help me say no to this") are the hardest: a few words rarely say which of 102 skills is meant. Adding more example requests per skill is the most effective way to improve this.
+- Short requests ("help me say no to this") are the hardest: a few words rarely say which of 100 skills is meant. Adding more example requests per skill is the most effective way to improve this.
 
 ## Rerun the numbers
 
