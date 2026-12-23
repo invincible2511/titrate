@@ -20,6 +20,43 @@ jobs:
       - run: pip install ruff==0.17.8
       - run: ruff check src tests tools
 
+  report:
+    # Accuracy and token figures on every run's summary page, so changes in either are visible at a glance.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt -e .
+      - name: Accuracy and token report
+        run: |
+          python tools/eval_router.py --worst 5 > trigger.txt
+          python tools/eval_router.py --heldout library/evals/heldout > heldout.txt
+          titrate doctor > doctor.txt
+          {
+            echo "## Router accuracy (trigger cases, out of sample)"; echo '```'; cat trigger.txt; echo '```'
+            echo "## Router accuracy (held-out set)"; echo '```'; cat heldout.txt; echo '```'
+            echo "## Token costs"; echo '```'; sed -n '/^Token cost/,/^$/p' doctor.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  audit:
+    # Known vulnerabilities in the packages Titrate depends on.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[mcp]" pip-audit==2.10.1
+      - run: pip-audit --skip-editable
+
   secrets:
     runs-on: ubuntu-latest
     permissions:
