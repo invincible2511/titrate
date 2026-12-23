@@ -36,4 +36,4 @@ If Burette suggested the wrong skill, or none when one clearly fits, open an iss
 2. Commit, then push a tag such as `v0.3.0`.
 3. The release workflow checks the tag matches the version, builds and tests the package, publishes it to PyPI through trusted publishing (no stored tokens), and creates a GitHub release with build provenance and the changelog notes.
 
-Every run of CI also puts the router's accuracy and Titrate's token costs on the run's summary page, and audits the dependencies for known vulnerabilities.
+Every run of CI also puts the router's accuracy, the skill audit and Titrate's token costs on the run's summary page, and audits the dependencies for known vulnerabilities.

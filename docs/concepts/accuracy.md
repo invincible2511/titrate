@@ -46,5 +46,16 @@ From a checkout:
 ```bash
 python tools/eval_router.py                              # trigger cases, out of sample
 python tools/eval_router.py --heldout library/evals/heldout
-python -m pytest -q tests/test_accuracy.py               # the regression guard
+python tools/audit_skills.py                             # per skill: cost, pass or fail, confused pairs
+python -m pytest -q tests/test_accuracy.py tests/test_audit.py   # the regression guards
 ```
+
+## The skill audit
+
+`tools/audit_skills.py` checks every skill on requests the router never learned from. A skill passes when:
+
+- its trigger requests put it among the top three candidates at least two times in three;
+- at most one of its near misses loads it;
+- at least half of its held-out requests put it among the top three.
+
+The audit also lists the pairs of skills most often confused with each other, such as two debugging skills that cover the same ground. Those pairs get sharper descriptions, more example requests, or are merged. Every CI run shows the audit on its summary page, and a test fails if fewer skills pass than before.

@@ -54,13 +54,14 @@ def evaluate(root: Path, cases: list[dict]) -> dict:
     cases = [c for c in cases if c["skill"] in known]
     rounds = max((len(c["should"]) for c in cases), default=0)
     total = hit = fired = top3 = 0
-    per_skill = {c["skill"]: {"skill": c["skill"], "should": 0, "hit": 0, "should_not": len(c["should_not"]),
-                              "false_fire": 0, "missed": []} for c in cases}
+    per_skill = {c["skill"]: {"skill": c["skill"], "should": 0, "hit": 0, "top3": 0, "should_not": len(c["should_not"]),
+                              "false_fire": 0, "missed": [], "ranked_first": []} for c in cases}
     for k in range(rounds):
         hidden = {c["skill"]: c["should"][k] for c in cases if k < len(c["should"])}
         index = build_index(skills, {n: [e for e in ex if e != hidden.get(n)] for n, ex in examples.items()})
         for name, prompt in hidden.items():
             got = [h.name for h in route(index, prompt)]
+            best = [h.name for h in candidates(index, prompt, 3)]
             row = per_skill[name]
             row["should"] += 1
             total += 1
@@ -70,7 +71,11 @@ def evaluate(root: Path, cases: list[dict]) -> dict:
                 row["hit"] += 1
             else:
                 row["missed"].append({"prompt": prompt, "got": got})
-            top3 += name in [h.name for h in candidates(index, prompt, 3)]
+            if best and best[0] != name:
+                row["ranked_first"].append(best[0])
+            if name in best:
+                top3 += 1
+                row["top3"] += 1
     full = build_index(skills, examples)
     near = false_fire = 0
     for c in cases:
