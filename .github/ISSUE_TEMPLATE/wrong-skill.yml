@@ -1,0 +1,60 @@
+name: Wrong skill or no skill
+description: Titrate suggested the wrong skill, or no skill when one fits. Each report becomes a test case.
+title: "Wrong skill: "
+labels: ["misfire"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Each report becomes a test request in ai-skills-library, so the router learns from it and can never make the same mistake unnoticed again.
+
+        **This issue is public.** Rewrite the request without names, companies, addresses or anything else private. The wording matters more than the details.
+  - type: textarea
+    id: request
+    attributes:
+      label: Your request
+      description: What you typed, with private details replaced.
+      placeholder: help me tell my landlord the heating is still broken
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What Titrate suggested
+      description: Paste the output of `titrate route --candidates "<your request>"`.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: The skill you expected
+      description: Its name (see `titrate list`), or "none" if no skill should have loaded.
+      placeholder: drafting-difficult-emails
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Where you saw it
+      options:
+        - Claude Code hook
+        - MCP tool (find_skill)
+        - titrate route
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Titrate version
+      description: The output of `titrate --version`.
+    validations:
+      required: true
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed names and other private details from the request.
+          required: true

@@ -7,3 +7,4 @@ Short recipes for common tasks. Each one assumes Titrate is installed; if not, s
 - [Choose skill packs](choose-packs.md): route only the skills for your work
 - [Check your token costs](check-costs.md): see what Titrate costs and set your own budget
 - [Uninstall](uninstall.md): remove Titrate and keep or delete your data
+- [Report a wrong skill](report-a-wrong-skill.md): turn a misfire into a test case

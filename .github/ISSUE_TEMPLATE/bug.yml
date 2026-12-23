@@ -1,0 +1,39 @@
+name: Bug report
+description: Something in Titrate does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Remove private paths, names and settings before pasting output. Security problems go through the Security tab instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: titrate doctor
+      description: Paste the output of `titrate doctor`.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Titrate version
+      description: The output of `titrate --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - WSL
+    validations:
+      required: true

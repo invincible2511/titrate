@@ -7,6 +7,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - `tools/audit_skills.py` checks every skill: what it costs to list, whether the router finds it on requests it never learned from, and which skills it is confused with. CI shows the audit on each run's summary page, and a test fails if fewer skills pass.
+- A "Wrong skill or no skill" issue form and a guide, [Report a wrong skill](https://invincible2511.github.io/titrate/how-to/report-a-wrong-skill/): each report becomes a test request. A bug report form too.
 
 ### Changed
 
