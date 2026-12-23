@@ -22,7 +22,7 @@ Before opening a pull request:
 - if you changed what users see, update the docs and `CHANGELOG.md`;
 - a feature should make Titrate easier, more accurate, better or leaner.
 
-Tests run on Linux and Windows for every pull request, and also on macOS for every push to `main` and every release tag.
+CI runs the tests on Linux and Windows for every push and pull request. macOS has its own workflow, `.github/workflows/macos.yml`, which runs weekly, on release tags and from **Actions > macOS > Run workflow**, because macOS runners can queue for hours and should never hold up a pull request.
 
 The docs site is built by `.github/workflows/docs.yml` and published to GitHub Pages from `main`. On a fork, set **Settings > Pages > Source** to **GitHub Actions** once to publish your own copy.
 

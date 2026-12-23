@@ -1,0 +1,44 @@
+# The tests and a clean wheel install on macOS, kept apart from CI because macOS runners can queue for hours.
+# Runs weekly, on release tags and from the Actions tab ("Run workflow").
+name: macOS
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt -e .
+      - name: Tests, including the hidden character, home path and blocked term check
+        env:
+          BLOCKED_TERMS: ${{ secrets.BLOCKED_TERMS }}
+        run: python -m pytest -q tests
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install the wheel in a clean environment and use it
+        run: |
+          uv build
+          uv venv --python 3.12 "$RUNNER_TEMP/clean"
+          VIRTUAL_ENV="$RUNNER_TEMP/clean" uv pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/clean/bin/titrate" list | tail -1 | grep -E "^[0-9]+ skills$"
