@@ -4,6 +4,15 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- A Claude Code plugin: `/plugin install titrate --marketplace invincible2511/titrate` adds the router hook and the MCP tools, running a released `titrate-ai` through `uvx`, with no skills loaded up front. See [Connect Claude Code](https://invincible2511.github.io/titrate/how-to/connect-claude-code/).
+- `titrate doctor` reports the plugin, and warns when `titrate install` also connects Claude Code, which would give every hint and MCP tool twice.
+
+### Changed
+
+- Every GitHub Action is pinned by commit, Dependabot proposes updates weekly, and actionlint checks every workflow.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

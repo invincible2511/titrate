@@ -26,7 +26,7 @@ The plugin adds both the router hook and the MCP tools, and nothing else: no ski
 To limit suggestions to some [skill packs](choose-packs.md), run this once in a terminal:
 
 ```bash
-uvx --from titrate-ai==0.3.0 titrate install --no-hook --no-mcp --packs teacher,student
+uvx --from titrate-ai==0.4.0 titrate install --no-hook --no-mcp --packs teacher,student
 ```
 
 Use the plugin or `titrate install`, not both: with both, every hint and both MCP tools come twice, and `titrate doctor` says so. If you used `titrate install` before, run `titrate uninstall --keep-data` first. Remove the plugin with `/plugin uninstall titrate@titrate`.
