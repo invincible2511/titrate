@@ -28,6 +28,10 @@ Most MCP clients (Claude Desktop, Cursor, Windsurf and others) take a server ent
 
 In Claude Code: `claude mcp add titrate -- titrate mcp`.
 
+## Check your setup
+
+`titrate doctor` is the Indicator: like the one in a titration, it shows the moment you are spending too much. It reports what each way of using Titrate costs in tokens, which AI tools it found on your machine, and where Titrate is already connected. It only reads, never changes anything, and checks the usual settings locations of each tool, so treat what it finds as a good guide rather than a guarantee. Add `--budget 2000` to be warned (exit code 1) when the standing cost goes over your own limit, or `--json` for scripts.
+
 ## Accuracy
 
 Accuracy is measured, not claimed: `python tools/eval_router.py` scores the router out-of-sample on the trigger cases in ai-skills-library, hiding each request from the router before routing it, and a test fails if precision, recall, top-three candidates or false hints get worse.

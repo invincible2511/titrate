@@ -1,0 +1,200 @@
+"""Indicator: what Titrate costs your AI tools, which tools it found, and where it is connected.
+
+Read only: it never writes the router cache or any tool's settings. Tool and connection detection is a best-effort
+look at the usual settings locations, not a guarantee.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+from .router import cache_dir, display_path
+from .skills import content_root, discover
+
+CHARS_PER_TOKEN = 4
+HOOK_POINTER_TOKENS = 40   # one "[skills] name: summary. Read <path>" line, only on requests that need a skill
+MAX_CONFIG_BYTES = 5 * 1024 * 1024
+
+
+def app_config_dir(home: Path) -> Path:
+    """Where desktop apps keep settings: AppData/Roaming, Library/Application Support or ~/.config."""
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+
+
+def tool_locations(home: Path) -> list[tuple[str, list[str], list[Path]]]:
+    """(tool, commands on PATH, settings folders) for the AI tools Titrate knows about."""
+    app = app_config_dir(home)
+    return [
+        ("Claude Code", ["claude"], [home / ".claude"]),
+        ("Claude Desktop", [], [app / "Claude"]),
+        ("OpenCode", ["opencode"], [home / ".config" / "opencode", app / "opencode"]),
+        ("Codex", ["codex"], [home / ".codex"]),
+        ("Cursor", ["cursor"], [home / ".cursor"]),
+        ("VS Code", ["code"], [app / "Code" / "User"]),
+        ("Windsurf", ["windsurf"], [home / ".codeium" / "windsurf"]),
+        ("Gemini CLI", ["gemini"], [home / ".gemini"]),
+    ]
+
+
+def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
+    """Where a Titrate hook or MCP server entry may be configured: label -> (kind, candidate files)."""
+    app = app_config_dir(home)
+    return {
+        "Claude Code hook": ("hook", [home / ".claude" / "settings.json", home / ".claude" / "settings.local.json"]),
+        "Claude Code MCP": ("mcp", [home / ".claude.json"]),
+        "Claude Desktop MCP": ("mcp", [app / "Claude" / "claude_desktop_config.json"]),
+        "Cursor MCP": ("mcp", [home / ".cursor" / "mcp.json"]),
+        "VS Code MCP": ("mcp", [app / "Code" / "User" / "mcp.json"]),
+        "Windsurf MCP": ("mcp", [home / ".codeium" / "windsurf" / "mcp_config.json"]),
+        "Gemini CLI MCP": ("mcp", [home / ".gemini" / "settings.json"]),
+    }
+
+
+def tokens(text: str) -> int:
+    return -(-len(text) // CHARS_PER_TOKEN)
+
+
+def listing_tokens(skills) -> int:
+    """What a tool pays every session when it lists every skill's name and description up front."""
+    return sum(tokens(f"- {s.name}: {s.description}") for s in skills)
+
+
+def mcp_tokens() -> int | None:
+    """Standing cost of the two MCP tool definitions, or None when the MCP extra is not installed.
+
+    The server is built around an empty catalog, so measuring loads no skills and writes no cache.
+    """
+    try:
+        import asyncio
+
+        from .mcp_server import build_server
+
+        tools = asyncio.run(build_server(catalog=object()).list_tools())
+    except ModuleNotFoundError:
+        return None
+    return tokens(json.dumps([t.model_dump(exclude_none=True) for t in tools]))
+
+
+def detect_tools(home: Path) -> list[dict]:
+    found = []
+    for name, commands, folders in tool_locations(home):
+        on_path = any(shutil.which(c) for c in commands)
+        config = any(f.exists() for f in folders)
+        if on_path or config:
+            found.append({"tool": name, "command": on_path, "config": config})
+    return found
+
+
+def _mentions_titrate(data, kind: str) -> bool:
+    """Walk parsed settings: an MCP server named titrate, or a hook command that runs `titrate hook`."""
+    stack = [data]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            for key, value in item.items():
+                if kind == "mcp" and key in ("mcpServers", "servers") and isinstance(value, dict) and "titrate" in value:
+                    return True
+                stack.append(value)
+        elif isinstance(item, list):
+            stack.extend(item)
+        elif kind == "hook" and isinstance(item, str) and "titrate hook" in item:
+            return True
+    return False
+
+
+def detect_connections(home: Path) -> dict[str, bool]:
+    result = {}
+    for label, (kind, files) in connection_files(home).items():
+        result[label] = False
+        for path in files:
+            try:
+                if path.stat().st_size > MAX_CONFIG_BYTES:
+                    continue
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            try:
+                found = _mentions_titrate(json.loads(text), kind)
+            except ValueError:   # not plain JSON (comments, for example): fall back to a text search
+                found = ("titrate hook" if kind == "hook" else '"titrate"') in text
+            if found:
+                result[label] = True
+                break
+    return result
+
+
+def cache_size(folder: Path) -> int:
+    total = 0
+    for p in folder.glob("*") if folder.is_dir() else []:
+        try:
+            total += p.stat().st_size if p.is_file() else 0
+        except OSError:
+            continue   # a concurrent hook may replace a file between listing and reading it
+    return total
+
+
+def report(home: Path | None = None, budget: int | None = None) -> dict:
+    import titrate
+
+    home = home or Path.home()
+    root = content_root()
+    skills = discover(root)
+    mcp = mcp_tokens()
+    cache = cache_dir()
+    costs = {
+        "list every skill up front": listing_tokens(skills),
+        "router hook (standing)": 0,
+        "router hook (per hint)": HOOK_POINTER_TOKENS,
+    }
+    if mcp is not None:
+        costs["MCP tools (standing)"] = mcp
+    data = {
+        "version": titrate.__version__,
+        "skills": len(skills),
+        "skills_folder": display_path(root),
+        "token_costs": costs,
+        "tools_found": detect_tools(home),
+        "connections": detect_connections(home),
+        "cache_folder": display_path(cache),
+        "cache_bytes": cache_size(cache),
+        "mcp_extra_installed": mcp is not None,
+    }
+    if budget is not None:
+        standing = mcp or 0
+        data["budget"] = {"tokens": budget, "standing_cost": standing, "over": standing > budget,
+                          "mcp_measured": mcp is not None}
+    return data
+
+
+def render(data: dict) -> str:
+    lines = [f"Titrate {data['version']}: {data['skills']} skills in {data['skills_folder']}", "", "Token cost"]
+    for label, value in data["token_costs"].items():
+        lines.append(f"  {label:<28} ~{value:,} tokens")
+    if not data["mcp_extra_installed"]:
+        lines.append('  MCP tools                    not installed (pip install "titrate-ai[mcp]")')
+    lines += ["", "AI tools found"]
+    if data["tools_found"]:
+        for t in data["tools_found"]:
+            how = " and ".join(x for x, ok in (("command", t["command"]), ("settings", t["config"])) if ok)
+            lines.append(f"  {t['tool']:<15} ({how})")
+    else:
+        lines.append("  none")
+    lines += ["", "Titrate connected"]
+    connected = [k for k, v in data["connections"].items() if v]
+    lines += [f"  {k}" for k in connected] or ["  nowhere yet"]
+    lines += ["", f"Router cache: {data['cache_bytes'] // 1024} KB in {data['cache_folder']}"]
+    if "budget" in data:
+        b = data["budget"]
+        verdict = "over your budget" if b["over"] else "within your budget"
+        lines.append(f"Budget: standing cost ~{b['standing_cost']:,} of {b['tokens']:,} tokens, {verdict}")
+        if not b["mcp_measured"]:
+            lines.append("  (MCP tools not installed, so their cost was not counted)")
+    return "\n".join(lines)

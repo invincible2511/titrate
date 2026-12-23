@@ -80,6 +80,14 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from .doctor import render, report
+
+    data = report(budget=args.budget)
+    print(json.dumps(data, indent=2) if args.json else render(data))
+    return 1 if data.get("budget", {}).get("over") else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="titrate", description="Exactly enough context for your AI tools.")
     parser.add_argument("--version", action="version", version=f"titrate {titrate.__version__}")
@@ -99,6 +107,10 @@ def build_parser() -> argparse.ArgumentParser:
     hook.set_defaults(func=cmd_hook)
     serve = sub.add_parser("mcp", help="run as an MCP server over stdio (find_skill and get_skill)")
     serve.set_defaults(func=cmd_mcp)
+    doctor = sub.add_parser("doctor", help="show token costs, AI tools found and where Titrate is connected")
+    doctor.add_argument("--budget", type=int, help="your own standing token budget; warns and exits 1 when over")
+    doctor.add_argument("--json", action="store_true", help="print JSON")
+    doctor.set_defaults(func=cmd_doctor)
     return parser
 
 

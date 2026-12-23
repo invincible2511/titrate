@@ -1,0 +1,102 @@
+import json
+
+import pytest
+
+from titrate import cli, doctor, router
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    # A fake home, cache and app settings folder and an empty PATH, so nothing here reads or writes this machine.
+    home = tmp_path / "home"
+    home.mkdir()
+    for var in ("LOCALAPPDATA", "XDG_CACHE_HOME"):
+        monkeypatch.setenv(var, str(tmp_path / "cache"))
+    for var in ("APPDATA", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(var, str(tmp_path / "appconfig"))
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr(doctor.Path, "home", lambda: home)
+    return home
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_detects_tools_by_their_settings_folders(home):
+    (home / ".claude").mkdir()
+    (doctor.app_config_dir(home) / "Code" / "User").mkdir(parents=True)
+    found = {t["tool"]: t for t in doctor.detect_tools(home)}
+    assert set(found) == {"Claude Code", "VS Code"}
+    assert found["VS Code"] == {"tool": "VS Code", "command": False, "config": True}
+
+
+def test_no_tools_found_in_an_empty_home(home):
+    assert doctor.detect_tools(home) == []
+
+
+def test_detects_a_hook_and_an_mcp_server_from_parsed_settings(home):
+    write(home / ".claude" / "settings.local.json",
+          json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [{"command": "titrate hook claude-code"}]}]}}))
+    write(doctor.app_config_dir(home) / "Code" / "User" / "mcp.json",
+          json.dumps({"servers": {"titrate": {"command": "titrate", "args": ["mcp"]}}}))
+    connections = doctor.detect_connections(home)
+    assert connections["Claude Code hook"] is True
+    assert connections["VS Code MCP"] is True
+    assert connections["Cursor MCP"] is False
+
+
+def test_the_word_titrate_elsewhere_is_not_a_connection(home):
+    write(home / ".cursor" / "mcp.json", json.dumps({"mcpServers": {"other": {"args": ["titrate"]}}, "note": "titrate"}))
+    assert doctor.detect_connections(home)["Cursor MCP"] is False
+
+
+def test_settings_that_are_not_plain_json_fall_back_to_text(home):
+    write(home / ".gemini" / "settings.json", '// comment\n{"mcpServers": {"titrate": {}}}')
+    assert doctor.detect_connections(home)["Gemini CLI MCP"] is True
+
+
+def test_measuring_mcp_cost_writes_nothing(home):
+    pytest.importorskip("mcp")
+    cost = doctor.mcp_tokens()
+    assert 100 < cost < 600
+    assert not router.cache_dir().exists()
+
+
+def test_listing_cost_grows_with_descriptions():
+    class Skill:
+        def __init__(self, name, description):
+            self.name, self.description = name, description
+
+    small = doctor.listing_tokens([Skill("a", "Short.")])
+    large = doctor.listing_tokens([Skill("a", "Short."), Skill("b", "A much longer description " * 10)])
+    assert 0 < small < large
+
+
+def test_report_shows_costs_tools_and_budget(home, monkeypatch):
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda: 300)
+    data = doctor.report(home=home, budget=10)
+    assert data["skills"] > 0
+    assert data["token_costs"]["router hook (standing)"] == 0
+    assert data["token_costs"]["list every skill up front"] > 1000
+    assert data["tools_found"] == []
+    assert data["budget"] == {"tokens": 10, "standing_cost": 300, "over": True, "mcp_measured": True}
+
+
+def test_report_without_the_mcp_extra_says_so(home, monkeypatch):
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda: None)
+    data = doctor.report(home=home, budget=10)
+    assert data["mcp_extra_installed"] is False
+    assert "MCP tools (standing)" not in data["token_costs"]
+    text = doctor.render(data)
+    assert "not installed" in text and "their cost was not counted" in text
+
+
+def test_cli_doctor_json_and_budget_exit_code(home, monkeypatch, capsys):
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda: 300)
+    assert cli.main(["doctor", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["token_costs"]["MCP tools (standing)"] == 300
+    assert cli.main(["doctor", "--budget", "100"]) == 1
+    assert "over your budget" in capsys.readouterr().out
+    assert cli.main(["doctor", "--budget", "1000"]) == 0
