@@ -22,6 +22,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Fixed
 
 - Automatic hints now work when you choose skill packs. Burette weighed words using only the chosen packs' skills, so even a perfect match scored too low to pass its confidence threshold; it now weighs words across every skill and then suggests only from your packs.
+- `titrate install --no-hook --no-mcp --packs ...` saves a pack choice without needing a lasting `titrate` command, so it works through `uvx`, and leaves the recorded hook and MCP settings as they were.
 - The docs site is rebuilt only when something it is made from changes.
 - PyPI project links: Homepage and Documentation now open the docs site, and Issues and the skill library have their own links. README links work on PyPI too.
 

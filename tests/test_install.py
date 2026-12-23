@@ -120,6 +120,18 @@ def test_cli_install_needs_a_lasting_command(home, capsys):
     assert "uv tool install titrate-ai" in capsys.readouterr().err
 
 
+def test_cli_install_can_save_packs_alone_without_a_lasting_command(home, capsys):
+    # Running through uvx, as the Claude Code plugin does, only the pack choice needs saving.
+    (home / ".claude").mkdir()
+    assert cli.main(["install", "--exe", EXE, "--yes"]) == 0
+    assert cli.main(["install", "--no-hook", "--no-mcp", "--packs", "teacher", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "No supported AI tools" not in out.split("Titrate will:")[-1] and "save your choices" in out
+    assert config.chosen_packs() == ["teacher"]
+    saved = config.load_settings()
+    assert saved["hook"] is True and saved["mcp"] is True
+
+
 def test_cli_install_dry_run_changes_nothing(home, capsys):
     (home / ".claude").mkdir()
     assert cli.main(["install", "--exe", EXE, "--dry-run"]) == 0

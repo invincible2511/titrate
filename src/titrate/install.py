@@ -302,7 +302,8 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
         settings.pop("packs", None)
     elif packs is not None:
         settings["packs"] = packs
-    settings.update({"hook": hook, "mcp": mcp})
+    if hook or mcp:   # saving packs alone leaves the recorded connections as they are
+        settings.update({"hook": hook, "mcp": mcp})
     config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched
     steps = []
     if hook and claude_dir(home).exists():

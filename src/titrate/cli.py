@@ -103,7 +103,8 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     home = Path.home()
     exe = args.exe
-    if not exe:
+    connect = args.hook or args.mcp   # with neither, install only saves the pack choice and needs no lasting command
+    if not exe and connect:
         exe, reason = find_executable()
         if not exe:
             print(f"titrate: {reason}", file=sys.stderr)
@@ -118,7 +119,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             print(f"titrate: unknown pack {', '.join(unknown)}; choose from: {', '.join(known)}", file=sys.stderr)
             return 2
     steps = plan(home, hook=args.hook, mcp=args.mcp)
-    print("Titrate will:" if steps else "No supported AI tools found to connect.")
+    print("Titrate will:" if steps or not connect else "No supported AI tools found to connect.")
     for step in steps:
         print(f"  - {step}")
     print(f"  - save your choices in {settings_path()}")
