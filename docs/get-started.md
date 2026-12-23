@@ -23,6 +23,20 @@ You need Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
     uv tool install "titrate-ai[mcp]"
     ```
 
+    Or, with nothing installed yet, one line installs uv (if needed) and Titrate, then starts the guided setup:
+
+    ```bash
+    # macOS, Linux, WSL
+    curl -LsSf https://raw.githubusercontent.com/invincible2511/titrate/main/install.sh | sh
+    ```
+
+    ```powershell
+    # Windows
+    powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/invincible2511/titrate/main/install.ps1 | iex"
+    ```
+
+    Both scripts are short; read them first if you like: [install.sh](https://github.com/invincible2511/titrate/blob/main/install.sh), [install.ps1](https://github.com/invincible2511/titrate/blob/main/install.ps1).
+
 The `[mcp]` extra adds the MCP server used by Cursor, VS Code, OpenCode and other tools. Leave it out if you only use the Claude Code hook.
 
 Check it works:

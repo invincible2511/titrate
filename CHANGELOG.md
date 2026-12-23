@@ -18,8 +18,13 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 - Guided setup: `titrate setup`, or `titrate` (and `uvx titrate-ai`) with no command in a terminal, asks which skills to offer and how to connect, shows token costs and the full plan, and changes nothing until you confirm. `--packs all` clears an earlier choice of packs.
 - A documentation site at https://invincible2511.github.io/titrate/ with a getting-started guide, how-to guides for each AI tool, a command reference generated from the code, concepts (how the router works, how accuracy is measured, token costs, privacy), and the project's privacy policy, terms and professional disclaimer. `SECURITY.md` explains how to report a vulnerability.
 - Skills load on Windows even when the install folder plus a long skill name passes the 260 character path limit.
+- One-line installers, `install.sh` (macOS, Linux, WSL) and `install.ps1` (Windows), install uv if needed and Titrate, then start the guided setup.
+- A release workflow publishes to PyPI through trusted publishing, with build provenance and changelog notes on a GitHub release.
+- CI puts router accuracy and token costs on each run's summary page and audits dependencies with pip-audit.
+- A code of conduct (Contributor Covenant 2.1).
 
 ### Fixed
 
+- CI's Windows package test now installs the wheel; it never ran before because of how the interpreter path was given to uv.
 - `titrate doctor` now recognises the Claude Code hook in the form `titrate install` writes, finds OpenCode and VS Code (GitHub Copilot) connections, and follows `CLAUDE_CONFIG_DIR`. It reports the MCP tools as not available, instead of failing, when the MCP extra cannot load.
 - `titrate install` skips MCP entries when the MCP extra is not installed, and the entry it asks you to paste shows the full nesting for each tool.

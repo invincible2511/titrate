@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. Titrate has two repositories:
+Thank you for helping. Everyone taking part follows the [code of conduct](code-of-conduct.md). Titrate has two repositories:
 
 - **Skills** live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library). To add or improve a skill, its trigger cases or the held-out set, follow that repository's contributing guide.
 - **The engine** (router, commands, hooks, MCP server, installer, docs) lives in [titrate](https://github.com/invincible2511/titrate).
@@ -29,3 +29,11 @@ The docs site is built by `.github/workflows/docs.yml` and published to GitHub P
 ## Reporting a misfire
 
 If Burette suggested the wrong skill, or none when one clearly fits, open an issue with the request you typed and the skill you expected. Misfires become new test cases, so the same mistake cannot come back unnoticed.
+
+## Releasing (maintainers)
+
+1. Move the `Unreleased` notes in `CHANGELOG.md` under the new version with today's date, and set the same version in `pyproject.toml`.
+2. Commit, then push a tag such as `v0.3.0`.
+3. The release workflow checks the tag matches the version, builds and tests the package, publishes it to PyPI through trusted publishing (no stored tokens), and creates a GitHub release with build provenance and the changelog notes.
+
+Every run of CI also puts the router's accuracy and Titrate's token costs on the run's summary page, and audits the dependencies for known vulnerabilities.

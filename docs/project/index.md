@@ -1,7 +1,8 @@
 # Project
 
 - [Changelog](changelog.md): what changed in each version
-- [Contributing](contributing.md): how to help
+- [Contributing](contributing.md): how to help, and how releases are made
+- [Code of conduct](code-of-conduct.md)
 - [Security](security.md): how to report a vulnerability
 - [Privacy policy](privacy-policy.md), [Terms of use](terms.md) and [Professional disclaimer](disclaimer.md)
 
