@@ -4,26 +4,9 @@ This takes about five minutes: install Titrate, connect it to your AI tools, and
 
 ## 1. Install
 
-You need Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
+=== "One line (nothing installed yet)"
 
-=== "From source (now)"
-
-    Titrate is not on PyPI yet. Install it from the repository:
-
-    ```bash
-    git clone --recurse-submodules https://github.com/invincible2511/titrate.git
-    uv tool install "./titrate[mcp]"
-    ```
-
-    `--recurse-submodules` matters: the skills come from a submodule, and without it the install has none.
-
-=== "From PyPI (from 0.3.0)"
-
-    ```bash
-    uv tool install "titrate-ai[mcp]"
-    ```
-
-    Or, with nothing installed yet, one line installs uv (if needed) and Titrate, then starts the guided setup:
+    Installs [uv](https://docs.astral.sh/uv/) if needed, then Titrate, then starts the guided setup:
 
     ```bash
     # macOS, Linux, WSL
@@ -36,6 +19,31 @@ You need Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
     ```
 
     Both scripts are short; read them first if you like: [install.sh](https://github.com/invincible2511/titrate/blob/main/install.sh), [install.ps1](https://github.com/invincible2511/titrate/blob/main/install.ps1).
+
+=== "uv"
+
+    ```bash
+    uv tool install "titrate-ai[mcp]"
+    ```
+
+=== "pip"
+
+    Needs Python 3.11 or newer.
+
+    ```bash
+    pip install "titrate-ai[mcp]"
+    ```
+
+=== "From source"
+
+    For contributors:
+
+    ```bash
+    git clone --recurse-submodules https://github.com/invincible2511/titrate.git
+    uv tool install "./titrate[mcp]"
+    ```
+
+    `--recurse-submodules` matters: the skills come from a submodule, and without it the install has none.
 
 The `[mcp]` extra adds the MCP server used by Cursor, VS Code, OpenCode and other tools. Leave it out if you only use the Claude Code hook.
 
@@ -75,7 +83,7 @@ No skill needed for this request.
 
 ## 3. Connect your AI tools
 
-The easiest way is the guided setup. In a terminal, run `titrate` on its own (or `titrate setup`). From 0.3.0, `uvx titrate-ai` starts the same setup without installing anything first.
+The easiest way is the guided setup. In a terminal, run `titrate` on its own (or `titrate setup`). `uvx titrate-ai` starts the same setup without installing anything first, and offers to install the `titrate` command your tools will call.
 
 ```text
 Titrate: exactly enough context for your AI tools.

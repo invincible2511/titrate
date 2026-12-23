@@ -21,14 +21,12 @@ Most skill collections hand your AI tool a list of every skill at the start of e
 ## Quick start
 
 ```bash
-titrate install      # connect the AI tools found on this machine
-titrate doctor       # see token costs and what is connected
+uv tool install "titrate-ai[mcp]"    # or: pip install "titrate-ai[mcp]"
+titrate                              # guided setup: pick skills, connect your AI tools
+titrate doctor                       # see token costs and what is connected
 ```
 
-New here? Follow [Get started](get-started.md).
-
-!!! note "Early release"
-    Titrate is in early development and not yet published to PyPI. Until version 0.3.0 is released, install it from source as shown in [Get started](get-started.md).
+No Python or uv yet? [Get started](get-started.md) has a one-line installer for each system.
 
 ## The name
 

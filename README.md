@@ -1,5 +1,7 @@
 # Titrate
 
+[![PyPI](https://img.shields.io/pypi/v/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
+[![Python](https://img.shields.io/pypi/pyversions/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
 [![CI](https://github.com/invincible2511/titrate/actions/workflows/ci.yml/badge.svg)](https://github.com/invincible2511/titrate/actions/workflows/ci.yml)
 [![Docs](https://github.com/invincible2511/titrate/actions/workflows/docs.yml/badge.svg)](https://invincible2511.github.io/titrate/)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
@@ -18,14 +20,27 @@ On 264 held-out requests it never learned from, Burette's hints are right 86% of
 
 ## Quick start
 
-Titrate is in early development and not yet on PyPI. Until 0.3.0, install from source:
+One line installs Titrate and starts a guided setup that asks which skills you want and which AI tools to connect. Nothing changes until you confirm.
 
 ```bash
-git clone --recurse-submodules https://github.com/invincible2511/titrate.git
-uv tool install "./titrate[mcp]"
-titrate install     # connect the AI tools found on this machine
-titrate doctor      # token costs and what is connected
+# macOS, Linux, WSL
+curl -LsSf https://raw.githubusercontent.com/invincible2511/titrate/main/install.sh | sh
 ```
+
+```powershell
+# Windows
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/invincible2511/titrate/main/install.ps1 | iex"
+```
+
+Already have [uv](https://docs.astral.sh/uv/) or pip? Any of these works too:
+
+```bash
+uv tool install "titrate-ai[mcp]"     # or: pip install "titrate-ai[mcp]"
+titrate                               # guided setup
+titrate doctor                        # token costs and what is connected
+```
+
+Try it without installing: `uvx titrate-ai route "help me write a firm email to my landlord"`. Remove it any time with `titrate uninstall`, which asks whether to keep your data.
 
 Full guide: **[invincible2511.github.io/titrate](https://invincible2511.github.io/titrate/)**
 
