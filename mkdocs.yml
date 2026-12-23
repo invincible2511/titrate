@@ -1,0 +1,83 @@
+site_name: Titrate
+site_description: Exactly enough context. Tested AI skills that load only when a task needs them, for Claude Code, OpenCode and any MCP client.
+site_url: https://invincible2511.github.io/titrate/
+site_author: Ajinkya Ashokrao Pawar
+repo_url: https://github.com/invincible2511/titrate
+repo_name: invincible2511/titrate
+edit_uri: edit/main/docs/
+copyright: Titrate is MIT licensed. Bundled skills come from ai-skills-library and keep their own licences.
+docs_dir: docs
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+nav:
+  - Home: index.md
+  - Get started: get-started.md
+  - How-to guides:
+      - how-to/index.md
+      - Connect Claude Code: how-to/connect-claude-code.md
+      - Connect other MCP tools: how-to/connect-mcp-tools.md
+      - Choose skill packs: how-to/choose-packs.md
+      - Check your token costs: how-to/check-costs.md
+      - Uninstall: how-to/uninstall.md
+  - Reference:
+      - reference/index.md
+      - Commands: reference/cli.md
+      - Settings and files: reference/configuration.md
+      - MCP tools: reference/mcp-tools.md
+  - Concepts:
+      - concepts/index.md
+      - How Burette picks a skill: concepts/how-burette-works.md
+      - How accuracy is measured: concepts/accuracy.md
+      - Token costs: concepts/tokens.md
+      - Privacy and your data: concepts/privacy-and-data.md
+  - Project:
+      - project/index.md
+      - Changelog: project/changelog.md
+      - Contributing: project/contributing.md
+      - Security: project/security.md
+      - Privacy policy: project/privacy-policy.md
+      - Terms of use: project/terms.md
+      - Professional disclaimer: project/disclaimer.md

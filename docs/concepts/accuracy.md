@@ -1,0 +1,50 @@
+# How accuracy is measured
+
+Claims about AI tooling are cheap. Titrate's accuracy figures come from tests anyone can rerun, and tests fail if they get worse.
+
+## The test data
+
+Both sets live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library) under `evals/`.
+
+- **Trigger cases** (`evals/triggers/`): for every skill, six requests that should load it and four near misses that should not. A near miss sounds related but needs a different skill, or no skill.
+- **Held-out set** (`evals/heldout/`): 264 requests written independently, by a different model that never saw the trigger cases. Two per skill, plus 60 everyday requests that need no skill at all. These are never used to tune the router.
+
+## The measures
+
+| Measure | Question it answers |
+|---|---|
+| **Precision** | When Burette suggests a skill, how often is it the right one? |
+| **Recall** | Of the requests that need a skill, how many get the right automatic hint? |
+| **Top-3** | How often is the right skill among Burette's three best candidates (the path MCP tools use)? |
+| **False fire** | How often does a near miss, or an everyday request, load a skill it should not? |
+
+## Results
+
+On the held-out set, the fairest test:
+
+| Measure | Result |
+|---|---|
+| Precision | 85.8% |
+| Recall | 53.4% |
+| Top-3 | 86.3% |
+| Fires on everyday requests that need no skill | 6.7% (4 of 60) |
+
+On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 85.5%, recall 37.6%, top-3 74.8%, and 1.0% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
+
+Before example requests were added, Burette matched only rare words from skill names, and recall on the trigger cases was about 11%.
+
+## What the numbers mean in practice
+
+- When a hint appears, it is right about six times in seven.
+- About half of the requests that need a skill get an automatic hint. The rest get no hint, which costs nothing; through MCP, the right skill is still in the top three about 86% of the time.
+- Short requests ("help me say no to this") are the hardest: a few words rarely say which of 102 skills is meant. Adding more example requests per skill is the most effective way to improve this.
+
+## Rerun the numbers
+
+From a checkout:
+
+```bash
+python tools/eval_router.py                              # trigger cases, out of sample
+python tools/eval_router.py --heldout library/evals/heldout
+python -m pytest -q tests/test_accuracy.py               # the regression guard
+```

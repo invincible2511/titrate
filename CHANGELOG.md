@@ -15,4 +15,10 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 - `titrate doctor` reports the token cost of each way of using Titrate, the AI tools found on the machine and where Titrate is connected, read only. `--budget` warns when the standing cost goes over the user's own limit.
 - `titrate install` connects the AI tools found on the machine: a router hook for Claude Code and a `titrate` MCP server entry for Claude Code, Claude Desktop, Cursor, VS Code, OpenCode, Windsurf and Gemini CLI. It only touches installed tools, backs up every file first, never rewrites a file with comments or an entry it did not write, and records each change as it is made. `--packs` limits routing to chosen roles; `--dry-run` shows the plan.
 - `titrate uninstall` removes exactly what install added, keeping later edits, and asks whether to keep your data (the default) or delete everything. Anything it cannot remove stays recorded so a later run can finish.
+- A documentation site at https://invincible2511.github.io/titrate/ with a getting-started guide, how-to guides for each AI tool, a command reference generated from the code, concepts (how the router works, how accuracy is measured, token costs, privacy), and the project's privacy policy, terms and professional disclaimer. `SECURITY.md` explains how to report a vulnerability.
 - Skills load on Windows even when the install folder plus a long skill name passes the 260 character path limit.
+
+### Fixed
+
+- `titrate doctor` now recognises the Claude Code hook in the form `titrate install` writes, finds OpenCode and VS Code (GitHub Copilot) connections, and follows `CLAUDE_CONFIG_DIR`. It reports the MCP tools as not available, instead of failing, when the MCP extra cannot load.
+- `titrate install` skips MCP entries when the MCP extra is not installed, and the entry it asks you to paste shows the full nesting for each tool.

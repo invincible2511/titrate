@@ -1,0 +1,31 @@
+# Contributing
+
+Thank you for helping. Titrate has two repositories:
+
+- **Skills** live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library). To add or improve a skill, its trigger cases or the held-out set, follow that repository's contributing guide.
+- **The engine** (router, commands, hooks, MCP server, installer, docs) lives in [titrate](https://github.com/invincible2511/titrate).
+
+## Working on the engine
+
+```bash
+git clone --recurse-submodules https://github.com/invincible2511/titrate.git
+cd titrate
+pip install -r requirements-dev.txt -e ".[mcp]"
+python -m pytest -q tests
+ruff check src tests tools
+```
+
+Before opening a pull request:
+
+- every test passes, including the accuracy guards in `tests/test_accuracy.py`;
+- if you changed a command or option, run `python tools/build_cli_docs.py` to refresh the command reference;
+- if you changed what users see, update the docs and `CHANGELOG.md`;
+- a feature should make Titrate easier, more accurate, better or leaner.
+
+Tests run on Linux and Windows for every pull request, and also on macOS for every push to `main` and every release tag.
+
+The docs site is built by `.github/workflows/docs.yml` and published to GitHub Pages from `main`. On a fork, set **Settings > Pages > Source** to **GitHub Actions** once to publish your own copy.
+
+## Reporting a misfire
+
+If Burette suggested the wrong skill, or none when one clearly fits, open an issue with the request you typed and the skill you expected. Misfires become new test cases, so the same mistake cannot come back unnoticed.

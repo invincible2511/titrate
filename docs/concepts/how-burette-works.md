@@ -1,0 +1,32 @@
+# How Burette picks a skill
+
+Burette is Titrate's router. Like the lab tool it is named after, its job is to dispense exactly the drop needed. It runs on your machine, makes no model call, and sends nothing anywhere.
+
+## What it knows about each skill
+
+For every skill Burette builds a small word index from three sources:
+
+- the skill's **name**, weighted three times, because it is the strongest signal;
+- its **description**;
+- its **example requests**: a handful of things a real person might type when they need the skill, written in everyday words. These come from the trigger cases in [ai-skills-library](https://github.com/invincible2511/ai-skills-library). They teach Burette that "a hard email to my landlord" and "chasing a client who has not paid" belong to the difficult-emails skill, even though neither uses the skill's own words.
+
+Words are reduced to a common stem ("queries" and "query" match) and filler words ("please", "my", "can") are ignored. Pasted material only counts when you typed almost nothing around it, so a pasted log does not drown out what you asked.
+
+## How it scores a request
+
+Each skill gets a BM25 score, the same ranking idea search engines have used for decades: rare words that appear in the request and in the skill count for a lot, common ones for little.
+
+## When it speaks
+
+A wrong hint costs tokens and trust, so Burette only speaks automatically when it is confident:
+
+- the best skill must score highly and match several words of the request;
+- it must clearly beat the runner-up. If two skills are nearly tied and both qualify, both are suggested; if the runner-up is close but weak, Burette stays quiet.
+
+When it stays quiet, nothing is added to the conversation. An AI tool connected through [MCP](../reference/mcp-tools.md) can still ask Burette for its best few candidates with `find_skill`; there are no thresholds on that path, and the AI judges which candidate fits.
+
+The thresholds were not guessed: they were chosen by measuring many settings and keeping the one with the best balance, as described in [How accuracy is measured](accuracy.md).
+
+## Speed
+
+The index is built once and cached. It is rebuilt only when a skill or its examples change, or when you choose different packs. In our measurements on a Windows laptop, the hook added about 0.15 seconds on top of Python's own start-up.

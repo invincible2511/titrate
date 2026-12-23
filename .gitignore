@@ -1,7 +1,5 @@
-# Generated website source and output
-/docs/
+# Built documentation site
 /site/
-/mkdocs.site.yml
 
 # Python
 __pycache__/
