@@ -45,17 +45,14 @@ def tool_locations(home: Path) -> list[tuple[str, list[str], list[Path]]]:
 
 
 def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
-    """Where a Titrate hook or MCP server entry may be configured: label -> (kind, candidate files)."""
-    app = app_config_dir(home)
-    return {
-        "Claude Code hook": ("hook", [home / ".claude" / "settings.json", home / ".claude" / "settings.local.json"]),
-        "Claude Code MCP": ("mcp", [home / ".claude.json"]),
-        "Claude Desktop MCP": ("mcp", [app / "Claude" / "claude_desktop_config.json"]),
-        "Cursor MCP": ("mcp", [home / ".cursor" / "mcp.json"]),
-        "VS Code MCP": ("mcp", [app / "Code" / "User" / "mcp.json"]),
-        "Windsurf MCP": ("mcp", [home / ".codeium" / "windsurf" / "mcp_config.json"]),
-        "Gemini CLI MCP": ("mcp", [home / ".gemini" / "settings.json"]),
-    }
+    """Where a Titrate hook or MCP entry may be configured: the same places `titrate install` writes to."""
+    from .install import claude_dir, mcp_targets
+
+    found = {"Claude Code hook": ("hook", [claude_dir(home) / "settings.json", claude_dir(home) / "settings.local.json"]),
+             "Claude Code MCP": ("mcp", [home / ".claude.json"])}
+    for target in mcp_targets(home, "titrate"):
+        found[f"{target['tool']} MCP"] = ("mcp", [target["file"], *([target["unless"]] if target.get("unless") else [])])
+    return found
 
 
 def tokens(text: str) -> int:
@@ -68,7 +65,7 @@ def listing_tokens(skills) -> int:
 
 
 def mcp_tokens() -> int | None:
-    """Standing cost of the two MCP tool definitions, or None when the MCP extra is not installed.
+    """Standing cost of the two MCP tool definitions, or None when the MCP extra is missing or cannot load.
 
     The server is built around an empty catalog, so measuring loads no skills and writes no cache.
     """
@@ -78,7 +75,7 @@ def mcp_tokens() -> int | None:
         from .mcp_server import build_server
 
         tools = asyncio.run(build_server(catalog=object()).list_tools())
-    except ModuleNotFoundError:
+    except Exception:   # the extra is missing or cannot load; doctor reports it rather than failing
         return None
     return tokens(json.dumps([t.model_dump(exclude_none=True) for t in tools]))
 
@@ -99,6 +96,9 @@ def _mentions_titrate(data, kind: str) -> bool:
     while stack:
         item = stack.pop()
         if isinstance(item, dict):
+            command = Path(str(item.get("command", ""))).stem.lower()
+            if kind == "hook" and item.get("args") == ["hook", "claude-code"] and command.startswith("titrate"):
+                return True   # the exec form `titrate install` writes
             for key, value in item.items():
                 if kind == "mcp" and key in ("mcpServers", "servers") and isinstance(value, dict) and "titrate" in value:
                     return True
@@ -179,7 +179,7 @@ def render(data: dict) -> str:
     for label, value in data["token_costs"].items():
         lines.append(f"  {label:<28} ~{value:,} tokens")
     if not data["mcp_extra_installed"]:
-        lines.append('  MCP tools                    not installed (pip install "titrate-ai[mcp]")')
+        lines.append('  MCP tools                    not available (install the extra: titrate-ai[mcp])')
     lines += ["", "AI tools found"]
     if data["tools_found"]:
         for t in data["tools_found"]:
@@ -196,5 +196,5 @@ def render(data: dict) -> str:
         verdict = "over your budget" if b["over"] else "within your budget"
         lines.append(f"Budget: standing cost ~{b['standing_cost']:,} of {b['tokens']:,} tokens, {verdict}")
         if not b["mcp_measured"]:
-            lines.append("  (MCP tools not installed, so their cost was not counted)")
+            lines.append("  (MCP tools not available, so their cost was not counted)")
     return "\n".join(lines)

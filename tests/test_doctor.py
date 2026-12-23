@@ -39,11 +39,13 @@ def test_no_tools_found_in_an_empty_home(home):
 def test_detects_a_hook_and_an_mcp_server_from_parsed_settings(home):
     write(home / ".claude" / "settings.local.json",
           json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [{"command": "titrate hook claude-code"}]}]}}))
-    write(doctor.app_config_dir(home) / "Code" / "User" / "mcp.json",
-          json.dumps({"servers": {"titrate": {"command": "titrate", "args": ["mcp"]}}}))
+    write(home / ".copilot" / "mcp-config.json",
+          json.dumps({"mcpServers": {"titrate": {"type": "stdio", "command": "titrate", "args": ["mcp"]}}}))
+    write(home / ".config" / "opencode" / "opencode.json", json.dumps({"mcp": {"servers": {"titrate": {}}}}))
     connections = doctor.detect_connections(home)
     assert connections["Claude Code hook"] is True
-    assert connections["VS Code MCP"] is True
+    assert connections["VS Code (Copilot) MCP"] is True
+    assert connections["OpenCode MCP"] is True
     assert connections["Cursor MCP"] is False
 
 
@@ -90,7 +92,7 @@ def test_report_without_the_mcp_extra_says_so(home, monkeypatch):
     assert data["mcp_extra_installed"] is False
     assert "MCP tools (standing)" not in data["token_costs"]
     text = doctor.render(data)
-    assert "not installed" in text and "their cost was not counted" in text
+    assert "not available" in text and "their cost was not counted" in text
 
 
 def test_cli_doctor_json_and_budget_exit_code(home, monkeypatch, capsys):
@@ -100,3 +102,20 @@ def test_cli_doctor_json_and_budget_exit_code(home, monkeypatch, capsys):
     assert cli.main(["doctor", "--budget", "100"]) == 1
     assert "over your budget" in capsys.readouterr().out
     assert cli.main(["doctor", "--budget", "1000"]) == 0
+
+
+def test_connections_follow_claude_config_dir(home, monkeypatch, tmp_path):
+    custom = tmp_path / "claude-config"
+    write(custom / "settings.json", json.dumps({"hooks": {"x": [{"hooks": [{"command": "titrate", "args": ["hook", "claude-code"], "type": "command"}]}]}}))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom))
+    assert doctor.detect_connections(home)["Claude Code hook"] is True    # the exec form install writes
+    write(custom / "settings.json", json.dumps({"hooks": {"x": [{"hooks": [{"command": "titrate hook claude-code"}]}]}}))
+    assert doctor.detect_connections(home)["Claude Code hook"] is True
+
+
+def test_doctor_sees_the_hook_install_writes(home):
+    from titrate import install
+
+    (home / ".claude").mkdir()
+    install.add_claude_hook(home, "/opt/bin/titrate")
+    assert doctor.detect_connections(home)["Claude Code hook"] is True

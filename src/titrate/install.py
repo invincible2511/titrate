@@ -186,7 +186,10 @@ def _is_our_entry(entry) -> bool:
 def add_json_mcp(target: dict) -> dict:
     record = {"tool": target["tool"], "kind": "mcp", "file": str(target["file"]), "keys": target["keys"],
               "entry": target["entry"]}
-    snippet = json.dumps({target["keys"][-1]: {"titrate": target["entry"]}})
+    snippet_body: dict = {"titrate": target["entry"]}
+    for key in reversed(target["keys"]):
+        snippet_body = {key: snippet_body}
+    snippet = json.dumps(snippet_body)
     if target.get("unless") and target["unless"].exists():
         return {**record, "status": "skipped", "paste": snippet,
                 "reason": f"uses {target['unless'].name}, which may hold comments, so Titrate will not edit it"}
@@ -251,6 +254,13 @@ def claude_mcp(action: str, exe: str = "") -> dict:
     return {**record, "status": "skipped", "reason": message[:200]}
 
 
+def mcp_available() -> bool:
+    """MCP entries are only useful when `titrate mcp` can run, which needs the optional extra."""
+    import importlib.util
+
+    return importlib.util.find_spec("mcp") is not None
+
+
 def _uses_claude_mcp(home: Path) -> bool:
     return claude_dir(home).exists() and bool(shutil.which("claude"))
 
@@ -260,7 +270,9 @@ def plan(home: Path, hook: bool, mcp: bool) -> list[str]:
     steps = []
     if hook and claude_dir(home).exists():
         steps.append(f"Claude Code: add the router hook to {claude_dir(home) / 'settings.json'}")
-    if mcp:
+    if mcp and not mcp_available():
+        steps.append('MCP servers: skipped, the MCP extra is not installed (reinstall with "titrate-ai[mcp]")')
+    elif mcp:
         if _uses_claude_mcp(home):
             steps.append("Claude Code: add the titrate MCP server (claude mcp add --scope user)")
         steps += [f"{t['tool']}: add the titrate MCP server to {t['file']}"
@@ -289,7 +301,7 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | None
     steps = []
     if hook and claude_dir(home).exists():
         steps.append(("Claude Code", lambda: add_claude_hook(home, exe)))
-    if mcp:
+    if mcp and mcp_available():
         if _uses_claude_mcp(home):
             steps.append(("Claude Code", lambda: claude_mcp("add", exe)))
         steps += [(t["tool"], lambda t=t: add_json_mcp(t)) for t in mcp_targets(home, exe) if t["folder"].exists()]

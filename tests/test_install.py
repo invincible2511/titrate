@@ -282,3 +282,19 @@ def test_skipped_deletion_is_reported_plainly(home):
     path.write_text("not json", encoding="utf-8")
     report = install.uninstall(delete_data=True)
     assert any(line.startswith("Did not delete your settings yet") for line in report)
+
+
+def test_mcp_is_skipped_without_the_extra(home, monkeypatch):
+    (home / ".cursor").mkdir()
+    monkeypatch.setattr(install, "mcp_available", lambda: False)
+    assert any("MCP extra is not installed" in step for step in install.plan(home, hook=True, mcp=True))
+    assert install.install(home, EXE, hook=True, mcp=True, packs=None) == []
+    assert not (home / ".cursor" / "mcp.json").exists()
+
+
+def test_paste_snippet_has_the_full_nesting(home):
+    folder = home / ".config" / "opencode"
+    folder.mkdir(parents=True)
+    (folder / "opencode.jsonc").write_text("{}", encoding="utf-8")
+    [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "OpenCode"]
+    assert json.loads(change["paste"]) == {"mcp": {"servers": {"titrate": {"type": "local", "command": [EXE, "mcp"]}}}}
