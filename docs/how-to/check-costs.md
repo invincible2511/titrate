@@ -7,7 +7,7 @@ titrate doctor
 ```
 
 ```text
-Titrate 0.3.0.dev0: 102 skills in ~/...
+Titrate 0.3.0: 102 skills in ~/...
 
 Token cost
   list every skill up front    ~11,635 tokens

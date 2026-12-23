@@ -4,6 +4,8 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### Added
 
 - The `titrate-ai` package with a `titrate` command. Skills from ai-skills-library ship inside the package, so it works offline and always matches its version.
@@ -21,6 +23,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 - One-line installers, `install.sh` (macOS, Linux, WSL) and `install.ps1` (Windows), install uv if needed and Titrate, then start the guided setup.
 - A release workflow publishes to PyPI through trusted publishing, with build provenance and changelog notes on a GitHub release.
 - CI puts router accuracy and token costs on each run's summary page and audits dependencies with pip-audit.
+- macOS tests run in their own workflow, weekly, on release tags and on demand, so a slow macOS runner never holds up CI. Every job has a time limit.
 - A code of conduct (Contributor Covenant 2.1).
 
 ### Fixed
