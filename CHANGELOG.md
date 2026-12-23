@@ -7,12 +7,13 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - `tools/audit_skills.py` checks every skill: what it costs to list, whether the router finds it on requests it never learned from, and which skills it is confused with. CI shows the audit on each run's summary page, and a test fails if fewer skills pass.
-- Terse descriptions for every skill, A/B tested with a model choosing skills for 350 requests: as accurate as the plain ones (96.6% against 96.0%). The 94 that lost nothing cut the cost of listing every skill from about 11,500 to about 5,100 tokens; `titrate doctor` shows both. `tools/ab_terse.py` reruns the test with any OpenAI-compatible model or a command such as OpenCode.
+- `tools/ab_terse.py` A/B tests the library's terse descriptions with any OpenAI-compatible model or a command such as OpenCode. It decides on trigger and dev requests, measures on the held-out set, and keeps a terse form only with evidence that it is as accurate as the plain one. The first run with a free model answered too few requests to decide, so every skill keeps its plain description for now. `titrate doctor` shows the cost of a terse listing once some forms have passed.
 - A "Wrong skill or no skill" issue form and a guide, [Report a wrong skill](https://invincible2511.github.io/titrate/how-to/report-a-wrong-skill/): each report becomes a test request. A bug report form too.
 
 ### Changed
 
-- Bundled skills now come with twelve example requests each instead of six, which Burette learns everyday wording from. Four skill descriptions now use everyday wording. On the held-out set: precision 85.8% to 91.4%, recall 53.4% to 62.6%, top-3 86.3% to 89.7%, with no more hints on requests that need no skill. 96 of 100 skills now pass the audit, up from 77 of 102.
+- Bundled skills now come with twelve example requests each instead of six, which Burette learns everyday wording from. Four skill descriptions now use everyday wording. On a new held-out set of 293 requests, written from the skill descriptions alone and used only to measure: recall 71.4% to 74.5%, top-3 97.7% to 98.5%, precision 97.9% to 97.5% (one more wrong hint, eight more right ones), and no hints on requests that need no skill. 96 of 100 skills now pass the audit, up from 77 of 102.
+- The earlier held-out set is now the dev set (`evals/dev/`): it informed which skills to sharpen, so it no longer counts as held out. On it: precision 85.8% to 90.6%, recall 53.4% to 61.8%, top-3 84.8% to 89.2%. Accuracy tests guard both sets against falling below 0.3.0.
 
 ### Removed
 
@@ -20,6 +21,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- Automatic hints now work when you choose skill packs. Burette weighed words using only the chosen packs' skills, so even a perfect match scored too low to pass its confidence threshold; it now weighs words across every skill and then suggests only from your packs.
 - The docs site is rebuilt only when something it is made from changes.
 - PyPI project links: Homepage and Documentation now open the docs site, and Issues and the skill library have their own links. README links work on PyPI too.
 

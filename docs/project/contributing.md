@@ -2,7 +2,7 @@
 
 Thank you for helping. Everyone taking part follows the [code of conduct](code-of-conduct.md). Titrate has two repositories:
 
-- **Skills** live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library). To add or improve a skill, its trigger cases or the held-out set, follow that repository's contributing guide.
+- **Skills** live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library). To add or improve a skill, its trigger cases or its dev and held-out requests, follow that repository's contributing guide.
 - **The engine** (router, commands, hooks, MCP server, installer, docs) lives in [titrate](https://github.com/invincible2511/titrate).
 
 ## Working on the engine

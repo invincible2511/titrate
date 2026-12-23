@@ -22,8 +22,8 @@ def result():
     import audit_skills
     import eval_router
 
-    heldout = root / "evals" / "heldout"
-    return audit_skills.audit(root, eval_router.load_heldout(heldout) if heldout.is_dir() else [])
+    dev = root / "evals" / "dev"
+    return audit_skills.audit(root, eval_router.load_heldout(dev) if dev.is_dir() else [])
 
 
 def test_every_skill_is_measured(result):

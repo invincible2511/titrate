@@ -2,6 +2,8 @@
 
 import hashlib
 
+import pytest
+
 from titrate import doctor
 from titrate.skills import SkillInfo, terse_forms
 
@@ -45,3 +47,29 @@ def test_no_terse_file_means_no_forms(tmp_path):
 def test_listing_with_terse_forms_costs_less():
     forms = {"alpha": "Writes alpha reports."}
     assert doctor.listing_tokens(SKILLS, forms) < doctor.listing_tokens(SKILLS)
+
+
+@pytest.mark.parametrize("text", [
+    "not: [valid",                                       # invalid YAML
+    "5",                                                 # not a list
+    "- skill: [alpha]\n  use: terse\n",                  # skill is not text
+    '- skill: alpha\n  source: "x"\n  terse: null\n  use: terse\n',
+    "- skill: alpha\n  source: 123456789012\n  terse: \"A.\"\n  use: terse\n",   # unquoted hash
+])
+def test_a_damaged_terse_file_means_plain_descriptions_never_a_crash(tmp_path, text):
+    write(tmp_path, text)
+    assert terse_forms(tmp_path, SKILLS) == {}
+
+
+def test_the_shipped_terse_file_is_current():
+    # A library update that changes a description without updating its terse form would silently drop it.
+    import yaml
+
+    from titrate.skills import content_root
+
+    root = content_root()
+    path = root / "terse" / "descriptions.yml"
+    if not path.is_file():
+        pytest.skip("library terse file not available")
+    marked = [e["skill"] for e in yaml.safe_load(path.read_text(encoding="utf-8")) if e.get("use") == "terse"]
+    assert sorted(terse_forms(root)) == sorted(marked)

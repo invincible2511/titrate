@@ -13,11 +13,10 @@ Most skill collections list every skill in your AI tool's context at the start o
 | | Standing cost per session (100 skills) |
 |---|---|
 | Listing every skill up front | about 11,500 tokens |
-| Listing every skill, A/B-tested terse descriptions | about 5,100 tokens |
 | Titrate's router hook (Claude Code) | 0, plus about 40 per hint |
 | Titrate's MCP tools (any MCP client) | about 300 |
 
-On 264 held-out requests it never learned from, Burette's hints are right 91% of the time, and the right skill is among its top three candidates 90% of the time. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
+On 293 held-out requests, written from the skill descriptions alone and never used to tune it, Burette's hints are right 97% of the time, and the right skill is among its top three candidates 98% of the time. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
 
 ## Quick start
 

@@ -88,13 +88,22 @@ def terse_forms(root: Path | None = None, skills: list[SkillInfo] | None = None)
     path = root / "terse" / "descriptions.yml"
     if not path.is_file():
         return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return {}   # terse forms are optional: a damaged file only means plain descriptions
+    if not isinstance(data, list):
+        return {}
     current = {s.name: s.description for s in (skills if skills is not None else discover(root))}
     forms = {}
-    for e in yaml.safe_load(path.read_text(encoding="utf-8")) or []:
-        if not isinstance(e, dict) or e.get("use") != "terse" or e.get("skill") not in current:
+    for e in data:
+        if not isinstance(e, dict) or e.get("use") != "terse" or not isinstance(e.get("skill"), str):
             continue
-        if str(e.get("source")) == hashlib.sha256(current[e["skill"]].encode("utf-8")).hexdigest()[:12]:
-            forms[e["skill"]] = str(e.get("terse", "")).strip() or current[e["skill"]]
+        name, text, source = e["skill"], e.get("terse"), e.get("source")
+        if name not in current or not isinstance(text, str) or not text.strip() or not isinstance(source, str):
+            continue
+        if source == hashlib.sha256(current[name].encode("utf-8")).hexdigest()[:12]:
+            forms[name] = text.strip()
     return forms
 
 

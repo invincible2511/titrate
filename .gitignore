@@ -29,3 +29,4 @@ CLAUDE.local.md
 # Private list of names that must never appear in the repo (see tools/validate.py)
 .blocked-terms
 
+.ab-cache/

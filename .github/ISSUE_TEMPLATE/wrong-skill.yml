@@ -1,7 +1,6 @@
 name: Wrong skill or no skill
 description: Titrate suggested the wrong skill, or no skill when one fits. Each report becomes a test case.
 title: "Wrong skill: "
-labels: ["misfire"]
 body:
   - type: markdown
     attributes:

@@ -7,7 +7,6 @@ Every word in an AI tool's context costs tokens: money on paid plans, speed and 
 | Way | What the AI sees every session | Cost with 100 skills |
 |---|---|---|
 | **List every skill up front** (how most collections work) | each skill's name and description | about 11,500 tokens |
-| **List every skill, terse** | a tested short form of each description | about 5,100 tokens |
 | **Titrate's router hook** | nothing, until a request clearly needs a skill; then one short line | 0, plus about 40 per hint |
 | **Titrate's MCP tools** | two small tool definitions; skills only when the AI asks | about 300 |
 
@@ -19,16 +18,15 @@ When a skill is actually used, its full instructions are read: a median of about
 
 Some tools can only work by listing skills: a plugin or a skills folder, for example. For them, every skill also has a terse description of at most 30 words, kept in ai-skills-library's `terse/descriptions.yml`.
 
-A shorter description only helps if the AI still picks the right skill. So each terse form was A/B tested: a model chose skills for the same 350 requests (all 263 held-out requests plus trigger requests) once from the plain listing and once from the terse one.
+Listing every terse form would cost about 4,700 tokens instead of about 11,500. But a shorter description only helps if the AI still picks the right skill, so a terse form is used only after it wins an A/B test, `tools/ab_terse.py`:
 
-| | Plain | Terse |
-|---|---|---|
-| Right skill, or rightly none | 96.0% | 96.6% |
-| Listing every skill | about 11,500 tokens | about 4,700 tokens |
+- A model chooses skills for the trigger and dev requests twice, once from the plain listing and once from the terse one.
+- A skill keeps its terse form only if it was picked at least as often for the requests that need it and no more often for those that do not, with at least two requests answered under both listings. Anything less leaves the plain description.
+- The held-out set then measures the listing that was chosen. It never decides anything.
 
-A skill keeps its terse form only if, in that test, it was picked at least as often for the requests that need it and no more often for those that do not. That holds for 94 of 100 skills; the other six keep their plain description, which brings the listing to about 5,100 tokens. If a description changes, its terse form is flagged as out of date and is not used until it is rewritten.
+The first run with a free model answered too few requests to decide, so in this release every skill keeps its plain description, and `titrate doctor` shows a terse cost once some forms have passed. If a description changes, its terse form is flagged as out of date until it is rewritten and tested again.
 
-The test used one free model; rerun it with your own with `python tools/ab_terse.py` (see its `--help`).
+Run the test with your own model: `python tools/ab_terse.py --help`.
 
 ## See your own numbers
 

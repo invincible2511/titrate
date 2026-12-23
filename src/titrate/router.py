@@ -27,7 +27,7 @@ MAX_HITS, MIN_SCORE, MIN_TERMS = 2, 12.0, 4
 CLOSE = 0.85        # a second skill is suggested too when it scores at least this share of the first
 RATIO = 1.2         # otherwise the best skill must beat the runner-up by this factor
 NAME_WEIGHT = 3     # the name is the strongest signal
-INDEX_VERSION = 2
+INDEX_VERSION = 3
 TRIGGERS = ("evals", "triggers")
 
 # NLTK English stopwords plus request filler: ordinary vocabulary is never routing evidence.
@@ -221,7 +221,8 @@ def write_atomic(path: Path, text: str) -> None:
 def load_index(root: Path | None = None, cache: Path | None = None, packs: list[str] | None = None) -> dict:
     """The index for the skills under root, rebuilt only when a skill, its trigger cases or the chosen packs change.
 
-    packs limits the index to those groups (role ids, or "curated"); None means every skill.
+    packs limits the index to those groups (role ids, or "curated"); None means every skill. Word weights always
+    come from every skill, so a match scores the same however few packs are chosen and the thresholds still apply.
     """
     root = root or content_root()
     cache = cache or cache_dir()
@@ -233,9 +234,10 @@ def load_index(root: Path | None = None, cache: Path | None = None, packs: list[
     except (OSError, ValueError):
         pass
     skills = discover(root)
-    if packs is not None:
-        skills = [s for s in skills if s.group in packs]
     index = build_index(skills, load_examples(root))
+    if packs is not None:
+        chosen = {s.name for s in skills if s.group in packs}
+        index["docs"] = [d for d in index["docs"] if d["name"] in chosen]
     try:
         cache.mkdir(parents=True, exist_ok=True)
         write_atomic(path, json.dumps(index))

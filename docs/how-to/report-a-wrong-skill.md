@@ -24,4 +24,4 @@ Open a [Wrong skill or no skill](https://github.com/invincible2511/titrate/issue
 2. The [skill audit](../concepts/accuracy.md#the-skill-audit) and the accuracy tests run on it in CI.
 3. If several reports point at the same pair of skills, their descriptions are sharpened or the skills are merged.
 
-The fix ships in the next release. Reports are never added to the held-out set, which must stay independent of everything the router learns from.
+The fix ships in the next release. Reports are never added to the held-out set, which must stay independent of everything the router learns from or is tuned on.

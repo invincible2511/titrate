@@ -42,12 +42,14 @@ jobs:
       - name: Accuracy and token report
         run: |
           python tools/eval_router.py --worst 5 > trigger.txt
+          python tools/eval_router.py --heldout library/evals/dev > dev.txt
           python tools/eval_router.py --heldout library/evals/heldout > heldout.txt
           python tools/audit_skills.py > audit.txt
           titrate doctor > doctor.txt
           {
             echo "## Router accuracy (trigger cases, out of sample)"; echo '```'; cat trigger.txt; echo '```'
-            echo "## Router accuracy (held-out set)"; echo '```'; cat heldout.txt; echo '```'
+            echo "## Router accuracy (dev set, may inform decisions)"; echo '```'; cat dev.txt; echo '```'
+            echo "## Router accuracy (held-out set, never used to decide)"; echo '```'; cat heldout.txt; echo '```'
             echo "## Skill audit"; echo '```'; cat audit.txt; echo '```'
             echo "## Token costs"; echo '```'; sed -n '/^Token cost/,/^$/p' doctor.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
