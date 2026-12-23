@@ -2,8 +2,6 @@
 
 [![PyPI](https://img.shields.io/pypi/v/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
 [![Python](https://img.shields.io/pypi/pyversions/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
-[![CI](https://github.com/invincible2511/titrate/actions/workflows/ci.yml/badge.svg)](https://github.com/invincible2511/titrate/actions/workflows/ci.yml)
-[![Docs](https://github.com/invincible2511/titrate/actions/workflows/docs.yml/badge.svg)](https://invincible2511.github.io/titrate/)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](https://github.com/invincible2511/titrate/blob/main/LICENSE)
 
 **Exactly enough context.** Titrate gives your AI tools tested skills that load only when a task needs them, so every session stays lean.
