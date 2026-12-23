@@ -1,9 +1,11 @@
-"""Local skill routing: pick the one or two skills a request needs, with no model call and no network.
+"""Burette, the local skill router: pick the skills a request needs, with no model call and no network.
 
-Scoring is BM25 over each skill's name and description, with the name weighted three times. Every wrong
-suggestion costs tokens in every session, so a skill is suggested only when the match is anchored on what it is
-about: a name word no other skill uses, two of its name words, a product or acronym it names, or its full name.
-Verbs every description shares ("write", "review", "plan") are never enough on their own.
+Scoring is BM25 over each skill's name (weighted three times), its description and its example requests from the
+library's trigger cases, so the everyday words people use point to the right skill. Two ways to use it:
+
+- route(): for automatic hints. Suggests the top skill only when it scores well and matches several request words,
+  plus a second one when the two are nearly tied. Tuned so near misses rarely load a skill.
+- candidates(): for an AI that asks for help finding a skill. Returns the best few by score, no thresholds.
 """
 
 from __future__ import annotations
@@ -18,11 +20,15 @@ from pathlib import Path
 
 from .skills import SkillInfo, content_root, discover, skill_files
 
-MAX_HITS, MIN_SCORE, MIN_TERMS = 2, 5.0, 2
-REL = 0.6           # a second hit must score at least this share of the first
-NAME_DF = 1         # a name word anchors only if no other skill's text uses it
-TECH_DF = 5         # a product name or acronym anchors if at most this many skills mention it
-INDEX_VERSION = 1
+# Chosen by leave-one-out cross-validation on the trigger cases for accuracy first: when the hint fires it should be
+# right about 85 percent of the time, with near misses loading a skill under 1 percent. Requests it stays quiet on
+# are still covered by candidates(), which an AI can ask for.
+MAX_HITS, MIN_SCORE, MIN_TERMS = 2, 12.0, 4
+CLOSE = 0.85        # a second skill is suggested too when it scores at least this share of the first
+RATIO = 1.2         # otherwise the best skill must beat the runner-up by this factor
+NAME_WEIGHT = 3     # the name is the strongest signal
+INDEX_VERSION = 2
+TRIGGERS = ("evals", "triggers")
 
 # NLTK English stopwords plus request filler: ordinary vocabulary is never routing evidence.
 STOP = set("""i me my myself we our ours ourselves you your yours yourself yourselves he him his himself she her hers
@@ -35,7 +41,6 @@ mightn mustn needn shan shouldn wasn weren won wouldn also please ok via use use
 like""".split())
 PASTE = re.compile(r"<pasted_content[^>]*>(.*?)</pasted_content[^>]*>", re.S)
 NOISE = re.compile(r"https?://\S+|(?:~|\.{0,2})/[\w./-]+|`[^`]*`")
-TECH = re.compile(r"(?:(?<=[a-z0-9,])\s+([A-Z][\w+#]*)|\b([a-z][a-z+#]*\d[\w+#]*))")   # mid-sentence capital, or k6
 
 
 def stem(word: str) -> str:
@@ -85,27 +90,42 @@ def display_path(path: Path | str) -> str:
     return "~" + text[len(home):] if at_boundary and os.path.normcase(head) == os.path.normcase(home) else text
 
 
-def build_index(skills: list[SkillInfo]) -> dict:
+def load_examples(root: Path) -> dict[str, list[str]]:
+    """Example requests per skill, from the library's trigger cases. Malformed files are skipped: they only cost recall."""
+    import yaml
+
+    examples: dict[str, list[str]] = {}
+    for path in sorted(root.joinpath(*TRIGGERS).glob("*.yml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("should_trigger"), list):
+            continue
+        name = data.get("skill") if isinstance(data.get("skill"), str) else path.stem
+        examples[name] = [e for e in data["should_trigger"] if isinstance(e, str) and e.strip()]
+    return examples
+
+
+def build_index(skills: list[SkillInfo], examples: dict[str, list[str]] | None = None) -> dict:
+    examples = examples or {}
     docs = []
-    plain = set(re.findall(r"(?<![\w-])[a-z][a-z+#]+", " ".join(s.description for s in skills)))
     for s in skills:
-        name_terms = words(s.name.replace("-", " "))
-        terms = words(s.description) + name_terms * 3          # the name is the strongest signal
-        # product names and acronyms: capitalised mid-sentence and never used as an ordinary lowercase word
-        found = (a or b for a, b in TECH.findall(s.description))
-        tech = set(words(" ".join(w for w in found if w.isupper() or w.lower() not in plain)))
+        terms = words(s.description) + words(s.name.replace("-", " ")) * NAME_WEIGHT
+        for request in examples.get(s.name, []):
+            terms += words(request)
+        tf: dict[str, int] = {}
+        for t in terms:
+            tf[t] = tf.get(t, 0) + 1
         docs.append({"name": s.name, "path": plain_path(s.path / "SKILL.md"), "summary": s.summary,
-                     "terms": terms, "name_terms": name_terms, "tech": sorted(tech)})
+                     "tf": tf, "len": len(terms)})
     n = max(1, len(docs))
     df: dict[str, int] = {}
     for d in docs:
-        for t in set(d["terms"]):
+        for t in d["tf"]:
             df[t] = df.get(t, 0) + 1
     idf = {t: math.log(1 + (n - c + 0.5) / (c + 0.5)) for t, c in df.items()}
-    avg = sum(len(d["terms"]) for d in docs) / n
-    for d in docs:
-        d["anchors"] = sorted({t for t in d["name_terms"] if df[t] <= NAME_DF} | {t for t in d["tech"] if df[t] <= TECH_DF})
-        d["brand"] = sorted(set(d["name_terms"]) & set(d["tech"]))   # a product the skill is named after
+    avg = sum(d["len"] for d in docs) / n
     return {"v": INDEX_VERSION, "docs": docs, "idf": idf, "avg": avg}
 
 
@@ -119,33 +139,45 @@ class Hit:
         return f"Hit({self.name!r}, {self.score})"
 
 
-def route(index: dict, prompt: str) -> list[Hit]:
-    """At most MAX_HITS skills for this request, best first; empty when nothing is a confident match."""
+def _ranked(index: dict, prompt: str) -> list[tuple[float, int, dict]]:
+    """(score, matched words, doc) for every skill with any match, best first."""
     text = request_text(prompt[:4000])
     q = set(words(text))
     low = " " + re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
-    scored = []
+    out = []
     for d in index["docs"]:
-        tf: dict[str, int] = {}
-        for t in d["terms"]:
-            tf[t] = tf.get(t, 0) + 1
-        s, hits, anchored = 0.0, 0, False
+        s, hits = 0.0, 0
         for t in q:
-            if t in tf:
+            f = d["tf"].get(t)
+            if f:
                 hits += 1
-                anchored = anchored or t in d["anchors"]
-                f = tf[t]
-                s += index["idf"].get(t, 0) * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * len(d["terms"]) / index["avg"]))
+                s += index["idf"].get(t, 0) * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * d["len"] / index["avg"]))
         if " %s " % d["name"].replace("-", " ") in low:
-            s, hits, anchored = s + 10, hits + MIN_TERMS, True            # named explicitly
-        named = sum(1 for t in set(d["name_terms"]) if t in q)
-        if named >= 2 or any(t in q for t in d["brand"]):
-            anchored, hits = True, max(hits, MIN_TERMS)
-        if anchored and hits >= MIN_TERMS and s >= MIN_SCORE:
-            scored.append((round(s, 2), d))
-    scored.sort(key=lambda x: -x[0])
-    top = [x for x in scored[:MAX_HITS] if x[0] >= REL * scored[0][0]] if scored else []
-    return [Hit(d["name"], s, d["summary"], d["path"]) for s, d in top]
+            s, hits = s + 10, hits + MIN_TERMS            # named explicitly
+        if s > 0:
+            out.append((round(s, 2), hits, d))
+    out.sort(key=lambda x: -x[0])
+    return out
+
+
+def route(index: dict, prompt: str) -> list[Hit]:
+    """Skills to suggest automatically: the confident best match, and a near tie; empty when unsure."""
+    ranked = _ranked(index, prompt)
+    if not ranked or ranked[0][0] < MIN_SCORE or ranked[0][1] < MIN_TERMS:
+        return []
+    picked = [ranked[0]]
+    if len(ranked) > 1:
+        s1, (s2, h2, _) = ranked[0][0], ranked[1]
+        if s2 >= CLOSE * s1 and s2 >= MIN_SCORE and h2 >= MIN_TERMS:
+            picked.append(ranked[1])
+        elif s1 < RATIO * s2:
+            return []   # a near tie with a weak runner-up is ambiguous: stay quiet and let candidates() handle it
+    return [Hit(d["name"], s, d["summary"], d["path"]) for s, _, d in picked[:MAX_HITS]]
+
+
+def candidates(index: dict, prompt: str, limit: int = 5) -> list[Hit]:
+    """The best few skills by score, with no thresholds, for an AI that is looking for a skill."""
+    return [Hit(d["name"], s, d["summary"], d["path"]) for s, _, d in _ranked(index, prompt)[:limit]]
 
 
 def cache_dir() -> Path:
@@ -178,15 +210,15 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def load_index(root: Path | None = None, cache: Path | None = None) -> dict:
-    """The index for the skills under root, rebuilt only when a SKILL.md is added, removed or changed."""
+    """The index for the skills under root, rebuilt only when a skill or its trigger cases change."""
     root = root or content_root()
     cache = cache or cache_dir()
-    path = cache / f"router-{_fingerprint(skill_files(root))}.json"
+    path = cache / f"router-{_fingerprint(skill_files(root) + sorted(root.joinpath(*TRIGGERS).glob('*.yml')))}.json"
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
-    index = build_index(discover(root))
+    index = build_index(discover(root), load_examples(root))
     try:
         cache.mkdir(parents=True, exist_ok=True)
         write_atomic(path, json.dumps(index))

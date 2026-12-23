@@ -12,7 +12,11 @@ titrate list --role teacher      # one role
 titrate route "write a rubric for my essay task"   # which skill a request would load, if any
 ```
 
-`titrate hook claude-code` runs the same router as a Claude Code hook: a request that needs a skill gets a one-line pointer to it, and everything else costs nothing.
+The router is called Burette: like the lab tool, it dispenses exactly the drop needed. It runs on your machine with no model call, scoring each request against every skill's name, description and example requests. It speaks only when confident: on requests hidden from it during measurement, its automatic hints are right about 85 percent of the time and cover about 38 percent of requests, while the right skill is among its top three candidates about 75 percent of the time. `titrate route --candidates "<request>"` shows the best few matches without that confidence bar.
+
+`titrate hook claude-code` runs Burette as a Claude Code hook: a request that clearly needs a skill gets a one-line pointer to it, and everything else costs nothing.
+
+Accuracy is measured, not claimed: `python tools/eval_router.py` scores the router out-of-sample on the trigger cases in ai-skills-library, hiding each request from the router before routing it, and a test fails if precision, recall, top-three candidates or false hints get worse.
 
 ## Working on Titrate
 
@@ -21,7 +25,7 @@ git clone --recurse-submodules https://github.com/invincible2511/titrate.git
 cd titrate
 pip install -r requirements-dev.txt -e .
 python -m pytest -q tests
-ruff check src tests
+ruff check src tests tools
 ```
 
 The skills come from the `library/` submodule, pinned to a reviewed commit of ai-skills-library. Run `git submodule update --init` if the folder is empty.

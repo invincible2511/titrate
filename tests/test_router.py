@@ -28,6 +28,23 @@ SKILLS["filler"] = {
 }
 
 
+# Example requests feed the index the way the library's trigger cases do.
+EXAMPLES = {
+    "creating-assessment-rubrics": [
+        "make a marking scheme for my essay task", "rubric for a year 9 essay with clear levels",
+        "how should I grade this history essay task fairly", "build a rubric for my students' essay task",
+    ],
+    "writing-quiz-questions": [
+        "write ten quiz questions on fractions", "make a quick quiz with an answer key for my class",
+    ],
+    "postgres-tuning": [
+        "my postgresql query is slow", "speed up this slow query on postgres",
+        "why is my postgresql query so slow, the explain plan shows a seq scan", "postgres query slow, need an index",
+    ],
+    "writing-code-reviews": ["review my pull request and leave kind comments", "write review comments for this PR"],
+}
+
+
 @pytest.fixture
 def root(tmp_path):
     base = tmp_path / "content"
@@ -38,7 +55,20 @@ def root(tmp_path):
             folder = base / "skills" / role / name
             folder.mkdir(parents=True)
             (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {desc}\n---\n# T\n", encoding="utf-8")
+    triggers = base / "evals" / "triggers"
+    triggers.mkdir(parents=True)
+    for name, requests in EXAMPLES.items():
+        data = {"skill": name, "should_trigger": requests, "should_not_trigger": []}
+        (triggers / f"{name}.yml").write_text(json.dumps(data), encoding="utf-8")
     return base
+
+
+@pytest.fixture(autouse=True)
+def fixture_scale_thresholds(monkeypatch):
+    # The tuned thresholds fit the real library of about a hundred skills (guarded in test_accuracy.py); a small
+    # fixture scores lower, so these tests check the routing logic with thresholds scaled to it.
+    monkeypatch.setattr(router, "MIN_SCORE", 4.0)
+    monkeypatch.setattr(router, "MIN_TERMS", 3)
 
 
 @pytest.fixture
@@ -76,6 +106,12 @@ def test_routes_to_the_skill_the_request_is_about(index, prompt, expected):
 @pytest.mark.parametrize("prompt", ["what is the capital of France", "write something", "review this", ""])
 def test_generic_or_unrelated_requests_load_nothing(index, prompt):
     assert router.route(index, prompt) == []
+
+
+def test_candidates_rank_without_thresholds(index):
+    found = router.candidates(index, "quiz", limit=3)
+    assert found and found[0].name == "writing-quiz-questions"
+    assert router.route(index, "quiz") == []
 
 
 def test_never_more_than_two_hits(index):
@@ -117,7 +153,7 @@ def test_index_holds_absolute_paths_for_tools(index):
 def test_index_is_cached_and_rebuilt_only_when_a_skill_changes(root, tmp_path, monkeypatch):
     calls = []
     real_build = router.build_index
-    monkeypatch.setattr(router, "build_index", lambda skills: calls.append(1) or real_build(skills))
+    monkeypatch.setattr(router, "build_index", lambda *args: calls.append(1) or real_build(*args))
     cache = tmp_path / "cache"
     router.load_index(root, cache=cache)
     router.load_index(root, cache=cache)
@@ -139,7 +175,7 @@ def test_same_size_edit_with_old_timestamp_rebuilds(root, tmp_path, monkeypatch)
     os.utime(skill_md, ns=(stamp, stamp))
     calls = []
     real_build = router.build_index
-    monkeypatch.setattr(router, "build_index", lambda skills: calls.append(1) or real_build(skills))
+    monkeypatch.setattr(router, "build_index", lambda *args: calls.append(1) or real_build(*args))
     router.load_index(root, cache=cache)
     assert calls == [1]
 

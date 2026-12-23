@@ -43,10 +43,11 @@ packages = ["src/titrate"]
 [tool.hatch.build.targets.wheel.force-include]
 "library/skills" = "titrate/_content/skills"
 "library/curated" = "titrate/_content/curated"
+"library/evals/triggers" = "titrate/_content/evals/triggers"
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "src", "tests", "library/skills", "library/curated",
+    "src", "tests", "tools", "library/skills", "library/curated", "library/evals/triggers",
     "LICENSE", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md", "README.md", "CHANGELOG.md",
     "requirements-dev.txt", "ruff.toml",
 ]

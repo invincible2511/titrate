@@ -37,9 +37,11 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def cmd_route(args: argparse.Namespace) -> int:
-    from .router import display_path, load_index, route
+    from .router import candidates, display_path, load_index, route
 
-    hits = route(load_index(), " ".join(args.prompt))
+    index = load_index()
+    prompt = " ".join(args.prompt)
+    hits = candidates(index, prompt) if args.candidates else route(index, prompt)
     if args.json:
         print(json.dumps([{"name": h.name, "score": h.score, "summary": h.summary, "path": h.path} for h in hits],
                          indent=2))
@@ -74,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     listing.set_defaults(func=cmd_list)
     routing = sub.add_parser("route", help="show which skills a request would load, if any")
     routing.add_argument("prompt", nargs="+", help="the request, as you would type it to your AI tool")
+    routing.add_argument("--candidates", action="store_true",
+                         help="show the best few skills by score instead of only confident suggestions")
     routing.add_argument("--json", action="store_true", help="print JSON")
     routing.set_defaults(func=cmd_route)
     hook = sub.add_parser("hook", help="run as an AI tool hook (reads the event from stdin)")
