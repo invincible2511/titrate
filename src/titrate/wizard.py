@@ -1,0 +1,142 @@
+"""The guided setup: `uvx titrate-ai`, or `titrate` with no command in a terminal.
+
+Questions go through an Asker, so tests can answer them without a terminal. The real Asker uses questionary,
+which is imported only here: the router hook never pays for it.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import install as installer
+from .doctor import detect_tools, mcp_tokens
+from .skills import CURATED, discover, roles
+
+ALL = "__all__"
+
+
+class Asker:
+    """Arrow-key questions in a terminal."""
+
+    def __init__(self) -> None:
+        import questionary
+
+        self.q = questionary
+
+    def confirm(self, message: str, default: bool = True) -> bool:
+        answer = self.q.confirm(message, default=default).ask()
+        if answer is None:
+            raise KeyboardInterrupt
+        return answer
+
+    def select(self, message: str, choices: list[tuple[str, str]], default: str | None = None) -> str:
+        options = [self.q.Choice(title, value=value) for title, value in choices]
+        answer = self.q.select(message, choices=options, default=default).ask()
+        if answer is None:
+            raise KeyboardInterrupt
+        return answer
+
+    def checkbox(self, message: str, choices: list[tuple[str, str, bool]]) -> list[str]:
+        options = [self.q.Choice(title, value=value, checked=checked) for title, value, checked in choices]
+        answer = self.q.checkbox(message, choices=options).ask()
+        if answer is None:
+            raise KeyboardInterrupt
+        return answer
+
+
+def pack_choices() -> list[tuple[str, str]]:
+    counts: dict[str, int] = {}
+    for s in discover():
+        counts[s.group] = counts.get(s.group, 0) + 1
+    titles = {r["id"]: r.get("title", r["id"]) for r in roles()}
+    titles[CURATED] = "Curated developer skills"
+    return [(f"{titles.get(g, g)} ({n})", g) for g, n in counts.items()]
+
+
+INSTALL_COMMAND = 'uv tool install "titrate-ai[mcp]"'
+
+
+def install_command(out) -> str | None:
+    """Install a lasting `titrate` command with uv. Only called after the user confirmed the plan."""
+    uv = shutil.which("uv")
+    result = subprocess.run([uv, "tool", "install", "titrate-ai[mcp]"], text=True) if uv else None
+    if result is None or result.returncode != 0:
+        out(f"Could not install the titrate command. Run this yourself, then `titrate install`: {INSTALL_COMMAND}")
+        return None
+    exe, reason = installer.find_executable()
+    if not exe:
+        out(f"Installed, but {reason}. Open a new terminal (or run `uv tool update-shell`), then run `titrate install`.")
+    return exe
+
+
+def run(ask=None, out=print, home: Path | None = None) -> int:
+    home = home or Path.home()
+    ask = ask or Asker()
+    out("Titrate: exactly enough context for your AI tools.")
+    out("")
+    tools = [t["tool"] for t in detect_tools(home)]
+    out("AI tools found: " + (", ".join(tools) if tools else "none"))
+    out("")
+
+    choices = [("All skills", ALL, True)] + [(title, value, False) for title, value in pack_choices()]
+    picked = ask.checkbox("Which skills should Titrate offer? (space to tick, enter to go on)", choices)
+    while not picked:
+        out("Pick at least one, or All skills.")
+        picked = ask.checkbox("Which skills should Titrate offer?", choices)
+    packs = installer.ALL_SKILLS if ALL in picked else picked
+
+    has_claude = installer.claude_dir(home).exists()
+    mcp_ready = installer.mcp_available()
+    connect = []
+    if has_claude:
+        connect.append(("Automatic hints in Claude Code (router hook, 0 tokens until a skill fits)", "hook", True))
+    if mcp_ready:
+        connect.append((f"MCP server for your MCP tools (about {mcp_tokens() or 300} tokens per session)", "mcp", True))
+    chosen = ask.checkbox("How should Titrate connect?", connect) if connect else []
+    hook, mcp = "hook" in chosen, "mcp" in chosen
+
+    exe, reason = installer.find_executable() if (hook or mcp) else ("titrate", "")
+    needs_command = exe is None
+    steps = installer.plan(home, hook=hook, mcp=mcp)
+    out("")
+    out("Titrate will:")
+    if needs_command:
+        out(f"  - install a lasting titrate command ({reason}): {INSTALL_COMMAND}")
+    for step in steps or ["connect nothing yet (no supported tools chosen)"]:
+        out(f"  - {step}")
+    out("  - save your choice of skills")
+    if not ask.confirm("Go ahead?"):
+        out("Nothing changed.")
+        return 1
+    if needs_command:
+        exe = install_command(out)
+        if exe is None:   # keep the choice of skills, so `titrate install` later only has to connect the tools
+            installer.install(home, "titrate", hook=False, mcp=False, packs=packs)
+            out("Saved your choice of skills; your AI tools are not connected yet.")
+            return 2
+    for change in installer.install(home, exe, hook=hook, mcp=mcp, packs=packs):
+        line = f"  {change['tool']} ({change['kind']}): {change['status']}"
+        out(line + (f", {change['reason']}" if change.get("reason") else ""))
+        if change.get("paste"):
+            out(f"    Add this to {change['file']} yourself: {change['paste']}")
+    out("")
+    out("Done. Check any time with: titrate doctor")
+    return 0
+
+
+def choose_uninstall(ask=None) -> str | None:
+    """'keep' or 'delete' (confirmed), or None when the user backs out."""
+    ask = ask or Asker()
+    choice = ask.select("Uninstall Titrate. What about your data (settings, chosen packs)?",
+                        [("Keep my data, remove Titrate only", "keep"), ("Delete everything", "delete")],
+                        default="keep")
+    if choice == "delete" and not ask.confirm("Delete everything? This cannot be undone.", default=False):
+        return None
+    return choice
+
+
+def interactive() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()

@@ -27,6 +27,7 @@ from .router import write_atomic
 HOOK_ARGS = ["hook", "claude-code"]
 HOOK_TIMEOUT = 10   # seconds; the router answers in well under one
 DONE = {"removed", "nothing to remove", "file is gone"}
+ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
 
 
 def claude_dir(home: Path) -> Path:
@@ -291,10 +292,15 @@ def _record(change: dict) -> None:
         config.save_manifest(manifest)
 
 
-def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | None) -> list[dict]:
-    """Connect the installed tools. Raises config.SettingsError, before changing anything, if titrate.toml is broken."""
+def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str | None) -> list[dict]:
+    """Connect the installed tools. Raises config.SettingsError, before changing anything, if titrate.toml is broken.
+
+    packs: a list limits routing to those packs, ALL_SKILLS clears any earlier limit, None keeps what was saved.
+    """
     settings = config.load_settings(strict=True)
-    if packs is not None:
+    if packs == ALL_SKILLS:
+        settings.pop("packs", None)
+    elif packs is not None:
         settings["packs"] = packs
     settings.update({"hook": hook, "mcp": mcp})
     config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched

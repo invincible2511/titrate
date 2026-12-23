@@ -61,7 +61,28 @@ No skill needed for this request.
 
 ## 3. Connect your AI tools
 
-See what would change first:
+The easiest way is the guided setup. In a terminal, run `titrate` on its own (or `titrate setup`). From 0.3.0, `uvx titrate-ai` starts the same setup without installing anything first.
+
+```text
+Titrate: exactly enough context for your AI tools.
+
+AI tools found: Claude Code, Cursor
+
+? Which skills should Titrate offer?  (space to tick, enter to go on)
+ > [x] All skills
+   [ ] Teacher (5)
+   [ ] Software developer (5)
+   ...
+? How should Titrate connect?
+ > [x] Automatic hints in Claude Code (router hook, 0 tokens until a skill fits)
+   [x] MCP server for your MCP tools (about 292 tokens per session)
+```
+
+It shows what it will change and asks before going ahead. Nothing is changed until you say yes.
+
+### Without questions
+
+For scripts, or if you prefer flags, see what would change first:
 
 ```bash
 titrate install --dry-run

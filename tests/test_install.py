@@ -298,3 +298,9 @@ def test_paste_snippet_has_the_full_nesting(home):
     (folder / "opencode.jsonc").write_text("{}", encoding="utf-8")
     [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "OpenCode"]
     assert json.loads(change["paste"]) == {"mcp": {"servers": {"titrate": {"type": "local", "command": [EXE, "mcp"]}}}}
+
+
+def test_cli_packs_all_clears_the_saved_choice(home):
+    assert cli.main(["install", "--exe", EXE, "--packs", "teacher"]) == 0
+    assert cli.main(["install", "--exe", EXE, "--packs", "all"]) == 0
+    assert config.chosen_packs() is None

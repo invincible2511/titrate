@@ -11,6 +11,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | [`titrate hook`](#titrate-hook) | run as an AI tool hook (reads the event from stdin) |
 | [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio (find_skill and get_skill) |
 | [`titrate doctor`](#titrate-doctor) | show token costs, AI tools found and where Titrate is connected |
+| [`titrate setup`](#titrate-setup) | guided setup: choose skills and connect your AI tools |
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
 | [`titrate uninstall`](#titrate-uninstall) | remove Titrate from your AI tools; keep or delete your data |
 
@@ -74,6 +75,14 @@ titrate doctor [-h] [--budget BUDGET] [--json]
 | `--budget` | your own standing token budget; warns and exits 1 when over |
 | `--json` | print JSON |
 
+## titrate setup
+
+Guided setup: choose skills and connect your ai tools.
+
+```text
+titrate setup [-h]
+```
+
 ## titrate install
 
 Connect titrate to the ai tools found on this machine.
@@ -86,7 +95,7 @@ titrate install [-h] [--no-hook] [--no-mcp] [--packs PACKS] [--exe EXE] [--dry-r
 |---|---|
 | `--no-hook` | skip the Claude Code router hook |
 | `--no-mcp` | skip MCP server entries |
-| `--packs` | comma-separated roles to route to (default: every skill) |
+| `--packs` | comma-separated packs to route to, or 'all' (default: keep the saved choice) |
 | `--exe` | path of the titrate command for hooks and MCP (default: found on PATH) |
 | `--dry-run` | show what would change and stop |
 | `--yes` | do not ask for confirmation |

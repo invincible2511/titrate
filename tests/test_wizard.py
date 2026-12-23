@@ -1,0 +1,143 @@
+import json
+
+import pytest
+
+from titrate import config, install, wizard
+
+EXE = "/opt/titrate/bin/titrate"
+
+
+class ScriptedAsker:
+    """Answers questions from a script, and records what was asked."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.asked = []
+
+    def _next(self, kind, message, options=None):
+        self.asked.append((kind, message, options))
+        return self.answers.pop(0)
+
+    def confirm(self, message, default=True):
+        return self._next("confirm", message)
+
+    def select(self, message, choices, default=None):
+        return self._next("select", message, [v for _, v in choices])
+
+    def checkbox(self, message, choices):
+        return self._next("checkbox", message, [v for _, v, _ in choices])
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setattr(install.Path, "home", lambda: home)
+    monkeypatch.setattr(install, "find_executable", lambda: (EXE, ""))
+    monkeypatch.setattr(wizard, "mcp_tokens", lambda: 292)
+    return home
+
+
+def test_full_setup_connects_claude_code_with_chosen_packs(home):
+    (home / ".claude").mkdir()
+    ask = ScriptedAsker(["teacher", "student"], ["hook", "mcp"], True)
+    lines = []
+    assert wizard.run(ask, out=lines.append, home=home) == 0
+    assert config.chosen_packs() == ["teacher", "student"]
+    settings = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"] == EXE
+    assert any("Claude Code (hook): added" in line for line in lines)
+    packs_question = ask.asked[0]
+    assert packs_question[2][0] == wizard.ALL and "teacher" in packs_question[2]
+
+
+def test_all_skills_means_no_pack_filter(home):
+    (home / ".claude").mkdir()
+    assert wizard.run(ScriptedAsker([wizard.ALL], ["hook"], True), out=lambda _: None, home=home) == 0
+    assert config.chosen_packs() is None
+
+
+def test_connect_options_only_offer_what_is_possible(home, monkeypatch):
+    monkeypatch.setattr(install, "mcp_available", lambda: False)
+    ask = ScriptedAsker([wizard.ALL], True)                          # no Claude Code, no MCP extra
+    assert wizard.run(ask, out=lambda _: None, home=home) == 0
+    assert [kind for kind, _, _ in ask.asked] == ["checkbox", "confirm"]
+
+
+def test_saying_no_changes_nothing(home):
+    (home / ".claude").mkdir()
+    lines = []
+    assert wizard.run(ScriptedAsker([wizard.ALL], ["hook"], False), out=lines.append, home=home) == 1
+    assert "Nothing changed." in lines
+    assert not (home / ".claude" / "settings.json").exists()
+    assert not config.settings_path().exists()
+
+
+def test_missing_command_is_part_of_the_plan_and_failure_keeps_the_skill_choice(home, monkeypatch):
+    (home / ".claude").mkdir()
+    monkeypatch.setattr(install, "find_executable", lambda: (None, "the titrate command is not on PATH"))
+    lines = []
+    assert wizard.run(ScriptedAsker(["teacher"], ["hook"], True), out=lines.append, home=home) == 2
+    plan_line = lines.index("Titrate will:") + 1
+    assert lines[plan_line].startswith("  - install a lasting titrate command")
+    assert any("Run this yourself" in line for line in lines)        # no uv on the empty PATH
+    assert not (home / ".claude" / "settings.json").exists()
+    assert config.chosen_packs() == ["teacher"]
+
+
+def test_declining_the_plan_installs_no_command(home, monkeypatch):
+    (home / ".claude").mkdir()
+    monkeypatch.setattr(install, "find_executable", lambda: (None, "not on PATH"))
+    called = []
+    monkeypatch.setattr(wizard, "install_command", lambda out: called.append(1))
+    assert wizard.run(ScriptedAsker([wizard.ALL], ["hook"], False), out=lambda _: None, home=home) == 1
+    assert called == []
+
+
+def test_choosing_all_clears_an_earlier_choice_of_packs(home):
+    (home / ".claude").mkdir()
+    wizard.run(ScriptedAsker(["teacher"], ["hook"], True), out=lambda _: None, home=home)
+    assert config.chosen_packs() == ["teacher"]
+    wizard.run(ScriptedAsker([wizard.ALL], ["hook"], True), out=lambda _: None, home=home)
+    assert config.chosen_packs() is None
+
+
+def test_an_empty_choice_asks_again(home, monkeypatch):
+    monkeypatch.setattr(install, "mcp_available", lambda: False)
+    ask = ScriptedAsker([], ["student"], True)                       # no Claude Code, no MCP: no connect question
+    lines = []
+    assert wizard.run(ask, out=lines.append, home=home) == 0
+    assert "Pick at least one, or All skills." in lines
+    assert config.chosen_packs() == ["student"]
+
+
+def test_setup_reports_a_broken_settings_file_cleanly(monkeypatch, capsys):
+    from titrate import cli
+
+    def broken():
+        raise config.SettingsError("titrate.toml could not be read")
+
+    monkeypatch.setattr(wizard, "interactive", lambda: True)
+    monkeypatch.setattr(wizard, "run", broken)
+    assert cli.main(["setup"]) == 2
+    assert "could not be read" in capsys.readouterr().err
+
+
+def test_setup_without_a_terminal_points_to_install(monkeypatch, capsys):
+    from titrate import cli
+
+    monkeypatch.setattr(wizard, "interactive", lambda: False)
+    assert cli.main(["setup"]) == 2
+    assert "titrate install --yes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("answers", "expected"), [(["keep"], "keep"), (["delete", True], "delete"), (["delete", False], None)])
+def test_uninstall_choice(answers, expected):
+    assert wizard.choose_uninstall(ScriptedAsker(*answers)) == expected
+
+
+def test_pack_choices_cover_every_group():
+    groups = {value for _, value in wizard.pack_choices()}
+    assert "curated" in groups and "teacher" in groups

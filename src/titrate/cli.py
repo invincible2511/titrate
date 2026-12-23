@@ -99,7 +99,7 @@ def cmd_install(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from .config import SettingsError, settings_path
-    from .install import find_executable, install, plan
+    from .install import ALL_SKILLS, find_executable, install, plan
 
     home = Path.home()
     exe = args.exe
@@ -109,7 +109,9 @@ def cmd_install(args: argparse.Namespace) -> int:
             print(f"titrate: {reason}", file=sys.stderr)
             return 2
     packs = [p.strip() for p in args.packs.split(",") if p.strip()] if args.packs else None
-    if packs is not None:
+    if packs == ["all"]:
+        packs = ALL_SKILLS
+    elif packs is not None:
         known = [r["id"] for r in roles()] + [CURATED]
         unknown = [p for p in packs if p not in known]
         if unknown:
@@ -145,22 +147,46 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 
     delete = args.delete_data
     if not args.keep_data and not delete:
-        if not sys.stdin.isatty():
+        from .wizard import choose_uninstall, interactive
+
+        if not interactive():
             print("titrate: say --keep-data or --delete-data", file=sys.stderr)
             return 2
-        print("What about your data (settings, chosen packs)?")
-        print("  1) Keep my data, remove Titrate only (default)")
-        print("  2) Delete everything")
+
         try:
-            delete = input("Choose 1 or 2 [1]: ").strip() == "2"
-        except EOFError:
-            delete = False
-    if delete and not args.yes and not (sys.stdin.isatty() and _ask_yes("Delete everything? This cannot be undone.")):
+            choice = choose_uninstall()
+        except KeyboardInterrupt:
+            choice = None
+        if choice is None:
+            print("Nothing changed.")
+            return 1
+        delete = choice == "delete"
+    elif delete and not args.yes and not (sys.stdin.isatty() and _ask_yes("Delete everything? This cannot be undone.")):
         print("Nothing changed.")
         return 1
     for line in uninstall(delete_data=delete):
         print(line)
     return 0
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    from .wizard import interactive, run
+
+    if not interactive():
+        print("titrate: setup asks questions, so it needs a terminal; use `titrate install --yes` in scripts",
+              file=sys.stderr)
+        return 2
+    from .config import SettingsError
+
+    try:
+        return run()
+    except SettingsError as exc:
+        print(f"titrate: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print()
+        print("Nothing changed.")
+        return 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -186,10 +212,12 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--budget", type=int, help="your own standing token budget; warns and exits 1 when over")
     doctor.add_argument("--json", action="store_true", help="print JSON")
     doctor.set_defaults(func=cmd_doctor)
+    setup = sub.add_parser("setup", help="guided setup: choose skills and connect your AI tools")
+    setup.set_defaults(func=cmd_setup)
     inst = sub.add_parser("install", help="connect Titrate to the AI tools found on this machine")
     inst.add_argument("--no-hook", dest="hook", action="store_false", help="skip the Claude Code router hook")
     inst.add_argument("--no-mcp", dest="mcp", action="store_false", help="skip MCP server entries")
-    inst.add_argument("--packs", help="comma-separated roles to route to (default: every skill)")
+    inst.add_argument("--packs", help="comma-separated packs to route to, or 'all' (default: keep the saved choice)")
     inst.add_argument("--exe", help="path of the titrate command for hooks and MCP (default: found on PATH)")
     inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")
     inst.add_argument("--yes", action="store_true", help="do not ask for confirmation")
@@ -216,6 +244,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not hasattr(args, "func"):
+        from .wizard import interactive
+
+        if interactive():   # `uvx titrate-ai` or a bare `titrate` in a terminal starts the guided setup
+            return cmd_setup(args)
         parser.print_help()
         return 0
     try:
