@@ -1,0 +1,344 @@
+"""Connect Titrate to AI tools, and take it out again.
+
+Rules every change follows:
+- Only tools that are already installed are touched; no settings are created for tools the user does not have.
+- A settings file is backed up, parsed, given or relieved of Titrate's entry only, and written back. Everything
+  else in it is kept. A file that is not plain JSON, or not shaped as expected, is never rewritten: the user gets
+  the exact snippet to paste instead.
+- An existing `titrate` entry that Titrate did not write is left alone.
+- Every change is recorded as soon as it is made, so uninstall removes exactly what install added, keeps any edits
+  made since, and keeps a record of anything it could not remove so a later uninstall can try again.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from . import config
+from .doctor import app_config_dir
+from .router import write_atomic
+
+HOOK_ARGS = ["hook", "claude-code"]
+HOOK_TIMEOUT = 10   # seconds; the router answers in well under one
+DONE = {"removed", "nothing to remove", "file is gone"}
+
+
+def claude_dir(home: Path) -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
+
+
+def mcp_targets(home: Path, exe: str) -> list[dict]:
+    """Tools configured through a JSON file: where the file is, where servers live in it, and Titrate's entry."""
+    app = app_config_dir(home)
+    plain = {"command": exe, "args": ["mcp"]}
+    opencode = home / ".config" / "opencode"
+    return [
+        {"tool": "Claude Desktop", "folder": app / "Claude", "file": app / "Claude" / "claude_desktop_config.json",
+         "keys": ["mcpServers"], "entry": plain},
+        {"tool": "Cursor", "folder": home / ".cursor", "file": home / ".cursor" / "mcp.json",
+         "keys": ["mcpServers"], "entry": plain},
+        {"tool": "Windsurf", "folder": home / ".codeium" / "windsurf",
+         "file": home / ".codeium" / "windsurf" / "mcp_config.json", "keys": ["mcpServers"], "entry": plain},
+        {"tool": "Gemini CLI", "folder": home / ".gemini", "file": home / ".gemini" / "settings.json",
+         "keys": ["mcpServers"], "entry": plain},
+        {"tool": "VS Code (Copilot)", "folder": home / ".copilot", "file": home / ".copilot" / "mcp-config.json",
+         "keys": ["mcpServers"], "entry": {"type": "stdio", "command": exe, "args": ["mcp"], "tools": ["*"]}},
+        {"tool": "OpenCode", "folder": opencode, "file": opencode / "opencode.json", "keys": ["mcp", "servers"],
+         "entry": {"type": "local", "command": [exe, "mcp"]}, "unless": opencode / "opencode.jsonc"},
+    ]
+
+
+def find_executable() -> tuple[str | None, str]:
+    """An absolute path to a lasting `titrate` command, or None with the reason."""
+    exe = shutil.which("titrate")
+    if not exe:
+        return None, "the titrate command is not on PATH; install it with: uv tool install titrate-ai"
+    lowered = exe.replace(os.sep, "/").lower()
+    if "/archive-v0/" in lowered or "/uv/cache/" in lowered or "/.cache/uv/" in lowered:
+        return None, "titrate is running from a temporary uvx environment; install it for good with: uv tool install titrate-ai"
+    # absolute(), not resolve(): a package manager's symlink keeps working after upgrades, its target may not.
+    return str(Path(exe).absolute()), ""
+
+
+def _read_json(path: Path) -> tuple[dict | None, str]:
+    """(data, problem). Missing file gives an empty dict; anything not a plain JSON object is a problem, not data."""
+    if not path.exists():
+        return {}, ""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None, "is not plain JSON (it may have comments), so Titrate will not rewrite it"
+    return (data, "") if isinstance(data, dict) else (None, "does not hold a JSON object")
+
+
+def _backup(path: Path, tool: str) -> str | None:
+    if not path.exists():
+        return None
+    folder = config.backups_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    slug = re.sub(r"[^a-z0-9]+", "-", tool.lower()).strip("-")
+    stem = f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}-{path.name}"
+    target, n = folder / stem, 1
+    while target.exists():
+        n += 1
+        target = folder / f"{n}-{stem}"
+    shutil.copy2(path, target)
+    return str(target)
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, json.dumps(data, indent=2) + "\n")
+
+
+def _is_our_hook(handler) -> bool:
+    if not isinstance(handler, dict) or handler.get("args") != HOOK_ARGS:
+        return False
+    return Path(str(handler.get("command", ""))).stem.lower().startswith("titrate")
+
+
+def _prompt_groups(data: dict) -> list | None:
+    """The UserPromptSubmit list, created if absent; None when the file is shaped in a way Titrate will not touch."""
+    hooks = data.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        return None
+    groups = hooks.setdefault("UserPromptSubmit", [])
+    if not isinstance(groups, list) or not all(isinstance(g, dict) and isinstance(g.get("hooks", []), list) for g in groups):
+        return None
+    return groups
+
+
+def add_claude_hook(home: Path, exe: str) -> dict:
+    path = claude_dir(home) / "settings.json"
+    record = {"tool": "Claude Code", "kind": "hook", "file": str(path)}
+    data, problem = _read_json(path)
+    groups = _prompt_groups(data) if data is not None else None
+    if groups is None:
+        return {**record, "status": "skipped", "reason": problem or "has hooks in an unexpected shape"}
+    if any(_is_our_hook(h) for g in groups for h in g.get("hooks", [])):
+        return {**record, "status": "already there"}
+    backup = _backup(path, "Claude Code")
+    groups.append({"hooks": [{"type": "command", "command": exe, "args": HOOK_ARGS, "timeout": HOOK_TIMEOUT}]})
+    _write_json(path, data)
+    return {**record, "status": "added", "backup": backup}
+
+
+def remove_claude_hook(path: Path) -> str:
+    if not path.exists():
+        return "file is gone"
+    data, problem = _read_json(path)
+    if data is None:
+        return problem
+    hooks = data.get("hooks")
+    groups = hooks.get("UserPromptSubmit") if isinstance(hooks, dict) else None
+    if not isinstance(groups, list):
+        return "nothing to remove"
+    kept, changed = [], False
+    for group in groups:
+        handlers = group.get("hooks") if isinstance(group, dict) else None
+        if isinstance(handlers, list):
+            mine = [h for h in handlers if _is_our_hook(h)]
+            if mine:
+                changed = True
+                rest = [h for h in handlers if not _is_our_hook(h)]
+                if not rest:
+                    continue
+                group = {**group, "hooks": rest}
+        kept.append(group)
+    if not changed:
+        return "nothing to remove"
+    if kept:
+        hooks["UserPromptSubmit"] = kept
+    else:
+        del hooks["UserPromptSubmit"]
+        if not hooks:
+            del data["hooks"]
+    _write_json(path, data)
+    return "removed"
+
+
+def _container(data: dict, keys: list[str], create: bool) -> dict | None:
+    node = data
+    for key in keys:
+        if key not in node and create:
+            node[key] = {}
+        node = node.get(key)
+        if not isinstance(node, dict):
+            return None
+    return node
+
+
+def _is_our_entry(entry) -> bool:
+    """An MCP entry Titrate wrote, possibly for an older path of the titrate command."""
+    if not isinstance(entry, dict):
+        return False
+    command = entry.get("command")
+    parts = command if isinstance(command, list) else [command, *(entry.get("args") or [])]
+    return bool(parts) and Path(str(parts[0])).stem.lower().startswith("titrate") and list(parts[1:]) == ["mcp"]
+
+
+def add_json_mcp(target: dict) -> dict:
+    record = {"tool": target["tool"], "kind": "mcp", "file": str(target["file"]), "keys": target["keys"],
+              "entry": target["entry"]}
+    snippet = json.dumps({target["keys"][-1]: {"titrate": target["entry"]}})
+    if target.get("unless") and target["unless"].exists():
+        return {**record, "status": "skipped", "paste": snippet,
+                "reason": f"uses {target['unless'].name}, which may hold comments, so Titrate will not edit it"}
+    data, problem = _read_json(target["file"])
+    node = _container(data, target["keys"], create=True) if data is not None else None
+    if node is None:
+        return {**record, "status": "skipped", "paste": snippet, "reason": problem or "has servers in an unexpected shape"}
+    if node.get("titrate") == target["entry"]:
+        return {**record, "status": "already there"}
+    if "titrate" in node and not _is_our_entry(node["titrate"]):
+        return {**record, "status": "skipped", "reason": "already has a different entry named titrate; left as it is"}
+    backup = _backup(target["file"], target["tool"])
+    node["titrate"] = target["entry"]
+    _write_json(target["file"], data)
+    return {**record, "status": "added", "backup": backup}
+
+
+def remove_json_mcp(path: Path, keys: list[str], entry: dict | None = None) -> str:
+    if not path.exists():
+        return "file is gone"
+    data, problem = _read_json(path)
+    if data is None:
+        return problem
+    node = _container(data, keys, create=False)
+    if node is None or "titrate" not in node:
+        return "nothing to remove"
+    if entry is not None and node["titrate"] != entry and not _is_our_entry(node["titrate"]):
+        return "nothing to remove"   # someone changed it since; it is theirs now
+    del node["titrate"]
+    parents = [(data, keys[0])]
+    for i in range(1, len(keys)):
+        parents.append((_container(data, keys[:i], create=False), keys[i]))
+    for parent, key in reversed(parents):   # drop containers that only held Titrate's entry
+        if parent[key]:
+            break
+        del parent[key]
+    _write_json(path, data)
+    return "removed"
+
+
+def claude_mcp(action: str, exe: str = "") -> dict:
+    """Claude Code keeps MCP servers in its own state file, so its CLI does the edit."""
+    record = {"tool": "Claude Code", "kind": "mcp-cli"}
+    claude = shutil.which("claude")
+    if not claude:
+        if action == "remove":   # without the claude command, its entry is unused; nothing left for Titrate to do
+            return {**record, "status": "nothing to remove"}
+        return {**record, "status": "skipped", "reason": "the claude command is not on PATH"}
+    if action == "add":
+        cmd = [claude, "mcp", "add", "--transport", "stdio", "--scope", "user", "titrate", "--", exe, "mcp"]
+    else:
+        cmd = [claude, "mcp", "remove", "titrate", "--scope", "user"]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {**record, "status": "skipped", "reason": str(exc)}
+    if result.returncode == 0:
+        return {**record, "status": "added" if action == "add" else "removed"}
+    message = (result.stderr or result.stdout).strip()
+    if action == "remove" and "not found" in message.lower():
+        return {**record, "status": "nothing to remove"}   # already removed by hand
+    return {**record, "status": "skipped", "reason": message[:200]}
+
+
+def _uses_claude_mcp(home: Path) -> bool:
+    return claude_dir(home).exists() and bool(shutil.which("claude"))
+
+
+def plan(home: Path, hook: bool, mcp: bool) -> list[str]:
+    """What install would do, in plain words, without changing anything."""
+    steps = []
+    if hook and claude_dir(home).exists():
+        steps.append(f"Claude Code: add the router hook to {claude_dir(home) / 'settings.json'}")
+    if mcp:
+        if _uses_claude_mcp(home):
+            steps.append("Claude Code: add the titrate MCP server (claude mcp add --scope user)")
+        steps += [f"{t['tool']}: add the titrate MCP server to {t['file']}"
+                  for t in mcp_targets(home, "titrate") if t["folder"].exists()]
+    return steps
+
+
+def _record(change: dict) -> None:
+    """Save an added change straight away, so a later failure can never leave it untracked."""
+    if change.get("status") != "added":
+        return
+    manifest = config.load_manifest()
+    key = (change["tool"], change["kind"], change.get("file"))
+    if key not in {(c.get("tool"), c.get("kind"), c.get("file")) for c in manifest["changes"]}:
+        manifest["changes"].append({k: v for k, v in change.items() if k != "status"})
+        config.save_manifest(manifest)
+
+
+def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | None) -> list[dict]:
+    """Connect the installed tools. Raises config.SettingsError, before changing anything, if titrate.toml is broken."""
+    settings = config.load_settings(strict=True)
+    if packs is not None:
+        settings["packs"] = packs
+    settings.update({"hook": hook, "mcp": mcp})
+    config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched
+    steps = []
+    if hook and claude_dir(home).exists():
+        steps.append(("Claude Code", lambda: add_claude_hook(home, exe)))
+    if mcp:
+        if _uses_claude_mcp(home):
+            steps.append(("Claude Code", lambda: claude_mcp("add", exe)))
+        steps += [(t["tool"], lambda t=t: add_json_mcp(t)) for t in mcp_targets(home, exe) if t["folder"].exists()]
+    changes = []
+    for tool, step in steps:
+        try:
+            change = step()
+        except Exception as exc:   # one tool's odd settings must not stop the others or lose the record
+            change = {"tool": tool, "kind": "error", "status": "skipped", "reason": f"{type(exc).__name__}: {exc}"}
+        _record(change)
+        changes.append(change)
+    config.save_settings(settings)
+    return changes
+
+
+def uninstall(delete_data: bool) -> list[str]:
+    """Undo every recorded change, keeping a record of any that could not be undone."""
+    from .router import cache_dir
+
+    report, left = [], []
+    for change in config.load_manifest().get("changes", []):
+        try:
+            if change.get("kind") == "hook":
+                outcome = remove_claude_hook(Path(change["file"]))
+            elif change.get("kind") == "mcp":
+                outcome = remove_json_mcp(Path(change["file"]), change["keys"], change.get("entry"))
+            elif change.get("kind") == "mcp-cli":
+                result = claude_mcp("remove")
+                outcome = result["status"] if result["status"] in DONE else result.get("reason") or "not removed"
+            else:
+                outcome = "nothing to remove"
+        except Exception as exc:
+            outcome = f"{type(exc).__name__}: {exc}"
+        report.append(f"{change.get('tool')} ({change.get('kind')}): {outcome}")
+        if outcome not in DONE:
+            left.append(change)
+    shutil.rmtree(cache_dir(), ignore_errors=True)
+    if left:
+        config.save_manifest({"changes": left})
+        report.append(f"Could not remove {len(left)} entries; fix the files named above and run uninstall again")
+    else:
+        config.manifest_path().unlink(missing_ok=True)
+        shutil.rmtree(config.backups_dir(), ignore_errors=True)
+    if delete_data and left:
+        report.append(f"Did not delete your settings yet, so a later uninstall can finish: {config.settings_path()}")
+    elif delete_data:
+        shutil.rmtree(config.config_dir(), ignore_errors=True)
+        gone = not config.config_dir().exists()
+        report.append("Deleted your Titrate settings and data" if gone else f"Could not delete {config.config_dir()}")
+    else:
+        report.append(f"Kept your settings in {config.settings_path()}")
+    return report

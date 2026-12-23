@@ -1,0 +1,284 @@
+import json
+
+import pytest
+
+from titrate import cli, config, install
+
+EXE = "/opt/titrate/bin/titrate"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    # Fake home, config, cache and app folders and an empty PATH: nothing here touches this machine's tools.
+    home = tmp_path / "home"
+    home.mkdir()
+    for var in ("APPDATA", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(var, str(tmp_path / "appconfig"))
+    for var in ("LOCALAPPDATA", "XDG_CACHE_HOME"):
+        monkeypatch.setenv(var, str(tmp_path / "cache"))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr(install.Path, "home", lambda: home)
+    return home
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def our_hooks(settings):
+    return [h for g in settings.get("hooks", {}).get("UserPromptSubmit", []) for h in g["hooks"] if h.get("args") == install.HOOK_ARGS]
+
+
+def test_install_adds_hook_and_mcp_only_for_installed_tools(home):
+    (home / ".claude").mkdir()
+    (home / ".cursor").mkdir()
+    changes = install.install(home, EXE, hook=True, mcp=True, packs=["teacher"])
+    statuses = {(c["tool"], c["kind"]): c["status"] for c in changes}
+    assert statuses[("Claude Code", "hook")] == "added"
+    assert statuses[("Cursor", "mcp")] == "added"
+    assert ("Claude Code", "mcp-cli") not in statuses                 # no claude command on PATH here
+    assert not (home / ".gemini").exists()                             # tools that are not installed stay untouched
+    hook = our_hooks(read(home / ".claude" / "settings.json"))
+    assert hook == [{"type": "command", "command": EXE, "args": ["hook", "claude-code"], "timeout": install.HOOK_TIMEOUT}]
+    assert read(home / ".cursor" / "mcp.json") == {"mcpServers": {"titrate": {"command": EXE, "args": ["mcp"]}}}
+    assert config.load_settings() == {"packs": ["teacher"], "hook": True, "mcp": True}
+
+
+def test_existing_settings_are_kept_and_backed_up(home):
+    settings = home / ".claude" / "settings.json"
+    settings.parent.mkdir()
+    original = {"model": "x", "hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "other"}]}]}}
+    settings.write_text(json.dumps(original), encoding="utf-8")
+    change = install.add_claude_hook(home, EXE)
+    data = read(settings)
+    assert data["model"] == "x"
+    assert data["hooks"]["UserPromptSubmit"][0] == original["hooks"]["UserPromptSubmit"][0]
+    assert len(our_hooks(data)) == 1
+    assert read(install.Path(change["backup"])) == original
+
+
+def test_install_twice_adds_nothing_new(home):
+    (home / ".claude").mkdir()
+    install.install(home, EXE, hook=True, mcp=False, packs=None)
+    second = install.install(home, EXE, hook=True, mcp=False, packs=None)
+    assert second[0]["status"] == "already there"
+    assert len(our_hooks(read(home / ".claude" / "settings.json"))) == 1
+    assert len(config.load_manifest()["changes"]) == 1
+
+
+def test_files_that_are_not_plain_json_are_never_rewritten(home):
+    path = home / ".cursor" / "mcp.json"
+    path.parent.mkdir()
+    path.write_text('// my notes\n{"mcpServers": {}}', encoding="utf-8")
+    [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Cursor"]
+    assert change["status"] == "skipped" and "not plain JSON" in change["reason"]
+    assert json.loads(change["paste"]) == {"mcpServers": {"titrate": {"command": EXE, "args": ["mcp"]}}}
+    assert path.read_text(encoding="utf-8").startswith("// my notes")
+
+
+def test_opencode_jsonc_is_left_alone(home):
+    folder = home / ".config" / "opencode"
+    folder.mkdir(parents=True)
+    (folder / "opencode.jsonc").write_text("{}", encoding="utf-8")
+    [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "OpenCode"]
+    assert change["status"] == "skipped" and not (folder / "opencode.json").exists()
+
+
+def test_opencode_gets_its_own_entry_shape(home):
+    (home / ".config" / "opencode").mkdir(parents=True)
+    install.install(home, EXE, hook=False, mcp=True, packs=None)
+    data = read(home / ".config" / "opencode" / "opencode.json")
+    assert data == {"mcp": {"servers": {"titrate": {"type": "local", "command": [EXE, "mcp"]}}}}
+
+
+def test_uninstall_removes_only_titrate_and_keeps_later_edits(home):
+    (home / ".claude").mkdir()
+    (home / ".cursor").mkdir()
+    install.install(home, EXE, hook=True, mcp=True, packs=None)
+    cursor = home / ".cursor" / "mcp.json"
+    data = read(cursor)
+    data["mcpServers"]["mine"] = {"command": "mine"}               # the user edits the file after install
+    cursor.write_text(json.dumps(data), encoding="utf-8")
+    report = install.uninstall(delete_data=False)
+    assert read(cursor) == {"mcpServers": {"mine": {"command": "mine"}}}
+    assert read(home / ".claude" / "settings.json") == {}
+    assert any("Kept your settings" in line for line in report)
+    assert config.settings_path().exists() and not config.manifest_path().exists()
+
+
+def test_uninstall_can_delete_everything(home):
+    (home / ".claude").mkdir()
+    install.install(home, EXE, hook=True, mcp=False, packs=None)
+    install.uninstall(delete_data=True)
+    assert not config.config_dir().exists()
+
+
+def test_cli_install_needs_a_lasting_command(home, capsys):
+    (home / ".claude").mkdir()
+    assert cli.main(["install", "--yes"]) == 2
+    assert "uv tool install titrate-ai" in capsys.readouterr().err
+
+
+def test_cli_install_dry_run_changes_nothing(home, capsys):
+    (home / ".claude").mkdir()
+    assert cli.main(["install", "--exe", EXE, "--dry-run"]) == 0
+    assert "add the router hook" in capsys.readouterr().out
+    assert not (home / ".claude" / "settings.json").exists()
+
+
+def test_cli_install_and_uninstall_round_trip(home, capsys):
+    (home / ".claude").mkdir()
+    assert cli.main(["install", "--exe", EXE, "--yes", "--packs", "teacher, student"]) == 0
+    assert config.chosen_packs() == ["teacher", "student"]
+    assert cli.main(["uninstall", "--keep-data"]) == 0
+    assert our_hooks(read(home / ".claude" / "settings.json")) == []
+    assert config.chosen_packs() == ["teacher", "student"]
+
+
+def test_cli_uninstall_without_a_terminal_must_say_what_to_keep(home, capsys, monkeypatch):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert cli.main(["uninstall"]) == 2
+    assert "--keep-data or --delete-data" in capsys.readouterr().err
+
+
+def test_router_index_follows_the_chosen_packs(home):
+    from titrate import router
+
+    full = router.load_index(packs=None)
+    teacher = router.load_index(packs=["teacher"])
+    assert {d["name"] for d in teacher["docs"]} < {d["name"] for d in full["docs"]}
+    assert all(d["name"] in {s.name for s in router.discover() if s.group == "teacher"} for d in teacher["docs"])
+
+
+def test_removing_our_hook_keeps_another_tools_hook_in_the_same_group(home):
+    settings = home / ".claude" / "settings.json"
+    settings.parent.mkdir()
+    other = {"type": "command", "command": "other-tool"}
+    ours = {"type": "command", "command": EXE, "args": install.HOOK_ARGS}
+    settings.write_text(json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [other, ours]}]}}), encoding="utf-8")
+    assert install.remove_claude_hook(settings) == "removed"
+    assert read(settings) == {"hooks": {"UserPromptSubmit": [{"hooks": [other]}]}}
+
+
+def test_a_failed_removal_stays_recorded_for_the_next_uninstall(home):
+    (home / ".cursor").mkdir()
+    install.install(home, EXE, hook=False, mcp=True, packs=None)
+    cursor = home / ".cursor" / "mcp.json"
+    cursor.write_text("// now has a comment" + chr(10) + cursor.read_text(encoding="utf-8"), encoding="utf-8")
+    report = install.uninstall(delete_data=True)
+    assert any("run uninstall again" in line for line in report)
+    assert [c["tool"] for c in config.load_manifest()["changes"]] == ["Cursor"]
+    assert config.settings_path().exists()                       # nothing deleted while entries remain
+
+
+def test_unexpected_shapes_are_skipped_and_other_tools_still_connect(home):
+    def write(path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), "utf-8")
+
+    write(home / ".claude" / "settings.json", {"hooks": ["not", "a", "dict"]})
+    write(home / ".cursor" / "mcp.json", {"mcpServers": ["not a dict"]})
+    (home / ".gemini").mkdir()
+    changes = {c["tool"]: c for c in install.install(home, EXE, hook=True, mcp=True, packs=None)}
+    assert changes["Claude Code"]["status"] == "skipped"
+    assert changes["Cursor"]["status"] == "skipped" and "paste" in changes["Cursor"]
+    assert changes["Gemini CLI"]["status"] == "added"
+    assert [c["tool"] for c in config.load_manifest()["changes"]] == ["Gemini CLI"]
+
+
+def test_backups_of_files_with_the_same_name_do_not_overwrite_each_other(home):
+    for folder in (".claude", ".gemini"):
+        (home / folder).mkdir()
+        (home / folder / "settings.json").write_text(json.dumps({"from": folder}), encoding="utf-8")
+    changes = install.install(home, EXE, hook=True, mcp=True, packs=None)
+    backups = [c["backup"] for c in changes if c.get("backup")]
+    assert len(backups) == len(set(backups)) == 2
+    assert sorted(read(install.Path(b))["from"] for b in backups) == [".claude", ".gemini"]
+
+
+def test_a_users_own_titrate_entry_is_left_alone(home):
+    path = home / ".cursor" / "mcp.json"
+    path.parent.mkdir()
+    mine = {"mcpServers": {"titrate": {"command": "my-own-titrate"}}}
+    path.write_text(json.dumps(mine), encoding="utf-8")
+    [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Cursor"]
+    assert change["status"] == "skipped" and read(path) == mine
+    assert install.remove_json_mcp(path, ["mcpServers"], {"command": EXE, "args": ["mcp"]}) == "nothing to remove"
+    assert read(path) == mine
+
+
+def test_settings_with_any_characters_round_trip(home):
+    pack = "caf" + chr(0xE9) + ' "x" ' + chr(92) + chr(0x1F600)
+    config.save_settings({"packs": [pack], "hook": True})
+    assert config.load_settings() == {"packs": [pack], "hook": True}
+
+
+def test_a_broken_settings_file_is_never_overwritten(home, capsys):
+    (home / ".claude").mkdir()
+    config.settings_path().parent.mkdir(parents=True)
+    config.settings_path().write_text("packs = [unclosed", encoding="utf-8")
+    with pytest.raises(config.SettingsError):
+        install.install(home, EXE, hook=True, mcp=False, packs=None)
+    assert config.settings_path().read_text(encoding="utf-8") == "packs = [unclosed"
+    assert not (home / ".claude" / "settings.json").exists()
+    assert cli.main(["install", "--exe", EXE, "--yes"]) == 2
+    assert "could not be read" in capsys.readouterr().err
+
+
+def test_cli_rejects_unknown_packs(home, capsys):
+    assert cli.main(["install", "--exe", EXE, "--yes", "--packs", "teacher,astronaut"]) == 2
+    assert "unknown pack astronaut" in capsys.readouterr().err
+
+
+def test_cli_saves_packs_even_with_no_tools_found(home):
+    assert cli.main(["install", "--exe", EXE, "--packs", "teacher"]) == 0
+    assert config.chosen_packs() == ["teacher"]
+
+
+def test_writes_go_through_a_symlinked_settings_file(home, tmp_path):
+    real = tmp_path / "dotfiles" / "settings.json"
+    real.parent.mkdir()
+    real.write_text("{}", encoding="utf-8")
+    link = home / ".claude" / "settings.json"
+    link.parent.mkdir()
+    try:
+        link.symlink_to(real)
+    except OSError:
+        pytest.skip("symlinks not available here")
+    install.add_claude_hook(home, EXE)
+    assert link.is_symlink() and len(our_hooks(read(real))) == 1
+
+
+def test_settings_that_cannot_be_saved_stop_install_before_any_change(home, capsys):
+    (home / ".claude").mkdir()
+    config.settings_path().parent.mkdir(parents=True)
+    config.settings_path().write_text("[extra]\nnested = 1\n", encoding="utf-8")
+    assert cli.main(["install", "--exe", EXE, "--yes"]) == 2
+    assert not (home / ".claude" / "settings.json").exists()
+    assert config.load_manifest()["changes"] == []
+
+
+def test_an_entry_from_an_older_titrate_path_is_repaired(home):
+    path = home / ".cursor" / "mcp.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"mcpServers": {"titrate": {"command": "/old/bin/titrate", "args": ["mcp"]}}}), "utf-8")
+    [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Cursor"]
+    assert change["status"] == "added"
+    assert read(path) == {"mcpServers": {"titrate": {"command": EXE, "args": ["mcp"]}}}
+
+
+def test_a_claude_mcp_entry_never_blocks_uninstall(home):
+    config.save_manifest({"changes": [{"tool": "Claude Code", "kind": "mcp-cli"}]})
+    report = install.uninstall(delete_data=True)           # no claude command on PATH in these tests
+    assert "Claude Code (mcp-cli): nothing to remove" in report
+    assert not config.config_dir().exists()
+
+
+def test_skipped_deletion_is_reported_plainly(home):
+    path = home / ".cursor" / "mcp.json"
+    (home / ".cursor").mkdir()
+    install.install(home, EXE, hook=False, mcp=True, packs=None)
+    path.write_text("not json", encoding="utf-8")
+    report = install.uninstall(delete_data=True)
+    assert any(line.startswith("Did not delete your settings yet") for line in report)

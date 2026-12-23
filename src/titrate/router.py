@@ -203,22 +203,39 @@ def _fingerprint(files: list[Path]) -> str:
 
 
 def write_atomic(path: Path, text: str) -> None:
-    """Write via a temporary file and a rename, so a concurrent reader never sees half a file."""
+    """Write via a temporary file and a rename, so a concurrent reader never sees half a file.
+
+    A symlinked file (dotfile managers) is written through to its target, and the file's permissions are kept.
+    """
+    path = path.resolve() if path.is_symlink() else path
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        if path.exists():
+            os.chmod(tmp, path.stat().st_mode)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
-def load_index(root: Path | None = None, cache: Path | None = None) -> dict:
-    """The index for the skills under root, rebuilt only when a skill or its trigger cases change."""
+def load_index(root: Path | None = None, cache: Path | None = None, packs: list[str] | None = None) -> dict:
+    """The index for the skills under root, rebuilt only when a skill, its trigger cases or the chosen packs change.
+
+    packs limits the index to those groups (role ids, or "curated"); None means every skill.
+    """
     root = root or content_root()
     cache = cache or cache_dir()
-    path = cache / f"router-{_fingerprint(skill_files(root) + sorted(root.joinpath(*TRIGGERS).glob('*.yml')))}.json"
+    files = skill_files(root) + sorted(root.joinpath(*TRIGGERS).glob("*.yml"))
+    key = _fingerprint(files) + ("" if packs is None else hashlib.sha256(",".join(sorted(packs)).encode()).hexdigest()[:8])
+    path = cache / f"router-{key}.json"
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
-    index = build_index(discover(root), load_examples(root))
+    skills = discover(root)
+    if packs is not None:
+        skills = [s for s in skills if s.group in packs]
+    index = build_index(skills, load_examples(root))
     try:
         cache.mkdir(parents=True, exist_ok=True)
         write_atomic(path, json.dumps(index))

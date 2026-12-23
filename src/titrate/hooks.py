@@ -7,6 +7,7 @@ import json
 import time
 from pathlib import Path
 
+from .config import chosen_packs
 from .router import cache_dir, load_index, route, write_atomic
 
 SEEN_DAYS = 7
@@ -48,7 +49,7 @@ def claude_code(stdin_text: str, cache: Path | None = None) -> str:
         if not prompt or "<task-notification>" in prompt[:200]:
             return ""
         cache = cache or cache_dir()
-        hits = route(load_index(cache=cache), prompt)
+        hits = route(load_index(cache=cache, packs=chosen_packs()), prompt)
         if not hits:
             return ""
         seen = _already_seen(cache, session, [h.name for h in hits])

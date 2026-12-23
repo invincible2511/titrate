@@ -88,6 +88,81 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 1 if data.get("budget", {}).get("over") else 0
 
 
+def _ask_yes(question: str) -> bool:
+    try:
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def cmd_install(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from .config import SettingsError, settings_path
+    from .install import find_executable, install, plan
+
+    home = Path.home()
+    exe = args.exe
+    if not exe:
+        exe, reason = find_executable()
+        if not exe:
+            print(f"titrate: {reason}", file=sys.stderr)
+            return 2
+    packs = [p.strip() for p in args.packs.split(",") if p.strip()] if args.packs else None
+    if packs is not None:
+        known = [r["id"] for r in roles()] + [CURATED]
+        unknown = [p for p in packs if p not in known]
+        if unknown:
+            print(f"titrate: unknown pack {', '.join(unknown)}; choose from: {', '.join(known)}", file=sys.stderr)
+            return 2
+    steps = plan(home, hook=args.hook, mcp=args.mcp)
+    print("Titrate will:" if steps else "No supported AI tools found to connect.")
+    for step in steps:
+        print(f"  - {step}")
+    print(f"  - save your choices in {settings_path()}")
+    if args.dry_run:
+        return 0
+    if steps and not args.yes and not (sys.stdin.isatty() and _ask_yes("Go ahead?")):
+        print("Nothing changed.")
+        return 1
+    try:
+        changes = install(home, exe, hook=args.hook, mcp=args.mcp, packs=packs)
+    except SettingsError as exc:
+        print(f"titrate: {exc}", file=sys.stderr)
+        return 2
+    for change in changes:
+        line = f"{change['tool']} ({change['kind']}): {change['status']}"
+        if change.get("reason"):
+            line += f", {change['reason']}"
+        print(line)
+        if change.get("paste"):
+            print(f"  Add this to {change['file']} yourself: {change['paste']}")
+    return 0
+
+
+def cmd_uninstall(args: argparse.Namespace) -> int:
+    from .install import uninstall
+
+    delete = args.delete_data
+    if not args.keep_data and not delete:
+        if not sys.stdin.isatty():
+            print("titrate: say --keep-data or --delete-data", file=sys.stderr)
+            return 2
+        print("What about your data (settings, chosen packs)?")
+        print("  1) Keep my data, remove Titrate only (default)")
+        print("  2) Delete everything")
+        try:
+            delete = input("Choose 1 or 2 [1]: ").strip() == "2"
+        except EOFError:
+            delete = False
+    if delete and not args.yes and not (sys.stdin.isatty() and _ask_yes("Delete everything? This cannot be undone.")):
+        print("Nothing changed.")
+        return 1
+    for line in uninstall(delete_data=delete):
+        print(line)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="titrate", description="Exactly enough context for your AI tools.")
     parser.add_argument("--version", action="version", version=f"titrate {titrate.__version__}")
@@ -111,6 +186,20 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--budget", type=int, help="your own standing token budget; warns and exits 1 when over")
     doctor.add_argument("--json", action="store_true", help="print JSON")
     doctor.set_defaults(func=cmd_doctor)
+    inst = sub.add_parser("install", help="connect Titrate to the AI tools found on this machine")
+    inst.add_argument("--no-hook", dest="hook", action="store_false", help="skip the Claude Code router hook")
+    inst.add_argument("--no-mcp", dest="mcp", action="store_false", help="skip MCP server entries")
+    inst.add_argument("--packs", help="comma-separated roles to route to (default: every skill)")
+    inst.add_argument("--exe", help="path of the titrate command for hooks and MCP (default: found on PATH)")
+    inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")
+    inst.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    inst.set_defaults(func=cmd_install)
+    uninst = sub.add_parser("uninstall", help="remove Titrate from your AI tools; keep or delete your data")
+    keep = uninst.add_mutually_exclusive_group()
+    keep.add_argument("--keep-data", action="store_true", help="remove Titrate only, keep your settings")
+    keep.add_argument("--delete-data", action="store_true", help="also delete your Titrate settings and data")
+    uninst.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    uninst.set_defaults(func=cmd_uninstall)
     return parser
 
 

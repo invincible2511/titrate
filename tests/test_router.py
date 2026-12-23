@@ -197,7 +197,7 @@ def test_unwritable_cache_still_routes(root, tmp_path):
 
 
 def run_hook(root, cache, monkeypatch, payload):
-    monkeypatch.setattr(hooks, "load_index", lambda cache=None: router.load_index(root, cache=cache))
+    monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: router.load_index(root, cache=cache))
     return hooks.claude_code(payload if isinstance(payload, str) else json.dumps(payload), cache=cache)
 
 
@@ -224,7 +224,7 @@ def test_hook_still_hints_when_the_cache_cannot_be_written(root, tmp_path, monke
     index = router.load_index(root, cache=tmp_path / "good")
     blocker = tmp_path / "blocker"
     blocker.write_text("x", encoding="utf-8")
-    monkeypatch.setattr(hooks, "load_index", lambda cache=None: index)
+    monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: index)
     out = hooks.claude_code(json.dumps({"prompt": "write a rubric for my essay task", "session_id": "s"}),
                             cache=blocker / "cache")
     assert "creating-assessment-rubrics" in out
@@ -244,7 +244,7 @@ def test_hook_stays_silent_when_nothing_applies(root, tmp_path, monkeypatch, pay
 
 
 def test_hook_fails_open(monkeypatch, tmp_path):
-    def boom(cache=None):
+    def boom(cache=None, packs=None):
         raise RuntimeError("broken index")
 
     monkeypatch.setattr(hooks, "load_index", boom)

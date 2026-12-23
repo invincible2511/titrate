@@ -14,9 +14,11 @@ MAX_BYTES = 256 * 1024
 class Catalog:
     """Skills and their router index, loaded once and reused for every request."""
 
-    def __init__(self, root: Path | None = None) -> None:
+    def __init__(self, root: Path | None = None, packs: list[str] | None = None) -> None:
+        from .config import chosen_packs
+
         self.root = root or content_root()
-        self.index = load_index(self.root)
+        self.index = load_index(self.root, packs=packs if packs is not None else chosen_packs())
         self.skills = {s.name: s for s in discover(self.root)}
 
     def find(self, request: str, limit: int = 3) -> list[dict]:
