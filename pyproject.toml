@@ -35,10 +35,12 @@ titrate = "titrate.cli:main"
 titrate-ai = "titrate.cli:main"   # so `uvx titrate-ai` finds a command of the same name
 
 [project.urls]
-Homepage = "https://github.com/invincible2511/titrate"
+Homepage = "https://invincible2511.github.io/titrate/"
+Documentation = "https://invincible2511.github.io/titrate/"
 Source = "https://github.com/invincible2511/titrate"
-Changelog = "https://github.com/invincible2511/titrate/blob/main/CHANGELOG.md"
-Skills = "https://github.com/invincible2511/ai-skills-library"
+Issues = "https://github.com/invincible2511/titrate/issues"
+Changelog = "https://invincible2511.github.io/titrate/project/changelog/"
+"Skill library" = "https://github.com/invincible2511/ai-skills-library"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/titrate"]
@@ -48,10 +50,11 @@ packages = ["src/titrate"]
 "library/skills" = "titrate/_content/skills"
 "library/curated" = "titrate/_content/curated"
 "library/evals/triggers" = "titrate/_content/evals/triggers"
+"library/terse" = "titrate/_content/terse"
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "src", "tests", "tools", "library/skills", "library/curated", "library/evals/triggers",
+    "src", "tests", "tools", "library/skills", "library/curated", "library/evals/triggers", "library/terse",
     "LICENSE", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md", "README.md", "CHANGELOG.md",
     "requirements-dev.txt", "ruff.toml",
 ]

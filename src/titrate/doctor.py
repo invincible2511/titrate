@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from .router import cache_dir, display_path
-from .skills import content_root, discover
+from .skills import content_root, discover, terse_forms
 
 CHARS_PER_TOKEN = 4
 HOOK_POINTER_TOKENS = 40   # one "[skills] name: summary. Read <path>" line, only on requests that need a skill
@@ -59,9 +59,13 @@ def tokens(text: str) -> int:
     return -(-len(text) // CHARS_PER_TOKEN)
 
 
-def listing_tokens(skills) -> int:
-    """What a tool pays every session when it lists every skill's name and description up front."""
-    return sum(tokens(f"- {s.name}: {s.description}") for s in skills)
+def listing_tokens(skills, forms: dict[str, str] | None = None) -> int:
+    """What a tool pays every session when it lists every skill's name and description up front.
+
+    With `forms`, a skill's terse form replaces its description where it has one.
+    """
+    forms = forms or {}
+    return sum(tokens(f"- {s.name}: {forms.get(s.name, s.description)}") for s in skills)
 
 
 def mcp_tokens() -> int | None:
@@ -151,6 +155,12 @@ def report(home: Path | None = None, budget: int | None = None) -> dict:
     cache = cache_dir()
     costs = {
         "list every skill up front": listing_tokens(skills),
+    }
+    forms = terse_forms(root, skills)
+    if forms:
+        # The listing a plugin or skills folder would carry, with terse forms where they tested as accurate.
+        costs["list every skill, terse"] = listing_tokens(skills, forms)
+    costs |= {
         "router hook (standing)": 0,
         "router hook (per hint)": HOOK_POINTER_TOKENS,
     }

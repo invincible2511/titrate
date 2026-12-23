@@ -1,11 +1,32 @@
-# Builds the docs on every pull request and publishes them from main.
+# Builds the docs on pull requests that change them and publishes them from main.
 # Publishing needs Settings > Pages > Source set to GitHub Actions (once per repository).
 name: Docs
 
 on:
+  # Only changes to what the site is built from rebuild and republish it.
   push:
     branches: [main]
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - "requirements-docs.txt"
+      - "CHANGELOG.md"
+      - "CODE_OF_CONDUCT.md"
+      - "SECURITY.md"
+      - "src/titrate/cli.py"
+      - "tools/build_cli_docs.py"
+      - ".github/workflows/docs.yml"
   pull_request:
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - "requirements-docs.txt"
+      - "CHANGELOG.md"
+      - "CODE_OF_CONDUCT.md"
+      - "SECURITY.md"
+      - "src/titrate/cli.py"
+      - "tools/build_cli_docs.py"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:

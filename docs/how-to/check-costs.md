@@ -7,10 +7,11 @@ titrate doctor
 ```
 
 ```text
-Titrate 0.3.0: 102 skills in ~/...
+Titrate 0.4.0: 100 skills in ~/...
 
 Token cost
-  list every skill up front    ~11,635 tokens
+  list every skill up front    ~11,488 tokens
+  list every skill, terse      ~5,083 tokens
   router hook (standing)       ~0 tokens
   router hook (per hint)       ~40 tokens
   MCP tools (standing)         ~292 tokens

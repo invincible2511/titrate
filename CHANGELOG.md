@@ -7,6 +7,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - `tools/audit_skills.py` checks every skill: what it costs to list, whether the router finds it on requests it never learned from, and which skills it is confused with. CI shows the audit on each run's summary page, and a test fails if fewer skills pass.
+- Terse descriptions for every skill, A/B tested with a model choosing skills for 350 requests: as accurate as the plain ones (96.6% against 96.0%). The 94 that lost nothing cut the cost of listing every skill from about 11,500 to about 5,100 tokens; `titrate doctor` shows both. `tools/ab_terse.py` reruns the test with any OpenAI-compatible model or a command such as OpenCode.
 - A "Wrong skill or no skill" issue form and a guide, [Report a wrong skill](https://invincible2511.github.io/titrate/how-to/report-a-wrong-skill/): each report becomes a test request. A bug report form too.
 
 ### Changed
@@ -16,6 +17,11 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Removed
 
 - Two curated skills that overlapped others: `java-architect` (use `spring-boot-engineer`, which covers the same ground) and `sre-engineer` (rarely found; its requests went to `observability-and-instrumentation`, `writing-incident-postmortems` and `cloud-architect`). Titrate now ships 100 skills; packs and settings need no change.
+
+### Fixed
+
+- The docs site is rebuilt only when something it is made from changes.
+- PyPI project links: Homepage and Documentation now open the docs site, and Issues and the skill library have their own links. README links work on PyPI too.
 
 ## [0.3.0] - 2026-12-23
 

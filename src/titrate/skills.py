@@ -78,6 +78,26 @@ def _read(skill_md: Path, group: str) -> SkillInfo:
     )
 
 
+def terse_forms(root: Path | None = None, skills: list[SkillInfo] | None = None) -> dict[str, str]:
+    """Terse descriptions that won their A/B test and still match the description they were written from."""
+    import hashlib
+
+    import yaml
+
+    root = root or content_root()
+    path = root / "terse" / "descriptions.yml"
+    if not path.is_file():
+        return {}
+    current = {s.name: s.description for s in (skills if skills is not None else discover(root))}
+    forms = {}
+    for e in yaml.safe_load(path.read_text(encoding="utf-8")) or []:
+        if not isinstance(e, dict) or e.get("use") != "terse" or e.get("skill") not in current:
+            continue
+        if str(e.get("source")) == hashlib.sha256(current[e["skill"]].encode("utf-8")).hexdigest()[:12]:
+            forms[e["skill"]] = str(e.get("terse", "")).strip() or current[e["skill"]]
+    return forms
+
+
 def roles(root: Path | None = None) -> list[dict]:
     import yaml
 
