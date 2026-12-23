@@ -1,0 +1,12 @@
+# Keeps the pinned GitHub Actions current: one grouped pull request a week, with the version comment updated.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
