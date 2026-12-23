@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "titrate-ai"
+version = "0.3.0.dev0"
+description = "Exactly enough context: tested AI skills that load only when a task needs them."
+readme = "README.md"
+requires-python = ">=3.11"
+# Code is MIT. Bundled skills come from ai-skills-library: original text CC BY 4.0, curated skills MIT or Apache-2.0.
+license = "MIT AND CC-BY-4.0 AND Apache-2.0"
+license-files = [
+    "LICENSE", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md",
+    "library/curated/**/LICENSE*", "library/curated/**/NOTICE*",
+]
+authors = [{ name = "Ajinkya Ashokrao Pawar" }]
+keywords = ["ai", "agent-skills", "claude", "llm", "prompts", "skills"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = ["PyYAML>=6"]
+
+[project.scripts]
+titrate = "titrate.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/invincible2511/titrate"
+Source = "https://github.com/invincible2511/titrate"
+Changelog = "https://github.com/invincible2511/titrate/blob/main/CHANGELOG.md"
+Skills = "https://github.com/invincible2511/ai-skills-library"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/titrate"]
+
+# Skills ship inside the wheel so installs work offline and match the package version exactly.
+[tool.hatch.build.targets.wheel.force-include]
+"library/skills" = "titrate/_content/skills"
+"library/curated" = "titrate/_content/curated"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src", "tests", "library/skills", "library/curated",
+    "LICENSE", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md", "README.md", "CHANGELOG.md",
+    "requirements-dev.txt", "ruff.toml",
+]

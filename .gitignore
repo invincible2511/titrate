@@ -1,0 +1,33 @@
+# Generated website source and output
+/docs/
+/site/
+/mkdocs.site.yml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local environment and logs
+.env
+.env.*
+*.log
+
+# Personal AI assistant settings and scratch notes
+.claude/settings.local.json
+CLAUDE.local.md
+.scratch/
+
+# Private list of names that must never appear in the repo (see tools/validate.py)
+.blocked-terms
+

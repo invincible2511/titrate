@@ -1,0 +1,9 @@
+line-length = 120
+target-version = "py311"
+src = ["src"]
+
+extend-exclude = ["library"]
+
+[lint]
+# Ruff's standard rules plus import sorting; nothing stricter, so contributors are not slowed down.
+select = ["E4", "E7", "E9", "F", "I"]
