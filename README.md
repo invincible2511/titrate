@@ -16,6 +16,20 @@ The router is called Burette: like the lab tool, it dispenses exactly the drop n
 
 `titrate hook claude-code` runs Burette as a Claude Code hook: a request that clearly needs a skill gets a one-line pointer to it, and everything else costs nothing.
 
+## Use it from any MCP tool
+
+`titrate mcp` runs Titrate as an MCP server with two tools: `find_skill` returns the best few skills for a task, and `get_skill` returns one skill's full instructions. Together they cost about 300 tokens of standing context; a skill's text only enters the conversation when the AI asks for it. It needs the optional MCP package (`pip install -e ".[mcp]"` in a checkout until the first release is published).
+
+Most MCP clients (Claude Desktop, Cursor, Windsurf and others) take a server entry like this:
+
+```json
+{ "mcpServers": { "titrate": { "command": "titrate", "args": ["mcp"] } } }
+```
+
+In Claude Code: `claude mcp add titrate -- titrate mcp`.
+
+## Accuracy
+
 Accuracy is measured, not claimed: `python tools/eval_router.py` scores the router out-of-sample on the trigger cases in ai-skills-library, hiding each request from the router before routing it, and a test fails if precision, recall, top-three candidates or false hints get worse.
 
 ## Working on Titrate

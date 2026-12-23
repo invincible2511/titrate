@@ -66,6 +66,20 @@ def cmd_hook(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from .mcp_server import main as serve
+
+    try:
+        serve()
+    except ModuleNotFoundError as exc:
+        if not (exc.name == "mcp" or (exc.name or "").startswith("mcp.")):
+            raise
+        print('titrate: the MCP server needs an extra package. Install it with: pip install "titrate-ai[mcp]"',
+              file=sys.stderr)
+        return 2
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="titrate", description="Exactly enough context for your AI tools.")
     parser.add_argument("--version", action="version", version=f"titrate {titrate.__version__}")
@@ -83,6 +97,8 @@ def build_parser() -> argparse.ArgumentParser:
     hook = sub.add_parser("hook", help="run as an AI tool hook (reads the event from stdin)")
     hook.add_argument("tool", choices=["claude-code"])
     hook.set_defaults(func=cmd_hook)
+    serve = sub.add_parser("mcp", help="run as an MCP server over stdio (find_skill and get_skill)")
+    serve.set_defaults(func=cmd_mcp)
     return parser
 
 
