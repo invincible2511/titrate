@@ -48,3 +48,38 @@ def test_right_skill_is_usually_a_top_candidate(result):
 
 def test_near_misses_rarely_load_a_skill(result):
     assert result["false_fire_rate"] <= MAX_FALSE_FIRE
+
+
+# The held-out set was written independently and is never used for tuning, so it is the fairest check of how the
+# router handles wording it has never seen. Measured when added: precision 0.858, top-3 0.863, fires on 4 of 60
+# no-skill requests (0.067).
+HELDOUT = Path(__file__).resolve().parent.parent / "library" / "evals" / "heldout"
+HELDOUT_MIN_PRECISION = 0.80
+HELDOUT_MIN_TOP3 = 0.80
+HELDOUT_MAX_NO_SKILL_FIRE = 0.10
+
+
+@pytest.fixture(scope="module")
+def heldout():
+    if not HELDOUT.is_dir():
+        pytest.skip("library held-out set not available")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import eval_router
+
+    from titrate.router import build_index, discover, load_examples
+
+    root = content_root()
+    return eval_router.evaluate_heldout(build_index(discover(root), load_examples(root)),
+                                        eval_router.load_heldout(HELDOUT))
+
+
+def test_heldout_hints_are_usually_right(heldout):
+    assert heldout["precision"] >= HELDOUT_MIN_PRECISION
+
+
+def test_heldout_right_skill_is_usually_a_top_candidate(heldout):
+    assert heldout["top3"] >= HELDOUT_MIN_TOP3
+
+
+def test_heldout_everyday_requests_rarely_load_a_skill(heldout):
+    assert heldout["fired_on_no_skill_requests"] <= HELDOUT_MAX_NO_SKILL_FIRE

@@ -12,7 +12,7 @@ titrate list --role teacher      # one role
 titrate route "write a rubric for my essay task"   # which skill a request would load, if any
 ```
 
-The router is called Burette: like the lab tool, it dispenses exactly the drop needed. It runs on your machine with no model call, scoring each request against every skill's name, description and example requests. It speaks only when confident: on requests hidden from it during measurement, its automatic hints are right about 85 percent of the time and cover about 38 percent of requests, while the right skill is among its top three candidates about 75 percent of the time. `titrate route --candidates "<request>"` shows the best few matches without that confidence bar.
+The router is called Burette: like the lab tool, it dispenses exactly the drop needed. It runs on your machine with no model call, scoring each request against every skill's name, description and example requests. It speaks only when confident. On 264 held-out requests written independently of anything it learned from, its automatic hints are right 86 percent of the time and cover 53 percent of requests that need a skill, the right skill is among its top three candidates 86 percent of the time, and it stays quiet on 93 percent of everyday requests that need no skill. `titrate route --candidates "<request>"` shows the best few matches without that confidence bar.
 
 `titrate hook claude-code` runs Burette as a Claude Code hook: a request that clearly needs a skill gets a one-line pointer to it, and everything else costs nothing.
 
@@ -34,7 +34,7 @@ In Claude Code: `claude mcp add titrate -- titrate mcp`.
 
 ## Accuracy
 
-Accuracy is measured, not claimed: `python tools/eval_router.py` scores the router out-of-sample on the trigger cases in ai-skills-library, hiding each request from the router before routing it, and a test fails if precision, recall, top-three candidates or false hints get worse.
+Accuracy is measured, not claimed. `python tools/eval_router.py` scores the router on the trigger cases in ai-skills-library, hiding each request from the router before routing it, and `--heldout library/evals/heldout` scores it on the independent held-out set. Tests fail if precision, recall, top-three candidates or false hints get worse on either.
 
 ## Working on Titrate
 
