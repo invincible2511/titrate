@@ -8,6 +8,10 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 - `tools/audit_skills.py` checks every skill: what it costs to list, whether the router finds it on requests it never learned from, and which skills it is confused with. CI shows the audit on each run's summary page, and a test fails if fewer skills pass.
 
+### Changed
+
+- Bundled skills now come with twelve example requests each instead of six, which Burette learns everyday wording from. On the held-out set: precision 85.8% to 90.6%, recall 53.4% to 61.8%, top-3 86.3% to 89.7%, with no more hints on requests that need no skill. 90 of 102 skills now pass the audit, up from 77.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

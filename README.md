@@ -16,7 +16,7 @@ Most skill collections list every skill in your AI tool's context at the start o
 | Titrate's router hook (Claude Code) | 0, plus about 40 per hint |
 | Titrate's MCP tools (any MCP client) | about 300 |
 
-On 264 held-out requests it never learned from, Burette's hints are right 86% of the time, and the right skill is among its top three candidates 86% of the time. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
+On 264 held-out requests it never learned from, Burette's hints are right 91% of the time, and the right skill is among its top three candidates 90% of the time. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
 
 ## Quick start
 

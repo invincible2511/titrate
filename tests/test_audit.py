@@ -1,6 +1,6 @@
 """The skill audit on the real library: every skill is measured, and the number that pass never drops.
 
-MIN_PASSING sits at the count measured when the audit was added (77 of 102). Raise it as skills improve.
+MIN_PASSING sits at the count measured after the example requests were doubled (90 of 102). Raise it as skills improve.
 """
 
 import sys
@@ -10,7 +10,7 @@ import pytest
 
 from titrate.skills import content_root
 
-MIN_PASSING = 77
+MIN_PASSING = 90
 
 
 @pytest.fixture(scope="module")

@@ -2,7 +2,7 @@
 
 The figures are out-of-sample: each request is hidden from the router's example vocabulary before it is routed, so
 a change that hurts how the router generalises fails here. Floors sit a little below the values measured when the
-thresholds were chosen (precision 0.855, recall 0.376, top-3 0.748, false fire 0.010). Raise them as it improves.
+example requests were doubled (precision 0.890, recall 0.455, top-3 0.827, false fire 0.011). Raise them as it improves.
 """
 
 import sys
@@ -12,9 +12,9 @@ import pytest
 
 from titrate.skills import content_root
 
-MIN_PRECISION = 0.80
-MIN_RECALL = 0.33
-MIN_TOP3 = 0.70
+MIN_PRECISION = 0.86
+MIN_RECALL = 0.42
+MIN_TOP3 = 0.79
 MAX_FALSE_FIRE = 0.02
 
 
@@ -51,11 +51,13 @@ def test_near_misses_rarely_load_a_skill(result):
 
 
 # The held-out set was written independently and is never used for tuning, so it is the fairest check of how the
-# router handles wording it has never seen. Measured when added: precision 0.858, top-3 0.863, fires on 4 of 60
-# no-skill requests (0.067).
+# router handles wording it has never seen. The floors are the 0.3.0 release (precision 0.858, recall 0.534,
+# top-3 0.863), so no release can be less accurate than that one. Measured with twelve examples per skill:
+# precision 0.906, recall 0.618, top-3 0.897, fires on 4 of 60 no-skill requests (0.067).
 HELDOUT = Path(__file__).resolve().parent.parent / "library" / "evals" / "heldout"
-HELDOUT_MIN_PRECISION = 0.80
-HELDOUT_MIN_TOP3 = 0.80
+HELDOUT_MIN_PRECISION = 0.858
+HELDOUT_MIN_RECALL = 0.534
+HELDOUT_MIN_TOP3 = 0.863
 HELDOUT_MAX_NO_SKILL_FIRE = 0.10
 
 
@@ -75,6 +77,10 @@ def heldout():
 
 def test_heldout_hints_are_usually_right(heldout):
     assert heldout["precision"] >= HELDOUT_MIN_PRECISION
+
+
+def test_heldout_finds_at_least_as_many_as_0_3_0(heldout):
+    assert heldout["recall"] >= HELDOUT_MIN_RECALL
 
 
 def test_heldout_right_skill_is_usually_a_top_candidate(heldout):
