@@ -1,0 +1,301 @@
+# 100 queries that should point to notes, then 50 that should point to nothing.
+- prompt: "how do i push the billing thing to prod again"
+  expect: [deploy-billing-service-production]
+- prompt: "billing release is throwing 500s since this morning, i need to get back to yesterday's version asap"
+  expect: [rollback-billing-service-deploy]
+- prompt: "new frontend build broke the login screen, how do I put the old one back"
+  expect: [rollback-web-app-frontend]
+- prompt: "is the jenkins job still how we ship to prod?"
+  expect: [deploy-via-github-actions]
+- prompt: "move live traffic over to the new stack without any downtime"
+  expect: [blue-green-switch-load-balancer]
+- prompt: "want to turn the new checkout on for just a few customers first and then ramp it up"
+  expect: [feature-flag-rollout-percentages]
+- prompt: "do migrations go out before or after the new code"
+  expect: [database-migrations-before-deploy]
+- prompt: "can i ship the reporting change on dec 27 or is that a no"
+  expect: [deploy-freeze-holidays]
+- prompt: "we need to get a fix for the broken invoice totals out today, but main already has a half done feature merged that is not ready. what is the safe way to release just the fix"
+  expect: [hotfix-branch-process]
+- prompt: "submiting the ios build for review tomorrow, anything i should check first"
+  expect: [mobile-app-store-release-checklist]
+- prompt: "search release, what do I watch on the first pod before promoting it to the rest"
+  expect: [canary-deploy-search-service]
+- prompt: "what tag do I put on the container image before pushing"
+  expect: [docker-image-tagging-scheme]
+- prompt: "someone wants to move orders into mongo, didn't we already decide this"
+  expect: [postgres-over-mongodb-orders]
+- prompt: "what type should the id column be on the new subscriptions table"
+  expect: [uuid-v7-primary-keys]
+- prompt: "are we still doing bigserial ids or not"
+  expect: [uuid-v7-primary-keys]
+- prompt: "billing pods getting too many clients already from postgress at peak"
+  expect: [postgres-connection-pool-size]
+- prompt: "user asked us to delete their account, do we actually remove the row or just mark it"
+  expect: [soft-delete-vs-hard-delete]
+- prompt: "finance says the dashboard numbers are a little behind what they just entered, is that a bug"
+  expect: [read-replica-lag-reporting]
+- prompt: "is it fine to use a float column for the price"
+  expect: [money-as-integer-cents]
+- prompt: "what time zone do we save created_at in"
+  expect: [timestamps-always-utc]
+- prompt: "so the orders page is crazy slow for our biggest accounts, like four seconds, and when I turned on query logging I saw hundreds of tiny selects for every page load, even on small accounts. what is going on"
+  expect: [orm-n-plus-one-orders-list]
+- prompt: "pg 14 to 16 with minimal downtime, how did we plan to do that"
+  expect: [postgres-major-upgrade-runbook]
+- prompt: "how do we know the nightly backups would actually restore"
+  expect: [backup-restore-drill]
+- prompt: "events table keeps eating disk even though we delete old rows every night"
+  expect: [vacuum-bloat-events-table]
+- prompt: "ok so the monthly summary test passes on my machine all month, then on the 31st CI goes red and nobody touched that code. it was green again two days later. what is going on with it"
+  expect: [flaky-month-end-date-test]
+- prompt: "checkout e2e randomly can't click the pay button, maybe 1 in 10 runs"
+  expect: [flaky-checkout-e2e-animation]
+- prompt: "EADDRINUSE in the integration job every now and then"
+  expect: [flaky-port-already-in-use]
+- prompt: "tests pass one by one but fail when i run the whole suite"
+  expect: [flaky-shared-test-database-order]
+- prompt: "hypothesis found a failing case once in ci and now i cant get it to happen again"
+  expect: [flaky-random-seed-property-tests]
+- prompt: "ci keeps failing with could not resolve host when it installs packages"
+  expect: [flaky-dns-in-ci-runner]
+- prompt: "a test in the billing folder fails with an error that comes from the notifications code??"
+  expect: [flaky-async-not-awaited]
+- prompt: "snapshot shows 1.234,50 instead of 1,234.50 on my colleague's laptop"
+  expect: [flaky-snapshot-locale]
+- prompt: "this test fails randomly, can I just skip it? whats the rule here"
+  expect: [quarantine-flaky-tests-policy]
+- prompt: "ci test job dies with exit 137 and no output"
+  expect: [flaky-memory-ci-oom]
+- prompt: "assert list(tags) == ['a', 'b'] passes sometimes and fails other times"
+  expect: [flaky-hash-ordering-dict]
+- prompt: "what should the json look like when the api returns an error"
+  expect: [api-error-response-format]
+- prompt: "add paging to the list customers endpoint"
+  expect: [api-pagination-cursor]
+- prompt: "how do clients pick which api version they get"
+  expect: [api-versioning-header]
+- prompt: "this is a breaking change, should the new endpoint go under /v2/"
+  expect: [api-versioning-header]
+- prompt: "camelCase or snake_case for response fields"
+  expect: [api-naming-snake-case-json]
+- prompt: "what headers tell clients they are being throttled"
+  expect: [api-rate-limit-headers]
+- prompt: "date format in api responses?"
+  expect: [api-timestamps-iso8601]
+- prompt: "409 or 422 when the email field in the request body is invalid"
+  expect: [api-http-status-codes-cheatsheet]
+- prompt: "a customer's server was down for most of the week and now they get no webhooks from us at all"
+  expect: [webhooks-outgoing-delivery]
+- prompt: "we want to remove the old export endpoint, how long do clients get and how do we tell them"
+  expect: [api-deprecation-sunset-header]
+- prompt: "someone asked why we didnt go with graphql for the public api"
+  expect: [graphql-vs-rest-decision]
+- prompt: "how should ?status= and sorting work on list endpoints"
+  expect: [api-filter-query-params]
+- prompt: "server out of disk, /var/log is huge"
+  expect: [incident-disk-full-log-volume]
+- prompt: "changed the dns record an hour ago and half the users still hit the old box"
+  expect: [incident-dns-ttl-migration]
+- prompt: "resizer worker memory keeps climbing until it gets killed"
+  expect: [incident-memory-leak-image-resizer]
+- prompt: "password reset emails are showing up hours late"
+  expect: [incident-queue-backlog-email]
+- prompt: "the nightly job ran two times right after the clocks changed"
+  expect: [incident-cron-ran-twice]
+- prompt: "paged at 3am for a db issue, who do I wake up"
+  expect: [oncall-paging-escalation]
+- prompt: "after flushing redis the homepage fell over from db load"
+  expect: [incident-cache-stampede-homepage]
+- prompt: "every client reconnected at the same moment when we restarted the socket server and auth died"
+  expect: [incident-thundering-herd-reconnect]
+- prompt: "map tiles not loading, the provider is down, what do we do"
+  expect: [incident-third-party-maps-outage]
+- prompt: "help me write up the postmortem for yesterday's outage"
+  expect: [postmortem-template]
+- prompt: "prod was talking to the staging database after the deploy, how did that happen last time"
+  expect: [incident-wrong-env-config-deploy]
+- prompt: "npm install or something else in the web repo"
+  expect: [pref-pnpm-over-npm]
+- prompt: "set up linting and formatting for this new python project"
+  expect: [pref-ruff-black-python]
+- prompt: "add isort and flake8 config to the repo"
+  expect: [pref-ruff-black-python]
+- prompt: "my branch is behind main, merge or rebase?"
+  expect: [pref-git-rebase-not-merge]
+- prompt: "write a commit msg for this change"
+  expect: [pref-conventional-commits]
+- prompt: "what were those shell shortcuts I set up for git"
+  expect: [pref-terminal-aliases]
+- prompt: "run the tests the way I usually do, stop on first fail"
+  expect: [pref-pytest-flags]
+- prompt: "this PR is 1500 lines, should I split it up"
+  expect: [pref-small-pull-requests]
+- prompt: "export default or a named export for this component"
+  expect: [pref-no-default-exports]
+- prompt: "how should the log lines look in the new service"
+  expect: [pref-logging-structured-json]
+- prompt: "which node version does this repo want"
+  expect: [pref-node-version-manager]
+- prompt: "keep your replies short please, you know how i like them"
+  expect: [pref-explain-before-code]
+- prompt: "user input goes straight into the where clause of the report query, is that ok"
+  expect: [sec-sql-injection-report-filter]
+- prompt: "someone put a script tag in a comment and it ran in my browser"
+  expect: [sec-xss-markdown-comments]
+- prompt: "user gives us a url and our server fetches it, anything risky there"
+  expect: [sec-ssrf-webhook-url]
+- prompt: "which jwt algorithms allowed?"
+  expect: [sec-jwt-alg-none]
+- prompt: "I accidentally committed an api key and pushed it"
+  expect: [sec-secrets-in-git-history]
+- prompt: "how should we hash passwords in the new auth service"
+  expect: [sec-password-hashing-argon2]
+- prompt: "frontend on another domain needs cookies, can I just set allow origin to star"
+  expect: [sec-cors-wildcard-credentials]
+- prompt: "how often do we bump dependencies and run the audit"
+  expect: [sec-dependency-update-cadence]
+- prompt: "bots are hammering the login endpoint trying passwords"
+  expect: [sec-rate-limit-login]
+- prompt: "the download endpoint takes a filename param, could someone ask for ../../etc/passwd"
+  expect: [sec-path-traversal-file-download]
+- prompt: "we email customers a link to their invoice pdf, is a public bucket link ok"
+  expect: [sec-s3-bucket-public-acl]
+- prompt: "how long can a PR sit waiting for review before I chase people"
+  expect: [team-code-review-turnaround]
+- prompt: "do we have a daily standup meeting"
+  expect: [team-standup-async]
+- prompt: "can I book a design review on wednesday afternoon"
+  expect: [team-meeting-free-wednesday]
+- prompt: "how many approvals do i need to merge into billing"
+  expect: [team-pr-approvals-required]
+- prompt: "when does on call switch over to the next person"
+  expect: [team-on-call-rotation-weekly]
+- prompt: "how many points is this story"
+  expect: [team-estimation-no-story-points]
+- prompt: "how do we size tickets in planning"
+  expect: [team-estimation-no-story-points]
+- prompt: "this choice is hard to undo, should I write it up somewhere formal"
+  expect: [team-adr-process]
+- prompt: "we have a new backend dev starting on monday and I am supposed to look after them, what did we agree about pairing and what they should get done in the first couple of weeks"
+  expect: [team-pairing-new-joiners]
+- prompt: "best time to set up a call with the folks in the other time zone"
+  expect: [team-working-hours-overlap]
+- prompt: "what severity label for a bug where the export is slow but still works"
+  expect: [team-bug-triage-labels]
+- prompt: "the billing release and the frontend release both went bad, roll back both"
+  expect: [rollback-billing-service-deploy, rollback-web-app-frontend]
+- prompt: "I need an index on a huge table and last time a migration blocked writes for minutes, how do I do it safely"
+  expect: [add-index-concurrently, incident-postgres-lock-migration]
+- prompt: "browsers show a certificate error on the api again, what did we do last time it expired and why didnt it renew"
+  expect: [incident-cert-expired-api-gateway, sec-tls-cert-renewal-automation]
+- prompt: "how do we sign the webhooks we send out, and how do we check the ones we get from the payment provider"
+  expect: [webhooks-outgoing-delivery, sec-webhook-signature-verification]
+- prompt: "what are our retry rules, both for calls to partner apis and for messages on the queue"
+  expect: [api-retry-outbound-http, queue-consumer-retry-dead-letter]
+- prompt: "customers got charged twice again?? make the payments POST safe to retry"
+  expect: [api-idempotency-keys-payments, incident-billing-double-charge]
+- prompt: "billing is running out of connections at peak, both the postgres ones and the redis ones"
+  expect: [postgres-connection-pool-size, redis-connection-pool-exhaustion]
+- prompt: "two of our date tests are flakey, one only fails late in the evening and one only on the 31st"
+  expect: [flaky-timezone-invoice-test, flaky-month-end-date-test]
+- prompt: "write a regex that validates an email address"
+  expect: []
+- prompt: "convert this CSV file to JSON with python"
+  expect: []
+- prompt: "rename a column in a pandas dataframe"
+  expect: []
+- prompt: "how do I center a div horizontally and vertically"
+  expect: []
+- prompt: "add type hints to this function"
+  expect: []
+- prompt: "generate a .gitignore for a rust project"
+  expect: []
+- prompt: "plot cpu usage from this csv with matplotlib"
+  expect: []
+- prompt: "refactor this long if else chain into a dictionary lookup"
+  expect: []
+- prompt: "what is the difference between margin and padding in css"
+  expect: []
+- prompt: "write a unit test for this string reversal function"
+  expect: []
+- prompt: "migrate this class component to react hooks"
+  expect: []
+- prompt: "kubernetes pod stuck in CrashLoopBackOff, how do I debug it"
+  expect: []
+- prompt: "android app loses the form state when the screen rotates"
+  expect: []
+- prompt: "write a function that flattens a nested list in javascript"
+  expect: []
+- prompt: "debounce the search input so it does not fire on every keystroke"
+  expect: []
+- prompt: "explain the difference between a process and a thread"
+  expect: []
+- prompt: "what's the big O of quicksort in the worst case"
+  expect: []
+- prompt: "explain the CAP theorem with an example"
+  expect: []
+- prompt: "how does garbage collection work in the JVM"
+  expect: []
+- prompt: "write a haiku about mondays"
+  expect: []
+- prompt: "translate this paragraph into spanish"
+  expect: []
+- prompt: "write a cover letter for a backend developer job"
+  expect: []
+- prompt: "how long does it take to drive from the airport to downtown"
+  expect: []
+- prompt: "summarise the main ideas of the twelve factor app"
+  expect: []
+- prompt: "what is a monad, explain it simply"
+  expect: []
+- prompt: "what's a good thread pool size for a cpu bound java executor"
+  expect: []
+- prompt: "fix this SyntaxError in my dict comprehension"
+  expect: []
+- prompt: "add a toggle switch component with a smooth animation to the settings page"
+  expect: []
+- prompt: "write a SQL query for the top 5 customers by revenue last quarter"
+  expect: []
+- prompt: "which cloud certification should I study for first"
+  expect: []
+- prompt: "cron expression for every 15 minutes on weekdays"
+  expect: []
+- prompt: "how do ZFS snapshots work"
+  expect: []
+- prompt: "my docker image is 2 GB, how do I make it smaller"
+  expect: []
+- prompt: "build a timezone picker dropdown for the signup form"
+  expect: []
+- prompt: "seed numpy's random generator so my plots are reproducible"
+  expect: []
+- prompt: "explain what a webhook is to a non technical person"
+  expect: []
+- prompt: "docker is using 60 GB on my laptop, how do I free up space"
+  expect: []
+- prompt: "memory leak in my react component, I think it is the useEffect"
+  expect: []
+- prompt: "hash a file with sha256 in go"
+  expect: []
+- prompt: "keyboard shortcut to split the terminal in my editor"
+  expect: []
+- prompt: "regex for ISO 8601 durations like P3DT4H"
+  expect: []
+- prompt: "client side pagination for a react table with 200 rows"
+  expect: []
+- prompt: "bash script to rename my holiday photos by the date they were taken"
+  expect: []
+- prompt: "what does http status 418 mean"
+  expect: []
+- prompt: "help me plan the team holiday party"
+  expect: []
+- prompt: "make an invoice template for my freelance work"
+  expect: []
+- prompt: "explain what idempotent means in math"
+  expect: []
+- prompt: "virtualenv or conda for a data science project"
+  expect: []
+- prompt: "how do I roll back a transaction in sqlalchemy when an exception is raised"
+  expect: []
+- prompt: "python threading lock example with a shared counter"
+  expect: []
