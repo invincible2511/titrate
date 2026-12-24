@@ -139,3 +139,13 @@ jobs:
           "$bin/titrate" list | tail -1 | grep -E "^[0-9]+ skills$"
           first=$("$bin/titrate" route "write a rubric for my essay task" | head -1)
           grep -q "creating-assessment-rubrics" <<< "$first"
+      - name: End-to-end scenarios in a throwaway home folder, from install to an uninstall that leaves no trace
+        shell: bash
+        run: uv run --no-project --python 3.12 python tools/e2e.py "$(ls "$PWD"/dist/*.whl)" "$RUNNER_TEMP/e2e"
+      - name: The npm launcher runs the same wheel through uvx
+        shell: bash
+        run: |
+          wheel=$(ls "$PWD"/dist/*.whl)
+          TITRATE_FROM="$wheel" node npm/bin/titrate.js --version | grep -q "^titrate "
+          first=$(TITRATE_FROM="$wheel" node npm/bin/titrate.js route "write a rubric for my essay task" | head -1)
+          grep -q "creating-assessment-rubrics" <<< "$first"

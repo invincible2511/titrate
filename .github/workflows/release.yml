@@ -1,6 +1,9 @@
 # Publishes a release when a version tag (v0.3.0, for example) is pushed.
 # PyPI trusted publishing needs a one-time setup on pypi.org for project titrate-ai: owner invincible2511,
 # repository titrate, workflow release.yml, environment pypi. No stored passwords or tokens are used.
+# npm needs the package to exist first: publish npm/ once by hand, add a trusted publisher on npmjs.com for this
+# repository and release.yml, then set the repository variable NPM_TRUSTED_PUBLISHING to true. Until then the npm
+# job is skipped.
 name: Release
 
 on:
@@ -27,6 +30,9 @@ jobs:
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+          # Checked here, before anything is published, as the npm job runs only after PyPI.
+          npm_version=$(python3 -c "import json; print(json.load(open('npm/package.json'))['version'])")
+          test "$npm_version" = "$version" || { echo "npm/package.json has $npm_version, not $version"; exit 1; }
       - run: uv build
       - name: The wheel installs and works
         run: |
@@ -55,6 +61,28 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           skip-existing: true   # a re-run after a later step failed must not fail here
+
+  npm:
+    # The launcher runs titrate-ai of its own version, so it is published only after PyPI has that version.
+    needs: pypi
+    if: vars.NPM_TRUSTED_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - name: Publish the npm launcher
+        working-directory: npm
+        run: |
+          test "$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME#v}"
+          npm install -g npm@11.7.0
+          npm publish --access public
 
   github-release:
     needs: pypi

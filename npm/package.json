@@ -1,0 +1,23 @@
+{
+  "name": "titrate-ai",
+  "version": "0.5.0",
+  "description": "Exactly enough context: tested AI skills that load only when a task needs them. Runs the titrate-ai Python package through uv.",
+  "bin": {
+    "titrate": "bin/titrate.js"
+  },
+  "files": [
+    "bin"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["ai", "skills", "claude", "mcp", "agents", "context"],
+  "homepage": "https://invincible2511.github.io/titrate/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/invincible2511/titrate.git",
+    "directory": "npm"
+  },
+  "bugs": "https://github.com/invincible2511/titrate/issues",
+  "license": "MIT"
+}
