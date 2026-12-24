@@ -18,13 +18,21 @@ When a skill is actually used, its full instructions are read: a median of about
 
 Some tools can only work by listing skills: a plugin or a skills folder, for example. For them, every skill also has a terse description of at most 30 words, kept in ai-skills-library's `terse/descriptions.yml`.
 
-Listing every terse form would cost about 4,700 tokens instead of about 11,500. But a shorter description only helps if the AI still picks the right skill, so a terse form is used only after it wins an A/B test, `tools/ab_terse.py`:
+Listing every terse form would cost about 4,700 tokens instead of about 11,500. But a shorter description only helps if the AI still picks the right skill, so terse forms are used only after they pass an A/B test, `tools/ab_terse.py`:
 
-- A model chooses skills for the trigger and dev requests twice, once from the plain listing and once from the terse one.
-- A skill keeps its terse form only if it was picked at least as often for the requests that need it and no more often for those that do not, with at least two requests answered under both listings. Anything less leaves the plain description.
-- The held-out set then measures the listing that was chosen. It never decides anything.
+- A model chooses skills for the trigger and dev requests from three whole listings: all plain, all terse, and terse only for the skills whose short form did at least as well on its own. Each listing is asked three times and the results averaged, since a model's picks vary a little from run to run.
+- The most accurate of the two shorter listings is selected, if it is at least as accurate as all plain.
+- The held-out set then checks the selected listing against plain. It never chooses anything: it is a pass or fail gate.
 
-The first run with a free model answered too few requests to decide, so in this release every skill keeps its plain description, and `titrate doctor` shows a terse cost once some forms have passed. If a description changes, its terse form is flagged as out of date until it is rewritten and tested again.
+A full run with Claude Haiku answered every request:
+
+| Listing | Trigger and dev requests (864) | Held-out requests (293) | Tokens |
+|---|---|---|---|
+| All plain | 91.5% | 99.1% | about 11,500 |
+| All terse | 92.9% | 97.4% | about 4,700 |
+| Terse where each won alone | 92.0% | | about 6,900 |
+
+All terse was selected but failed the held-out check, by about five requests in 293. So every skill keeps its plain description, and `titrate doctor` shows a terse cost only once some forms pass. One caveat: the held-out requests were written from the plain descriptions, so they may share wording with them. If a description changes, its terse form is flagged as out of date until it is rewritten and tested again.
 
 Run the test with your own model: `python tools/ab_terse.py --help`.
 

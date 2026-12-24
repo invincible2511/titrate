@@ -16,7 +16,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 - Every GitHub Action is pinned by commit, Dependabot proposes updates weekly, and actionlint checks every workflow.
 - CI runs end-to-end scenarios on Linux and Windows for every built wheel, from install to an uninstall that leaves no trace, and runs the npm launcher against the same wheel.
-- `tools/ab_terse.py` judges whole listings (all plain, all terse, and terse only where each skill won) on trigger and dev requests, asks each one three times and averages, and uses the held-out set only as a pass or fail gate before writing.
+- `tools/ab_terse.py` judges whole listings (all plain, all terse, and terse only where each skill won) on trigger and dev requests, asks each one three times and averages, and uses the held-out set only as a pass or fail gate before writing. A full run with Claude Haiku selected all terse (92.9% against 91.5% for plain) but it failed the held-out gate (97.4% against 99.1%), so every skill keeps its plain description. See [Token costs](https://invincible2511.github.io/titrate/concepts/tokens/).
 
 ## [0.4.0] - 2026-12-23
 
