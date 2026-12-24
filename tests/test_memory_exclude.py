@@ -194,7 +194,7 @@ def test_relative_and_absolute_matching(tmp_path, make_cfg, store_for):
 @pytest.mark.parametrize("glob,path,hit", [
     ("**/drafts/**", "drafts/a.md", True),
     ("**/drafts/**", "x/y/drafts/z/a.md", True),
-    ("**/drafts/**", "/home/u/src/drafts/a.md", True),
+    ("**/drafts/**", "/home/user/src/drafts/a.md", True),
     ("**/drafts/**", "x/drafts.md", False),
     ("**/drafts/**", "mydrafts/a.md", False),
     ("**/*.before-review*", "c/ship.SKILL.before-review.md", True),

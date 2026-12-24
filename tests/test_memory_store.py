@@ -3,6 +3,7 @@ import json
 import os
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,14 @@ def two_projects(tmp_path, make_cfg, git_repo):
 
 def call(mem, tool, **args):
     return getattr(mem, tool)(**args)
+
+
+def let_file_clock_tick(folder: Path, *files: Path) -> None:
+    """Wait until the file system's clock has moved past these files' times, as it has between real edits."""
+    newest = max(max(f.stat().st_mtime, f.stat().st_ctime) for f in files)
+    deadline = time.monotonic() + 5
+    while storemod.fs_now(folder) <= newest and time.monotonic() < deadline:
+        time.sleep(0.005)
 
 
 def test_two_project_leak(two_projects):
@@ -218,7 +227,7 @@ def test_backup_and_restore_drill(tmp_path, make_cfg, store_for):
         d = drill(cfg)
         # rb0 is still pending; rb5 was created after the backup (its ctime says so) despite the old mtime
         assert not d["ok"] and d["pending"] == 2
-        assert d["problems"] == ["1 backup copies differ from notes not edited since the backup"]
+        assert d["problems"] == ["1 backup copy differs from notes not edited since the backup"]
     finally:
         s3.close()
     log = (cfg.data_dir / "drill.log").read_text().splitlines()
@@ -722,6 +731,7 @@ def test_unreadable_and_dangling_files_keep_the_rest(tmp_path, make_cfg, store_f
         assert r["removed"] == 0 and r["warnings"] == 1  # unreadable: old row kept, warning raised
         assert {h["title"] for h in s.search("narwhal", [GLOBAL])} == {"Fine", "Locked"}
         assert any("locked.md" in w for w in s.health()["index_warnings"])
+        let_file_clock_tick(cfg.data_dir, locked)  # else its new ctime and the backup's start may share a tick
         b = s.backup()
         assert not b["ok"] and any("locked.md" in f for f in b["failed"]) and b["copied"] == 1
         d = drill(cfg)
@@ -876,8 +886,9 @@ def test_failed_scheduled_run_retries_within_the_hour(tmp_path, make_cfg, store_
 def test_drill_flags_a_snapshot_missing_notes(make_cfg, store_for):
     cfg = make_cfg()
     s = store_for(cfg)
-    s.write(GLOBAL, "One", "gecko", {})
-    s.write(GLOBAL, "Two", "gecko", {})
+    one = s.write(GLOBAL, "One", "gecko", {})
+    two = s.write(GLOBAL, "Two", "gecko", {})
+    let_file_clock_tick(cfg.data_dir, Path(one["path"]), Path(two["path"]))
     snap = s.backup()["snapshot"]
     with contextlib.closing(sqlite3.connect(snap)) as db:
         db.execute("DELETE FROM notes")
@@ -917,13 +928,14 @@ def test_reader_backup_beside_a_stale_server_index(tmp_path, make_cfg, store_for
     server = store_for(cfg)
     server.refresh(force=True)
     (src / "two.md").write_text("# Two\nbilby\n")  # the server has not refreshed yet
+    let_file_clock_tick(cfg.data_dir, src / "two.md")
     reader = Store(cfg, take_lock=False)
     try:
         assert reader.backup()["ok"]
     finally:
         reader.close()
     d = drill(cfg)
-    assert d["ok"] and d["checked"] == 2 and any("1 notes that existed" in n for n in d["notices"])
+    assert d["ok"] and d["checked"] == 2 and d["notices"] == ["1 note that existed when the backup started is not in the snapshot"]
 
 
 def test_exact_id_supersedes_across_namespaces(tmp_path, make_cfg, git_repo):
@@ -987,7 +999,7 @@ def test_copy_never_recreates_a_missing_backup_root(tmp_path):
 
 def test_status_shows_only_visible_namespace_warnings(make_cfg, store_for):
     s = store_for(make_cfg())
-    s.index_warnings = [(GLOBAL, "global problem"), ("github.com/o/secret", "/home/x/secret/path.md: denied")]
+    s.index_warnings = [(GLOBAL, "global problem"), ("github.com/o/secret", "/home/user/secret/path.md: denied")]
     assert s.health([GLOBAL])["index_warnings"] == ["global problem"]
 
 
@@ -1226,7 +1238,7 @@ def test_unlistable_notes_folder_keeps_project_notes(tmp_path, make_cfg, store_f
             f.write("rot")
         d = drill(cfg)
         assert not d["ok"] and any("cannot be listed" in p for p in d["problems"])
-        assert d["checked"] == 1 and any("backup copies differ" in p for p in d["problems"])
+        assert d["checked"] == 1 and any("backup copy differs" in p for p in d["problems"])
     finally:
         notes_dir.chmod(0o755)
 

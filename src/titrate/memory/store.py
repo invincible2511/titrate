@@ -194,6 +194,21 @@ def backup_root_problem(cfg: Config) -> str | None:
     return None
 
 
+def fs_now(folder: Path) -> float:
+    """Now by the file system's clock. File times tick more coarsely than time.time() (every few milliseconds), so a
+    backup reads its start from the same clock: a note written just after it then never looks older than it."""
+    fd, probe = tempfile.mkstemp(dir=folder, prefix=".snapshot-clock-", suffix=".db")  # swept like a snapshot
+    try:
+        return os.fstat(fd).st_mtime
+    finally:
+        os.close(fd)
+        Path(probe).unlink(missing_ok=True)
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
 def _iso_ns(ns: int | None) -> str | None:
     """File mtime as ISO-8601 UTC; most notes carry no `date`, so the UI groups and sorts by this."""
     if not ns:
@@ -657,7 +672,7 @@ class Store:
         problem = backup_root_problem(self.cfg)
         if problem:
             raise RuntimeError(problem)
-        started = time.time()  # before the refresh: a note created during it counts as pending in the drill
+        started = fs_now(self.cfg.data_dir)  # before the refresh: a note created during it counts as pending
         if self.locked:
             self._safe_refresh(force=True)  # the snapshot should hold every note the mirror copies
         _, warnings = self.disk_check()
@@ -865,15 +880,17 @@ def drill(cfg: Config) -> dict:
                     differ += 1
             unreadable += [_err(Path(e.filename or src), e) for e in walk_errors]
     if not_in_snap:
-        msg = f"{not_in_snap} notes that existed when the backup started are not in the snapshot"
+        msg = _plural(not_in_snap, "note that existed when the backup started is",
+                      "notes that existed when the backup started are") + " not in the snapshot"
         # a backup taken beside the server snapshots its index as last refreshed; the notes themselves are checked
         (notices if from_reader else problems).append(msg)
     if missing:
-        problems.append(f"{missing} notes have no backup copy")
+        problems.append(_plural(missing, "note has", "notes have") + " no backup copy")
     if differ:
-        problems.append(f"{differ} backup copies differ from notes not edited since the backup")
+        problems.append(_plural(differ, "backup copy differs", "backup copies differ") + " from notes not edited since the backup")
     if unreadable:
-        problems.append(f"{len(unreadable)} notes or folders unreadable: " + "; ".join(unreadable[:5]))
+        problems.append(_plural(len(unreadable), "note or folder", "notes or folders") + " unreadable: "
+                        + "; ".join(unreadable[:5]))
     result = {"ok": not problems, "checked": checked, "pending": pending, "notices": notices,
               "snapshot": snaps[-1].name if snaps else None, "snapshot_notes": snap_rows, "problems": problems,
               "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")}

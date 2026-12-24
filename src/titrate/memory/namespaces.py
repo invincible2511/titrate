@@ -28,7 +28,10 @@ def remote_key(url: str) -> str:
 
 def _git(cwd: Path, *args: str) -> str | None:
     try:
-        out = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, timeout=5)
+        # no stdin: under a stdio MCP server it is the protocol pipe, and on Windows a child that inherits a pipe
+        # another thread is reading from blocks until that read ends
+        out = subprocess.run(["git", "-C", str(cwd), *args], stdin=subprocess.DEVNULL, capture_output=True,
+                             text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None
     return out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else None
