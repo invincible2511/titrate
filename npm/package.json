@@ -1,6 +1,6 @@
 {
   "name": "titrate-ai",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Exactly enough context: tested AI skills that load only when a task needs them. Runs the titrate-ai Python package through uv.",
   "bin": {
     "titrate": "bin/titrate.js"

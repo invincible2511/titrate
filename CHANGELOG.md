@@ -9,6 +9,10 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 - `npx titrate-ai` on npm, which runs the titrate-ai release of the same version through uv. Releases now publish it from GitHub through npm trusted publishing, with no stored token.
 - Homebrew and Scoop: `brew install invincible2511/titrate/titrate`, or `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate` and `scoop install titrate`. Both run the titrate-ai release of the same version through uv, and each repository tests its package on every change.
 
+### Changed
+
+- Releases need nothing after a maintainer approves them: npm publishes from its own protected environment, like PyPI; the release run opens a pull request that points the Claude Code plugin at the new version once PyPI has it, after its tests pass; and the Homebrew tap and Scoop bucket check PyPI daily and update themselves after their install test passes.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added
