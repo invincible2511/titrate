@@ -68,6 +68,7 @@ nav:
       - Commands: reference/cli.md
       - Settings and files: reference/configuration.md
       - MCP tools: reference/mcp-tools.md
+      - Supported tools and installs: reference/support.md
   - Concepts:
       - concepts/index.md
       - How Burette picks a skill: concepts/how-burette-works.md
