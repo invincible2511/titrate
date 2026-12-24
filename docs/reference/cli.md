@@ -15,6 +15,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
 | [`titrate sync`](#titrate-sync) | apply this project's shared titrate.toml: packs and instruction files |
 | [`titrate uninstall`](#titrate-uninstall) | remove Titrate from your AI tools; keep or delete your data |
+| [`titrate memory`](#titrate-memory) | your own notes, searchable on this machine (off by default) |
 
 ## titrate list
 
@@ -121,11 +122,161 @@ titrate sync [-h] [--packs PACKS] [--rules RULES] [--check] [--dry-run]
 Remove titrate from your ai tools; keep or delete your data.
 
 ```text
-titrate uninstall [-h] [--keep-data | --delete-data] [--yes]
+titrate uninstall [-h] [--keep-data | --delete-data] [--delete-notes] [--yes]
 ```
 
 | Option | Meaning |
 |---|---|
 | `--keep-data` | remove Titrate only, keep your settings |
-| `--delete-data` | also delete your Titrate settings and data |
+| `--delete-data` | also delete your Titrate settings and data, not your notes |
+| `--delete-notes` | with --delete-data, also delete your memory notes in Titrate's own folder |
 | `--yes` | do not ask for confirmation |
+
+## titrate memory
+
+Your own notes, searchable on this machine (off by default).
+
+```text
+titrate memory [-h] action ...
+```
+
+| Option | Meaning |
+|---|---|
+| `action` | on, off, where, check, rebuild, backup, drill, read or import |
+
+### titrate memory on
+
+Turn memory on.
+
+```text
+titrate memory on [-h]
+```
+
+### titrate memory off
+
+Turn memory off; your notes stay where they are.
+
+```text
+titrate memory off [-h]
+```
+
+### titrate memory where
+
+The namespace a folder's notes belong to.
+
+```text
+titrate memory where [-h] [dir]
+```
+
+| Option | Meaning |
+|---|---|
+| `dir` | the folder (default: this one) |
+
+### titrate memory check
+
+Integrity check, note counts and free space.
+
+```text
+titrate memory check [-h]
+```
+
+### titrate memory rebuild
+
+Recreate the index from the notes (no server may be running).
+
+```text
+titrate memory rebuild [-h]
+```
+
+### titrate memory backup
+
+Copy every note and a snapshot of the index to backup_dir.
+
+```text
+titrate memory backup [-h]
+```
+
+### titrate memory drill
+
+Restore check: the latest snapshot opens and every note has a backup copy.
+
+```text
+titrate memory drill [-h]
+```
+
+### titrate memory import
+
+Copy the notes of a knowledge-mcp data folder into memory.
+
+```text
+titrate memory import [-h] path
+```
+
+| Option | Meaning |
+|---|---|
+| `path` | the knowledge-mcp data folder, the one holding notes/ and index.db |
+
+### titrate memory read
+
+Read-only json view of the notes (works beside a running server).
+
+```text
+titrate memory read [-h] {meta,list,search,get} ...
+```
+
+| Option | Meaning |
+|---|---|
+| `op` | meta, list, search or get |
+
+#### titrate memory read meta
+
+Counts per namespace and type.
+
+```text
+titrate memory read meta [-h]
+```
+
+#### titrate memory read list
+
+Newest notes first, with paging.
+
+```text
+titrate memory read list [-h] [--ns NS] [--type T] [--limit N] [--superseded] [--offset N]
+```
+
+| Option | Meaning |
+|---|---|
+| `--ns` | namespace (repeatable; default all) |
+| `--type` | only notes of this type ("" for notes with none) |
+| `--limit` | at most this many, up to 200 (default 50) |
+| `--superseded` | include notes superseded by a newer one |
+| `--offset` | skip this many, for the next page |
+
+#### titrate memory read search
+
+Keyword search with snippets.
+
+```text
+titrate memory read search [-h] --q TEXT [--ns NS] [--type T] [--limit N] [--superseded]
+```
+
+| Option | Meaning |
+|---|---|
+| `--q` | the words to look for |
+| `--ns` | namespace (repeatable; default all) |
+| `--type` | only notes of this type ("" for notes with none) |
+| `--limit` | at most this many, up to 50 (default 10) |
+| `--superseded` | include notes superseded by a newer one |
+
+#### titrate memory read get
+
+One note by id, its text capped at one million characters.
+
+```text
+titrate memory read get [-h] --id ID [--ns NS]
+```
+
+| Option | Meaning |
+|---|---|
+| `--id` | the id from list or search |
+| `--ns` | namespace (repeatable; default all) |

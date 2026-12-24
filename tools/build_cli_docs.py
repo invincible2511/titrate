@@ -27,18 +27,30 @@ def render() -> str:
     lines += ["| Command | What it does |", "|---|---|"]
     lines += [f"| [`titrate {name}`](#titrate-{name}) | {helps.get(name, '')} |" for name in subparsers.choices]
     for name, sub in subparsers.choices.items():
-        lines += ["", f"## titrate {name}", "", f"{helps.get(name, '').capitalize()}.", ""]
-        sub.prog = f"titrate {name}"
-        lines += ["```text", sub.format_usage().strip().removeprefix("usage: "), "```"]
-        rows = []
-        for action in sub._actions:
-            if isinstance(action, argparse._HelpAction):
-                continue
-            label = ", ".join(f"`{s}`" for s in action.option_strings) if action.option_strings else f"`{action.dest}`"
-            rows.append(f"| {label} | {(action.help or '').replace('|', '/')} |")
-        if rows:
-            lines += ["", "| Option | Meaning |", "|---|---|"] + rows
+        section(lines, f"titrate {name}", sub, helps.get(name, ""), 2)
     return "\n".join(lines) + "\n"
+
+
+def section(lines: list[str], prog: str, parser: argparse.ArgumentParser, about: str, depth: int) -> None:
+    """One command's heading, usage and options, then a section for each of its own subcommands."""
+    lines += ["", f"{'#' * depth} {prog}", "", f"{about.capitalize()}.", ""]
+    parser.prog = prog
+    lines += ["```text", parser.format_usage().strip().removeprefix("usage: "), "```"]
+    rows, nested = [], None
+    for action in parser._actions:
+        if isinstance(action, argparse._HelpAction):
+            continue
+        if isinstance(action, argparse._SubParsersAction):
+            nested = action
+        label = (", ".join(f"`{s}`" for s in action.option_strings) if action.option_strings
+                 else f"`{action.metavar if isinstance(action.metavar, str) else action.dest}`")
+        rows.append(f"| {label} | {(action.help or '').replace('|', '/')} |")
+    if rows:
+        lines += ["", "| Option | Meaning |", "|---|---|"] + rows
+    if nested:
+        helps = {c.dest: c.help for c in nested._choices_actions}
+        for name, sub in nested.choices.items():
+            section(lines, f"{prog} {name}", sub, helps.get(name, ""), depth + 1)
 
 
 def main(argv: list[str] | None = None) -> int:

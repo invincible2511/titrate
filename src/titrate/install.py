@@ -12,11 +12,13 @@ Rules every change follows:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import tomllib
 from pathlib import Path
@@ -381,8 +383,83 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
     return changes
 
 
-def uninstall(delete_data: bool) -> list[str]:
-    """Undo every recorded change, keeping a record of any that could not be undone."""
+def memory_folders() -> list[tuple[Path, int, bool]]:
+    """Existing folders that hold memory notes: (folder, how many notes, inside Titrate's own folder)."""
+    from .memory.settings import default_data_dir, load
+
+    try:
+        folders = [load(config.load_settings()).data_dir]
+    except Exception:   # unreadable memory settings must never stop an uninstall
+        folders = []
+    default = default_data_dir().resolve()
+    folders += [default] if default not in folders else []
+    own = config.config_dir().resolve()
+    found = []
+    for folder in folders:
+        if folder.is_dir():
+            try:
+                count = sum(1 for p in (folder / "notes").rglob("*.md") if not p.name.startswith("."))
+            except OSError:
+                count = 0
+            found.append((folder, count, folder.is_relative_to(own)))
+    return found
+
+
+def _remove_tree(folder: Path) -> list[str]:
+    """Delete a folder; the paths that could not be deleted."""
+    failed: list[str] = []
+
+    def record(_func, path, _exc) -> None:
+        failed.append(path)
+
+    shutil.rmtree(folder, **({"onexc": record} if sys.version_info >= (3, 12) else {"onerror": record}))
+    return failed
+
+
+def _delete_data(delete_notes: bool) -> list[str]:
+    """Delete Titrate's own folder, except memory notes unless delete_notes. Notes outside it are never deleted."""
+    from .router import display_path
+
+    own = config.config_dir()
+    folders = memory_folders()
+    notes = [f for f, _, inside in folders if inside]
+
+    def holds_notes(child: Path) -> bool:
+        r = child.resolve()
+        return any(r == n or n.is_relative_to(r) or r.is_relative_to(n) for n in notes)
+
+    for child in list(own.iterdir()) if own.is_dir() else []:
+        if holds_notes(child):
+            continue
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            with contextlib.suppress(OSError):
+                child.unlink()
+    left = [c for c in (own.iterdir() if own.is_dir() else []) if not holds_notes(c)]
+    report = [f"Could not delete {', '.join(display_path(c) for c in left)}" if left
+              else "Deleted your Titrate settings and data"]
+    for folder, count, inside in folders:
+        where = display_path(folder)
+        if not delete_notes:
+            report.append(f"Kept your {count} note{'s' * (count != 1)} in {where}; delete that folder yourself if you no longer want them")
+        elif not inside:
+            report.append(f"Did not delete your {count} note{'s' * (count != 1)} in {where}: it is outside Titrate's own folder, so delete"
+                          " it yourself if you no longer want them")
+        else:
+            failed = _remove_tree(folder)
+            report.append(f"Could not delete {len(failed)} files or folders in {where}, such as {display_path(failed[0])}"
+                          if failed else f"Deleted your {count} note{'s' * (count != 1)} in {where}")
+    with contextlib.suppress(OSError):
+        own.rmdir()   # only once nothing is left in it
+    return report
+
+
+def uninstall(delete_data: bool, delete_notes: bool = False) -> list[str]:
+    """Undo every recorded change, keeping a record of any that could not be undone.
+
+    delete_data deletes the settings too, but memory notes only with delete_notes, and never outside Titrate's folder.
+    """
     from .router import cache_dir
 
     report, left = [], []
@@ -415,9 +492,7 @@ def uninstall(delete_data: bool) -> list[str]:
     if delete_data and left:
         report.append(f"Did not delete your settings yet, so a later uninstall can finish: {config.settings_path()}")
     elif delete_data:
-        shutil.rmtree(config.config_dir(), ignore_errors=True)
-        gone = not config.config_dir().exists()
-        report.append("Deleted your Titrate settings and data" if gone else f"Could not delete {config.config_dir()}")
+        report += _delete_data(delete_notes)
     else:
         report.append(f"Kept your settings in {config.settings_path()}")
     return report

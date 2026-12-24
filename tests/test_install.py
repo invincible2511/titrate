@@ -289,7 +289,7 @@ def test_writes_go_through_a_symlinked_settings_file(home, tmp_path):
 def test_settings_that_cannot_be_saved_stop_install_before_any_change(home, capsys):
     (home / ".claude").mkdir()
     config.settings_path().parent.mkdir(parents=True)
-    config.settings_path().write_text("[extra]\nnested = 1\n", encoding="utf-8")
+    config.settings_path().write_text("[[extra]]\nnested = 1\n", encoding="utf-8")   # an array of tables
     assert cli.main(["install", "--exe", EXE, "--yes"]) == 2
     assert not (home / ".claude" / "settings.json").exists()
     assert config.load_manifest()["changes"] == []

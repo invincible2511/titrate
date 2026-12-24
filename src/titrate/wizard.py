@@ -127,14 +127,20 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     return 0
 
 
-def choose_uninstall(ask=None) -> str | None:
-    """'keep' or 'delete' (confirmed), or None when the user backs out."""
+def choose_uninstall(ask=None, notes: tuple[int, str] | None = None) -> str | None:
+    """'keep', 'delete' (confirmed) or 'delete-notes', or None when the user backs out.
+
+    notes: (count, folder) of memory notes uninstall could delete; they get their own question, kept by default.
+    """
     ask = ask or Asker()
-    choice = ask.select("Uninstall Titrate. What about your data (settings, chosen packs)?",
-                        [("Keep my data, remove Titrate only", "keep"), ("Delete everything", "delete")],
+    choice = ask.select("Uninstall Titrate. What about your settings and data (chosen packs, connections)?",
+                        [("Keep my data, remove Titrate only", "keep"), ("Delete my settings and data", "delete")],
                         default="keep")
-    if choice == "delete" and not ask.confirm("Delete everything? This cannot be undone.", default=False):
+    if choice == "delete" and not ask.confirm("Delete your settings and data? This cannot be undone.", default=False):
         return None
+    if choice == "delete" and notes and ask.confirm(
+            f"Also delete your {notes[0]} memory note{'s' * (notes[0] != 1)} in {notes[1]}? This cannot be undone.", default=False):
+        return "delete-notes"
     return choice
 
 

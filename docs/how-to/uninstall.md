@@ -4,17 +4,19 @@
 titrate uninstall
 ```
 
-Titrate asks one question:
+Titrate asks what to do with your data:
 
 ```text
-What about your data (settings, chosen packs)?
+What about your settings and data (chosen packs, connections)?
   1) Keep my data, remove Titrate only (default)
-  2) Delete everything
+  2) Delete my settings and data
 ```
 
 **Keep my data** removes Titrate's hook and MCP entries from every tool it changed, deletes its cache, and leaves your settings in place. If you install Titrate again, it picks them up.
 
-**Delete everything** also removes your Titrate settings. It asks you to confirm, because there is no copy anywhere else to recover from.
+**Delete my settings and data** also removes your Titrate settings. It asks you to confirm, because there is no copy anywhere else to recover from.
+
+Your [memory](use-memory.md) notes are never deleted with your settings. If you have notes in Titrate's own folder, uninstall asks about them separately, showing how many there are, and keeps them unless you say yes. Otherwise it ends with a line such as `Kept your 42 notes in ~/.config/titrate/memory`, so you know where they are. Notes in a `data_dir` outside Titrate's folder are never deleted; delete that folder yourself if you no longer want them.
 
 Only Titrate's own entries are removed. Anything else in your tools' settings, including changes you made after installing Titrate, stays as it is. Uninstall prints one line per entry it handled. Titrate's record of its changes and the backups it took are deleted once every entry is gone.
 
@@ -24,8 +26,11 @@ If an entry cannot be removed, for example because you added comments to that se
 
 ```bash
 titrate uninstall --keep-data
-titrate uninstall --delete-data --yes
+titrate uninstall --delete-data --yes                  # keeps your notes
+titrate uninstall --delete-data --delete-notes --yes   # also deletes the notes in Titrate's folder
 ```
+
+If a note cannot be deleted, uninstall says how many files were left and names one.
 
 ## Remove the command
 

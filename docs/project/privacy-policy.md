@@ -8,7 +8,7 @@ Nothing. Titrate has no accounts, no telemetry, no analytics, no crash reporting
 
 ## What stays on your machine
 
-Titrate stores your settings, a cache (including small per-session files that record which skills were already suggested, never your requests, deleted after seven days) and a record of the changes it made to your AI tools, all in folders on your own computer. [Settings and files](../reference/configuration.md) lists them. You can delete them at any time with `titrate uninstall` and **Delete everything**; there is no copy elsewhere.
+Titrate stores your settings, a cache (including small per-session files that record which skills were already suggested, never your requests, deleted after seven days) and a record of the changes it made to your AI tools, all in folders on your own computer. If you turn on memory, which is off by default, it also stores the notes you or your AI tools write and a search index of them, in the same place unless you choose another folder. [Settings and files](../reference/configuration.md) lists them. You can delete them at any time with `titrate uninstall` and **Delete my settings and data** (memory notes need `--delete-notes` or a yes to their own question); there is no copy elsewhere.
 
 ## Your AI tools and providers
 

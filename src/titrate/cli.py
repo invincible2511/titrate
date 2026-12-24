@@ -222,28 +222,35 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
-    from .install import uninstall
+    from .install import memory_folders, uninstall
+    from .router import display_path
 
-    delete = args.delete_data
+    delete, notes = args.delete_data, args.delete_notes
+    if notes and not delete:
+        print("titrate: --delete-notes goes with --delete-data", file=sys.stderr)
+        return 2
     if not args.keep_data and not delete:
         from .wizard import choose_uninstall, interactive
 
         if not interactive():
             print("titrate: say --keep-data or --delete-data", file=sys.stderr)
             return 2
-
+        deletable = [(count, folder) for folder, count, inside in memory_folders() if inside]
         try:
-            choice = choose_uninstall()
+            choice = choose_uninstall(notes=(sum(c for c, _ in deletable), display_path(deletable[0][1]))
+                                      if deletable else None)
         except KeyboardInterrupt:
             choice = None
         if choice is None:
             print("Nothing changed.")
             return 1
-        delete = choice == "delete"
-    elif delete and not args.yes and not (sys.stdin.isatty() and _ask_yes("Delete everything? This cannot be undone.")):
-        print("Nothing changed.")
-        return 1
-    for line in uninstall(delete_data=delete):
+        delete, notes = choice != "keep", choice == "delete-notes"
+    elif delete and not args.yes:
+        what = "your settings and data, and your memory notes" if notes else "your settings and data"
+        if not (sys.stdin.isatty() and _ask_yes(f"Delete {what}? This cannot be undone.")):
+            print("Nothing changed.")
+            return 1
+    for line in uninstall(delete_data=delete, delete_notes=notes):
         print(line)
     return 0
 
@@ -266,6 +273,62 @@ def cmd_setup(args: argparse.Namespace) -> int:
         print()
         print("Nothing changed.")
         return 1
+
+
+def cmd_memory(args: argparse.Namespace) -> int:
+    from .memory.cli import run
+
+    return run(args)
+
+
+class _ReadArgumentError(Exception):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    # `titrate memory read` answers in JSON, bad arguments included, for the programs that call it
+    json_errors = False
+
+    def error(self, message: str) -> None:
+        if self.json_errors:
+            raise _ReadArgumentError(message)
+        super().error(message)
+
+
+def _add_memory(sub) -> None:
+    memory = sub.add_parser("memory", help="your own notes, searchable on this machine (off by default)")
+    actions = memory.add_subparsers(dest="memory_command", metavar="action", required=True, parser_class=_Parser,
+                                    help="on, off, where, check, rebuild, backup, drill, read or import")
+    actions.add_parser("on", help="turn memory on")
+    actions.add_parser("off", help="turn memory off; your notes stay where they are")
+    where = actions.add_parser("where", help="the namespace a folder's notes belong to")
+    where.add_argument("dir", nargs="?", default=".", help="the folder (default: this one)")
+    actions.add_parser("check", help="integrity check, note counts and free space")
+    actions.add_parser("rebuild", help="recreate the index from the notes (no server may be running)")
+    actions.add_parser("backup", help="copy every note and a snapshot of the index to backup_dir")
+    actions.add_parser("drill", help="restore check: the latest snapshot opens and every note has a backup copy")
+    imp = actions.add_parser("import", help="copy the notes of a knowledge-mcp data folder into memory")
+    imp.add_argument("path", help="the knowledge-mcp data folder, the one holding notes/ and index.db")
+    read = actions.add_parser("read", help="read-only JSON view of the notes (works beside a running server)")
+    read.json_errors = True
+    ops = read.add_subparsers(dest="op", required=True, parser_class=_Parser, help="meta, list, search or get")
+    ops.add_parser("meta", help="counts per namespace and type")
+    listing = ops.add_parser("list", help="newest notes first, with paging")
+    search = ops.add_parser("search", help="keyword search with snippets")
+    search.add_argument("--q", required=True, metavar="TEXT", help="the words to look for")
+    get = ops.add_parser("get", help="one note by id, its text capped at one million characters")
+    get.add_argument("--id", required=True, metavar="ID", help="the id from list or search")
+    for op in (listing, search, get):
+        op.add_argument("--ns", action="append", default=[], metavar="NS", help="namespace (repeatable; default all)")
+    for op in (listing, search):
+        op.add_argument("--type", metavar="T", help='only notes of this type ("" for notes with none)')
+        op.add_argument("--limit", type=int, default=50 if op is listing else 10, metavar="N",
+                        help="at most this many, up to " + ("200 (default 50)" if op is listing else "50 (default 10)"))
+        op.add_argument("--superseded", action="store_true", help="include notes superseded by a newer one")
+    listing.add_argument("--offset", type=int, default=0, metavar="N", help="skip this many, for the next page")
+    for op in ops.choices.values():
+        op.json_errors = True
+    memory.set_defaults(func=cmd_memory)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -311,9 +374,13 @@ def build_parser() -> argparse.ArgumentParser:
     uninst = sub.add_parser("uninstall", help="remove Titrate from your AI tools; keep or delete your data")
     keep = uninst.add_mutually_exclusive_group()
     keep.add_argument("--keep-data", action="store_true", help="remove Titrate only, keep your settings")
-    keep.add_argument("--delete-data", action="store_true", help="also delete your Titrate settings and data")
+    keep.add_argument("--delete-data", action="store_true",
+                      help="also delete your Titrate settings and data, not your notes")
+    uninst.add_argument("--delete-notes", action="store_true",
+                        help="with --delete-data, also delete your memory notes in Titrate's own folder")
     uninst.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     uninst.set_defaults(func=cmd_uninstall)
+    _add_memory(sub)
     return parser
 
 
@@ -325,10 +392,27 @@ def _use_utf8() -> None:
             reconfigure(encoding="utf-8", errors=errors)
 
 
+def _parse(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace | int:
+    if [w for w in argv if not w.startswith("-")][:2] != ["memory", "read"]:
+        return parser.parse_args(argv)
+    try:
+        return parser.parse_args(argv)
+    except (argparse.ArgumentError, _ReadArgumentError) as exc:
+        message = f"bad arguments: {exc}"
+    except SystemExit as exc:
+        if exc.code == 0:   # --help
+            raise
+        message = "bad arguments: unrecognized arguments"
+    print(json.dumps({"ok": False, "error": message}))
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     _use_utf8()
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = _parse(parser, list(sys.argv[1:] if argv is None else argv))
+    if isinstance(args, int):
+        return args
     if not hasattr(args, "func"):
         from .wizard import interactive
 

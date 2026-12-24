@@ -6,11 +6,13 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- Memory, off by default: `titrate memory on` keeps notes as Markdown files with a local search index, in folders you control, organised per project. `titrate memory import` brings in notes from knowledge-mcp, whose store format it shares, without changing the originals. `titrate doctor` shows whether memory is on and how many notes it holds. See [Use memory](https://invincible2511.github.io/titrate/how-to/use-memory/).
 - `npx titrate-ai` on npm, which runs the titrate-ai release of the same version through uv. Releases now publish it from GitHub through npm trusted publishing, with no stored token.
 - Homebrew and Scoop: `brew install invincible2511/titrate/titrate`, or `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate` and `scoop install titrate`. Both run the titrate-ai release of the same version through uv, and each repository tests its package on every change.
 
 ### Changed
 
+- `titrate uninstall --delete-data` keeps your memory notes and says where; `--delete-notes`, or a separate question in the guided setup, deletes them too.
 - Releases need nothing after a maintainer approves them: npm publishes from its own protected environment, like PyPI; the release run opens a pull request that points the Claude Code plugin at the new version once PyPI has it, after its tests pass; and the Homebrew tap and Scoop bucket check PyPI daily and update themselves after their install test passes.
 
 ## [0.5.0] - 2026-12-24

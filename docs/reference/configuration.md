@@ -23,8 +23,9 @@ mcp = true
 | `packs` | The packs Burette routes to. Leave it out to use every skill. Names come from `titrate list`. |
 | `hook` | Whether the Claude Code router hook was chosen at install. |
 | `mcp` | Whether MCP server entries were chosen at install. |
+| `[memory]` | Your notes, off by default; see [Memory](#memory). |
 
-You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it.
+You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it. `titrate install` writes the whole file again, so comments in it are not kept; `titrate memory on` and `off` change only the `enabled` line and keep everything else.
 
 ## The project file
 
@@ -43,13 +44,54 @@ rules = ["agents", "cursor"]
 
 Titrate finds the file by looking in the current folder and then in each folder above it; the nearest one wins, and your own settings file never counts. The Claude Code hook looks from the session's folder, and the MCP server from the folder it was started in. Unknown keys and names are ignored, and a file that cannot be read is treated as absent by the router.
 
+## Memory
+
+[Memory](../how-to/use-memory.md) is off by default. Its settings live in the same settings file, in a `[memory]` table and one `[memory.projects.<name>]` table per project. `titrate memory on` and `off` change `enabled` for you; everything else is optional.
+
+```toml
+[memory]
+enabled = true
+# data_dir = "D:/notes/memory"        # default: a memory folder next to this file
+# backup_dir = "E:/memory-backup"     # create it once, ideally on another disk
+
+[memory.projects.global]
+sources = []                          # extra folders of .md files to search, read only
+
+[memory.projects.myapp]
+match = ["github.com/me/myapp", "path:~/code/myapp"]
+sources = ["~/code/myapp/docs/decisions"]
+exclude = ["**/drafts/**", "**/backup-*/**"]
+```
+
+| Key under `[memory]` | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | Whether memory is on. |
+| `data_dir` | `memory` next to `titrate.toml` | Where `notes/` and the search index (`index.db`) live. Use a local disk: SQLite fails on network shares and is fragile on `/mnt/c` from WSL. |
+| `backup_dir` | none | Where `titrate memory backup` copies every note and a snapshot of the index. It must already exist; Titrate never creates it. |
+| `min_free_gb` | `5` | A note is not written below this much free space on its disk, nor a backup on the backup or index disk. |
+| `warn_free_gb` | `15` | Below this, writes and `check` warn. |
+| `disk_paths` | `data_dir` and `backup_dir` | Where free space is checked. |
+| `snapshot_keep_days` | `30` | How long index snapshots in `backup_dir` are kept. |
+| `refresh_seconds` | `30` | How often reads look for notes added or edited outside Titrate. |
+| `backup_every_hours` | `24` | For a long-running memory server: back up and check the backup when the last one is older than this. `0` turns it off. |
+
+| Key under `[memory.projects.<name>]` | Meaning |
+|---|---|
+| `match` | Which folders belong to this project: a git remote such as `github.com/me/myapp` (`*` and `?` allowed), or `path:` and a folder. A folder that matches nothing gets its own namespace from its git remote, or else from its path. Use `global` as the name for notes that apply everywhere. |
+| `sources` | Extra folders (or single `.md` files) to search, read only. Each must exist. |
+| `write_dir` | Where new notes for this project are saved instead of `data_dir/notes/<name>`. It must already exist. |
+| `exclude` | Globs for files to leave out of the index, such as drafts and backup copies. `**/` spans folders and `*` stays within one. A glob starting with `/`, `~` or a drive letter is matched against the full path; any other glob against the path inside the source. Excluded files are still backed up. |
+
+Paths accept `~` and environment variables. A project name with dots or slashes needs quotes: `[memory.projects."github.com/me/myapp"]`. The meaning of every key is the same as in knowledge-mcp's `config.toml`, where `[memory]` holds its top-level keys and `[memory.projects.<name>]` its `[projects.<name>]` tables.
+
 ## Where Titrate keeps its files
 
 Every file Titrate writes belongs to one of three kinds, and upgrades and uninstalls treat each kind the same way every time.
 
 | Kind | Files | On upgrade | On uninstall |
 |---|---|---|---|
-| **Your data** | `titrate.toml` | kept | kept, unless you choose to delete everything |
+| **Your data** | `titrate.toml` | kept | kept, unless you choose to delete your settings and data |
+| **Your notes** | the `memory` folder (or your `data_dir`) | kept | kept, even when you delete your settings; deleted only with `--delete-notes` or by answering yes to its own question, and never outside Titrate's folder |
 | **Cache** | the router index and per-session notes, in `%LOCALAPPDATA%\titrate\Cache`, `~/Library/Caches/titrate` or `~/.cache/titrate` | rebuilt when needed | removed |
 | **Integrations** | the hook and MCP entries in your AI tools' settings, the record of them (`installed.json`) and backups of every file changed (`backups/`), next to `titrate.toml` | updated in place | removed, keeping any edits you made since |
 

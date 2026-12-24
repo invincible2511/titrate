@@ -7,5 +7,6 @@ Short recipes for common tasks. Each one assumes Titrate is installed; if not, s
 - [Choose skill packs](choose-packs.md): route only the skills for your work
 - [Share a setup with your team](share-with-your-team.md): commit a project `titrate.toml` and apply it with `titrate sync`
 - [Check your token costs](check-costs.md): see what Titrate costs and set your own budget
+- [Use memory](use-memory.md): keep your own notes searchable on your computer, and import them from knowledge-mcp
 - [Uninstall](uninstall.md): remove Titrate and keep or delete your data
 - [Report a wrong skill](report-a-wrong-skill.md): turn a misfire into a test case

@@ -1,3 +1,6 @@
+import subprocess
+from pathlib import Path
+
 import pytest
 
 
@@ -11,3 +14,54 @@ def isolated_user_folders(tmp_path_factory, monkeypatch):
         monkeypatch.setenv(var, str(base / "cache"))
     for var in ("HOME", "USERPROFILE"):          # macOS keeps both under the home folder
         monkeypatch.setenv(var, str(base / "home"))
+
+
+@pytest.fixture
+def git_repo():
+    def make(path: Path, remote: str | None) -> Path:
+        path.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "-q", str(path)], check=True)
+        if remote:
+            subprocess.run(["git", "-C", str(path), "remote", "add", "origin", remote], check=True)
+        return path
+
+    return make
+
+
+@pytest.fixture
+def make_cfg(tmp_path):
+    """Memory settings in the (temporary) titrate.toml, turned on; extra adds [memory.projects.<name>] tables.
+    Every string becomes a TOML literal string, so Windows paths need no escaping."""
+    from titrate.config import settings_path
+    from titrate.memory import settings
+
+    def make(extra: str = "", backup: bool = True, enabled: bool = True) -> settings.Config:
+        text = (f"[memory]\nenabled = {'true' if enabled else 'false'}\ndata_dir = '{tmp_path / 'data'}'\n"
+                "refresh_seconds = 0\nmin_free_gb = 0\nwarn_free_gb = 0\n")
+        if backup:
+            (tmp_path / "backup").mkdir(exist_ok=True)
+            text += f"backup_dir = '{tmp_path / 'backup'}'\n"
+        settings_path().parent.mkdir(parents=True, exist_ok=True)
+        settings_path().write_text(text + extra.replace('"', "'"), encoding="utf-8")
+        return settings.load()
+
+    return make
+
+
+@pytest.fixture
+def store_for(make_cfg):
+    from titrate.memory.store import Store
+
+    opened = []
+
+    def open_(cfg=None, **kw):
+        s = Store(cfg or make_cfg(), **kw)
+        opened.append(s)
+        return s
+
+    yield open_
+    for s in opened:
+        try:
+            s.close()
+        except Exception:
+            pass

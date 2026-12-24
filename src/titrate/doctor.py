@@ -180,6 +180,17 @@ def project_report(start: Path) -> dict | None:
             "ignored": ignored, "out_of_date": stale}
 
 
+def memory_report() -> dict:
+    """Off, or on with its note count, folder and index health. Read only; a problem is reported, never raised."""
+    try:
+        from .memory.api import overview
+        from .memory.settings import load
+
+        return overview(load())
+    except Exception as exc:
+        return {"enabled": None, "error": str(exc) or type(exc).__name__}
+
+
 def report(home: Path | None = None, budget: int | None = None, start: Path | None = None) -> dict:
     import titrate
 
@@ -211,6 +222,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "cache_folder": display_path(cache),
         "cache_bytes": cache_size(cache),
         "mcp_extra_installed": mcp is not None,
+        "memory": memory_report(),
     }
     project = project_report(start or Path.cwd())
     if project:
@@ -220,6 +232,19 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         data["budget"] = {"tokens": budget, "standing_cost": standing, "over": standing > budget,
                           "mcp_measured": mcp is not None}
     return data
+
+
+def render_memory(m: dict) -> str:
+    if "error" in m:
+        return f"Memory: settings not readable ({m['error']})"
+    if not m["enabled"]:
+        return "Memory: off (turn it on with: titrate memory on)"
+    where = display_path(m["data_dir"])
+    if m["index"] == "ok":
+        return f"Memory: on, {m['notes']:,} note{'s' * (m['notes'] != 1)} in {where}, index ok"
+    if m["index"] == "missing":
+        return f"Memory: on, in {where}, index not built yet (titrate memory rebuild)"
+    return f"Memory: on, in {where}, index {m['index']}; it is rebuilt from the notes when memory next opens"
 
 
 def render(data: dict) -> str:
@@ -253,7 +278,8 @@ def render(data: dict) -> str:
                 lines.append(f"  ignored  {', '.join(p['ignored'])}")
             stale = p["out_of_date"]
             lines.append(f"  out of date: {', '.join(stale)}; run titrate sync" if stale else "  instruction files in sync")
-    lines += ["", f"Router cache: {data['cache_bytes'] // 1024} KB in {data['cache_folder']}"]
+    lines += ["", render_memory(data["memory"])]
+    lines += [f"Router cache: {data['cache_bytes'] // 1024} KB in {data['cache_folder']}"]
     if "budget" in data:
         b = data["budget"]
         verdict = "over your budget" if b["over"] else "within your budget"

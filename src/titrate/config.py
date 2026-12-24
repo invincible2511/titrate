@@ -1,7 +1,8 @@
 """Where Titrate keeps the user's settings and its record of what it installed.
 
 Two kinds of files live here, and uninstall treats them differently:
-- user data (titrate.toml with the chosen packs and toggles): kept unless the user asks to delete everything;
+- user data (titrate.toml with the chosen packs and toggles): kept unless the user asks to delete it; memory notes
+  are kept even then, unless deleted on their own;
 - the install manifest and config backups: used to undo every change Titrate made to other tools.
 """
 
@@ -78,12 +79,26 @@ def _toml_value(value) -> str:
     raise SettingsError(f"cannot save a setting of type {type(value).__name__}")
 
 
+def _toml_key(key: str) -> str:
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_string(key)
+
+
+def _render_table(lines: list[str], table: dict, path: list[str]) -> None:
+    plain = {k: v for k, v in table.items() if not isinstance(v, dict)}
+    tables = {k: v for k, v in table.items() if isinstance(v, dict)}
+    if path and (plain or not tables):   # a table holding only tables is implied by theirs
+        lines += [""] if lines[-1] else []
+        lines.append("[" + ".".join(map(_toml_key, path)) + "]")
+    lines += [f"{_toml_key(k)} = {_toml_value(v)}" for k, v in plain.items()]
+    for key, value in tables.items():
+        _render_table(lines, value, [*path, key])
+
+
 def render_settings(settings: dict) -> str:
-    """Flat TOML for the settings: strings, numbers, booleans and lists of those. Raises SettingsError otherwise."""
+    """TOML for the settings: strings, numbers, booleans, lists of those, and tables of all these (such as
+    [memory]). Raises SettingsError otherwise."""
     lines = ["# Titrate settings. Read by the router hook and the MCP server.", ""]
-    for key, value in settings.items():
-        name = key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_string(key)
-        lines.append(f"{name} = {_toml_value(value)}")
+    _render_table(lines, settings, [])
     return chr(10).join(lines) + chr(10)
 
 
