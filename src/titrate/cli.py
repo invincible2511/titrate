@@ -37,9 +37,12 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def cmd_route(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from .project import effective_packs
     from .router import candidates, display_path, load_index, route
 
-    index = load_index()
+    index = load_index(packs=effective_packs(Path.cwd()))
     prompt = " ".join(args.prompt)
     hits = candidates(index, prompt) if args.candidates else route(index, prompt)
     if args.json:
@@ -95,6 +98,18 @@ def _ask_yes(question: str) -> bool:
         return False
 
 
+def _parse_packs(text: str) -> tuple[list[str] | str, str]:
+    """(pack ids, or "all"; error message) for a --packs value."""
+    packs = [p.strip() for p in text.split(",") if p.strip()]
+    if packs == ["all"]:
+        return "all", ""
+    known = [r["id"] for r in roles()] + [CURATED]
+    unknown = [p for p in packs if p not in known]
+    if unknown:
+        return packs, f"unknown pack {', '.join(unknown)}; choose from: {', '.join(known)}"
+    return packs, ""
+
+
 def cmd_install(args: argparse.Namespace) -> int:
     from pathlib import Path
 
@@ -109,15 +124,12 @@ def cmd_install(args: argparse.Namespace) -> int:
         if not exe:
             print(f"titrate: {reason}", file=sys.stderr)
             return 2
-    packs = [p.strip() for p in args.packs.split(",") if p.strip()] if args.packs else None
-    if packs == ["all"]:
+    packs, error = _parse_packs(args.packs) if args.packs else (None, "")
+    if error:
+        print(f"titrate: {error}", file=sys.stderr)
+        return 2
+    if packs == "all":
         packs = ALL_SKILLS
-    elif packs is not None:
-        known = [r["id"] for r in roles()] + [CURATED]
-        unknown = [p for p in packs if p not in known]
-        if unknown:
-            print(f"titrate: unknown pack {', '.join(unknown)}; choose from: {', '.join(known)}", file=sys.stderr)
-            return 2
     steps = plan(home, hook=args.hook, mcp=args.mcp)
     print("Titrate will:" if steps or not connect else "No supported AI tools found to connect.")
     for step in steps:
@@ -140,6 +152,72 @@ def cmd_install(args: argparse.Namespace) -> int:
         print(line)
         if change.get("paste"):
             print(f"  Add this to {change['file']} yourself: {change['paste']}")
+    return 0
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from . import project
+
+    found = project.find_project(Path.cwd())
+    root = found.parent if found else Path.cwd()
+    changes: dict[str, list[str] | None] = {}
+    if args.packs:
+        packs, error = _parse_packs(args.packs)
+        if error:
+            print(f"titrate: {error}", file=sys.stderr)
+            return 2
+        changes["packs"] = None if packs == "all" else packs
+    if args.rules:
+        rules = [r.strip() for r in args.rules.split(",") if r.strip()]
+        unknown = [r for r in rules if r not in project.RULES]
+        if rules != ["none"] and unknown:
+            print(f"titrate: unknown rule {', '.join(unknown)}; choose from: {', '.join(project.RULES)} or none",
+                  file=sys.stderr)
+            return 2
+        changes["rules"] = None if rules == ["none"] else rules
+    if not found and not changes:
+        print("titrate: no titrate.toml here or in any folder above. Create one in this folder with, for example:\n"
+              "  titrate sync --packs software-developer,qa-tester --rules agents,cursor", file=sys.stderr)
+        return 1
+    path = root / project.PROJECT_FILE
+    try:
+        old = path.read_bytes().decode("utf-8") if found else None
+        text = old
+        if changes and (found or any(changes.values())):
+            project.check_project_path(root, path)
+            text = project.edit_project(old, changes)
+        settings, dropped = project.parse_project(text) if text is not None else ({}, [])
+    except (OSError, UnicodeDecodeError, project.ProjectError) as exc:
+        print(f"titrate: {exc}", file=sys.stderr)
+        return 2
+    if dropped:
+        print(f"titrate: ignoring unknown entries in {project.PROJECT_FILE}: {', '.join(dropped)}", file=sys.stderr)
+    plan = project.plan_rules(root, settings.get("rules", []))
+    if changes and text is not None:
+        status = "added" if old is None else "unchanged" if text == old else "updated"
+        plan.insert(0, {"file": project.PROJECT_FILE, "path": path, "status": status, "text": text})
+    for step in plan:
+        print(f"{step['file']}: {step['status']}" + (f", {step['reason']}" if step.get("reason") else ""))
+    if not plan:
+        print("Nothing to sync.")
+    if args.dry_run:
+        return 0
+    if any(s["status"] == "skipped" for s in plan):
+        print("titrate: nothing changed; fix the files marked skipped, then try again", file=sys.stderr)
+        return 2
+    if args.check:
+        stale = [s for s in plan if s["status"] not in ("unchanged", "kept")]
+        if stale:
+            print("Out of date; run: titrate sync")
+        return 1 if stale else 0
+    # titrate.toml goes last: if a write fails, the instruction files differ from it and `--check` says so.
+    try:
+        project.apply_rules(root, sorted(plan, key=lambda s: s["file"] == project.PROJECT_FILE))
+    except project.ProjectError as exc:
+        print(f"titrate: {exc}", file=sys.stderr)
+        return 2
     return 0
 
 
@@ -223,6 +301,13 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")
     inst.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     inst.set_defaults(func=cmd_install)
+    sync = sub.add_parser("sync", help="apply this project's shared titrate.toml: packs and instruction files")
+    sync.add_argument("--packs", help="comma-separated packs this project routes to, or 'all' to drop the project's choice so each "
+                      "person's own applies")
+    sync.add_argument("--rules", help="instruction files to keep in sync (agents, cursor, gemini, copilot), or 'none'")
+    sync.add_argument("--check", action="store_true", help="change nothing; exit 1 if anything is out of date (for CI)")
+    sync.add_argument("--dry-run", action="store_true", help="show what would change and stop")
+    sync.set_defaults(func=cmd_sync)
     uninst = sub.add_parser("uninstall", help="remove Titrate from your AI tools; keep or delete your data")
     keep = uninst.add_mutually_exclusive_group()
     keep.add_argument("--keep-data", action="store_true", help="remove Titrate only, keep your settings")

@@ -202,15 +202,16 @@ def _fingerprint(files: list[Path]) -> str:
     return digest.hexdigest()[:16]
 
 
-def write_atomic(path: Path, text: str) -> None:
+def write_atomic(path: Path, text: str, newline: str | None = None) -> None:
     """Write via a temporary file and a rename, so a concurrent reader never sees half a file.
 
     A symlinked file (dotfile managers) is written through to its target, and the file's permissions are kept.
+    newline="" writes the line endings in text exactly as they are.
     """
     path = path.resolve() if path.is_symlink() else path
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(text, encoding="utf-8")
+        tmp.write_text(text, encoding="utf-8", newline=newline)
         if path.exists():
             os.chmod(tmp, path.stat().st_mode)
         os.replace(tmp, path)
@@ -227,7 +228,8 @@ def load_index(root: Path | None = None, cache: Path | None = None, packs: list[
     root = root or content_root()
     cache = cache or cache_dir()
     files = skill_files(root) + sorted(root.joinpath(*TRIGGERS).glob("*.yml"))
-    key = _fingerprint(files) + ("" if packs is None else hashlib.sha256(",".join(sorted(packs)).encode()).hexdigest()[:8])
+    content = _fingerprint(files)
+    key = content + ("" if packs is None else hashlib.sha256(",".join(sorted(packs)).encode()).hexdigest()[:8])
     path = cache / f"router-{key}.json"
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -242,7 +244,8 @@ def load_index(root: Path | None = None, cache: Path | None = None, packs: list[
         cache.mkdir(parents=True, exist_ok=True)
         write_atomic(path, json.dumps(index))
         for old in cache.glob("router-*.json"):
-            if old != path:
+            # Indexes for other pack sets of the same skills stay, so projects with different packs never rebuild.
+            if not old.name.startswith(f"router-{content}"):
                 old.unlink(missing_ok=True)
     except OSError:
         pass  # a read-only cache only costs speed

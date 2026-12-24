@@ -13,6 +13,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | [`titrate doctor`](#titrate-doctor) | show token costs, AI tools found and where Titrate is connected |
 | [`titrate setup`](#titrate-setup) | guided setup: choose skills and connect your AI tools |
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
+| [`titrate sync`](#titrate-sync) | apply this project's shared titrate.toml: packs and instruction files |
 | [`titrate uninstall`](#titrate-uninstall) | remove Titrate from your AI tools; keep or delete your data |
 
 ## titrate list
@@ -99,6 +100,21 @@ titrate install [-h] [--no-hook] [--no-mcp] [--packs PACKS] [--exe EXE] [--dry-r
 | `--exe` | path of the titrate command for hooks and MCP (default: found on PATH) |
 | `--dry-run` | show what would change and stop |
 | `--yes` | do not ask for confirmation |
+
+## titrate sync
+
+Apply this project's shared titrate.toml: packs and instruction files.
+
+```text
+titrate sync [-h] [--packs PACKS] [--rules RULES] [--check] [--dry-run]
+```
+
+| Option | Meaning |
+|---|---|
+| `--packs` | comma-separated packs this project routes to, or 'all' to drop the project's choice so each person's own applies |
+| `--rules` | instruction files to keep in sync (agents, cursor, gemini, copilot), or 'none' |
+| `--check` | change nothing; exit 1 if anything is out of date (for CI) |
+| `--dry-run` | show what would change and stop |
 
 ## titrate uninstall
 

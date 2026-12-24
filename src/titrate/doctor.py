@@ -163,7 +163,24 @@ def cache_size(folder: Path) -> int:
     return total
 
 
-def report(home: Path | None = None, budget: int | None = None) -> dict:
+def project_report(start: Path) -> dict | None:
+    """The project titrate.toml found from start: its packs and rules, and which instruction files are out of date."""
+    from .project import ProjectError, find_project, parse_project, plan_rules
+
+    path = find_project(start)
+    if path is None:
+        return None
+    try:
+        settings, ignored = parse_project(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, ProjectError) as exc:
+        return {"file": display_path(path), "error": str(exc)}
+    plan = plan_rules(path.parent, settings.get("rules", []))
+    stale = [s["file"] for s in plan if s["status"] not in ("unchanged", "kept")]
+    return {"file": display_path(path), "packs": settings.get("packs"), "rules": settings.get("rules", []),
+            "ignored": ignored, "out_of_date": stale}
+
+
+def report(home: Path | None = None, budget: int | None = None, start: Path | None = None) -> dict:
     import titrate
 
     home = home or Path.home()
@@ -195,6 +212,9 @@ def report(home: Path | None = None, budget: int | None = None) -> dict:
         "cache_bytes": cache_size(cache),
         "mcp_extra_installed": mcp is not None,
     }
+    project = project_report(start or Path.cwd())
+    if project:
+        data["project"] = project
     if budget is not None:
         standing = mcp or 0
         data["budget"] = {"tokens": budget, "standing_cost": standing, "over": standing > budget,
@@ -221,6 +241,18 @@ def render(data: dict) -> str:
     if doubled(data["connections"]):
         lines.append("  The plugin and `titrate install` both connect Claude Code, so hints and MCP tools come twice;"
                      " keep one (`titrate uninstall --keep-data` leaves only the plugin).")
+    if "project" in data:
+        p = data["project"]
+        lines += ["", f"Project: {p['file']}"]
+        if "error" in p:
+            lines.append(f"  not used: {p['error']}")
+        else:
+            lines.append(f"  packs  {', '.join(p['packs']) if p['packs'] else 'not set, so your own choice applies'}")
+            lines.append(f"  rules  {', '.join(p['rules']) or 'none'}")
+            if p["ignored"]:
+                lines.append(f"  ignored  {', '.join(p['ignored'])}")
+            stale = p["out_of_date"]
+            lines.append(f"  out of date: {', '.join(stale)}; run titrate sync" if stale else "  instruction files in sync")
     lines += ["", f"Router cache: {data['cache_bytes'] // 1024} KB in {data['cache_folder']}"]
     if "budget" in data:
         b = data["budget"]

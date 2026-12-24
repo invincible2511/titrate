@@ -11,10 +11,14 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 - Codex: `titrate install` adds the MCP server through `codex mcp add`, `titrate uninstall` removes it, and `titrate doctor` finds it, following `CODEX_HOME`.
 - An npm launcher, `npx titrate-ai`, which runs the `titrate-ai` release of the same version through uv. It is published from the release workflow once npm trusted publishing is set up.
 - [Supported tools and installs](https://invincible2511.github.io/titrate/reference/support/): which AI tools and install methods work, and how.
+- A project `titrate.toml` a team commits to its repository: `packs` limits suggestions for everyone working in it, and `rules` names the AI tools whose instruction files should point to Titrate. `titrate sync` applies it, writing a short marked block into AGENTS.md, GEMINI.md and GitHub Copilot's instructions and a rule file for Cursor, and removing them cleanly; `titrate sync --check` tells CI when they are out of date. See [Share a setup with your team](https://invincible2511.github.io/titrate/how-to/share-with-your-team/).
+- `titrate doctor` shows the project file it finds and whether its instruction files are in sync.
+- An opt-in commit message check for contributors: `git config core.hooksPath .githooks` makes git check each message for a Conventional Commits first line of at most 72 characters and for hidden characters.
 
 ### Changed
 
 - Every GitHub Action is pinned by commit, Dependabot proposes updates weekly, and actionlint checks every workflow.
+- Suggestions follow the project's packs first, then your own, then every skill, in the Claude Code hook, the MCP tools and `titrate route`. Before, `titrate route` ignored packs.
 - CI runs end-to-end scenarios on Linux and Windows for every built wheel, from install to an uninstall that leaves no trace, and runs the npm launcher against the same wheel.
 - `tools/ab_terse.py` judges whole listings (all plain, all terse, and terse only where each skill won) on trigger and dev requests, asks each one three times and averages, and uses the held-out set only as a pass or fail gate before writing. A full run with Claude Haiku selected all terse (92.9% against 91.5% for plain) but it failed the held-out gate (97.4% against 99.1%), so every skill keeps its plain description. See [Token costs](https://invincible2511.github.io/titrate/concepts/tokens/).
 

@@ -20,6 +20,8 @@ titrate list --role teacher
 titrate install --packs teacher,student
 ```
 
-Use the names shown by `titrate list`, separated by commas. Your choice is saved in your [settings file](../reference/configuration.md) and used by both the router hook and the MCP tools. Run the command again with a different list to change it.
+Use the names shown by `titrate list`, separated by commas. Your choice is saved in your [settings file](../reference/configuration.md) and used by the router hook, the MCP tools and `titrate route`. Run the command again with a different list to change it.
 
 To go back to every skill, remove the `packs` line from the settings file.
+
+A project can choose packs for everyone who works on it; see [Share a setup with your team](share-with-your-team.md).

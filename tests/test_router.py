@@ -189,6 +189,20 @@ def test_rebuild_removes_the_old_index(root, tmp_path):
     assert len(list(cache.glob("router-*.json"))) == 1
 
 
+def test_each_pack_set_keeps_its_own_index(root, tmp_path, monkeypatch):
+    # Projects with different packs share one cache; switching between them must not rebuild every time.
+    calls = []
+    real_build = router.build_index
+    monkeypatch.setattr(router, "build_index", lambda *args: calls.append(1) or real_build(*args))
+    cache = tmp_path / "cache"
+    teacher = router.load_index(root, cache=cache, packs=["teacher"])
+    developer = router.load_index(root, cache=cache, packs=["developer"])
+    assert router.load_index(root, cache=cache, packs=["teacher"]) == teacher
+    assert router.load_index(root, cache=cache, packs=["developer"]) == developer
+    assert len(calls) == 2
+    assert {d["name"] for d in teacher["docs"]} == set(SKILLS["teacher"])
+
+
 def test_unwritable_cache_still_routes(root, tmp_path):
     blocker = tmp_path / "not-a-dir"
     blocker.write_text("x", encoding="utf-8")

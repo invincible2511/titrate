@@ -26,6 +26,23 @@ mcp = true
 
 You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it.
 
+## The project file
+
+A `titrate.toml` at the root of a project holds a setup the team commits and shares. `titrate sync` writes and applies it; see [Share a setup with your team](../how-to/share-with-your-team.md).
+
+```toml
+# Titrate project setup, shared by everyone who works here. Apply it with: titrate sync
+packs = ["software-developer", "qa-tester"]
+rules = ["agents", "cursor"]
+```
+
+| Key | Meaning |
+|---|---|
+| `packs` | The packs Burette routes to while you work in this project. They take the place of the packs in your settings file. Leave it out to use your own choice. |
+| `rules` | The instruction files that carry a short note about Titrate: `agents` (`AGENTS.md`), `cursor` (`.cursor/rules/titrate.mdc`), `gemini` (`GEMINI.md`) and `copilot` (`.github/copilot-instructions.md`). |
+
+Titrate finds the file by looking in the current folder and then in each folder above it; the nearest one wins, and your own settings file never counts. The Claude Code hook looks from the session's folder, and the MCP server from the folder it was started in. Unknown keys and names are ignored, and a file that cannot be read is treated as absent by the router.
+
 ## Where Titrate keeps its files
 
 Every file Titrate writes belongs to one of three kinds, and upgrades and uninstalls treat each kind the same way every time.
