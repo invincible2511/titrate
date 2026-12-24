@@ -6,6 +6,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- `npx titrate-ai` on npm, which runs the titrate-ai release of the same version through uv. Releases now publish it from GitHub through npm trusted publishing, with no stored token.
 - Homebrew and Scoop: `brew install invincible2511/titrate/titrate`, or `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate` and `scoop install titrate`. Both run the titrate-ai release of the same version through uv, and each repository tests its package on every change.
 
 ## [0.5.0] - 2026-12-24

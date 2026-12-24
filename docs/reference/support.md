@@ -25,7 +25,7 @@ Only Claude Code lets a tool add context before each request, so automatic hints
 | `uv tool install "titrate-ai[mcp]"` or `pip install "titrate-ai[mcp]"` | uv or Python 3.11+ | available |
 | `uvx titrate-ai` (no install) | uv | available |
 | Claude Code plugin | Claude Code and uv | available |
-| `npx titrate-ai` | Node.js and uv | coming with the first npm release |
+| `npx titrate-ai` | Node.js and uv | available |
 | `brew install invincible2511/titrate/titrate` | Homebrew (macOS, Linux) | available |
 | `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate` then `scoop install titrate` | Scoop (Windows) | available |
 | winget | | not planned yet: it needs a signed Windows installer |
