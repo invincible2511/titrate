@@ -1,0 +1,6 @@
+#!/bin/sh
+# Opt in with: git config core.hooksPath .githooks
+script="$(git rev-parse --show-toplevel)/tools/check_commit.py"
+# On Windows, python3 can be a store shortcut that only prints a hint, so it is tried before it is trusted.
+if python3 -c "" >/dev/null 2>&1; then exec python3 "$script" "$1"; fi
+exec python "$script" "$1"
