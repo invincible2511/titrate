@@ -38,7 +38,7 @@ class Memory:
         vis, shared = nsmod.scope(self.cfg, project_dir, namespaces)
         if shared and shared.root not in self.store.teams:
             self.store.teams.add(shared.root)
-            self.store._last_refresh = 0.0  # index the project's team notes before this answer
+            self.store._last_refresh = float("-inf")  # index the project's team notes before this answer
         return vis
 
     def search(self, query: str, project_dir: str | None = None, limit: int = 10, type: str | None = None,
@@ -252,7 +252,7 @@ class ServerMemory:
             self._teams.add(shared.root)
             self._refreshed = float("-inf")
             if self._held is not None:   # it refreshes itself, so it must learn of the new team too
-                self._held.store._last_refresh = 0.0
+                self._held.store._last_refresh = float("-inf")
 
     def search(self, query: str, project_dir: str | None = None, *args, **kw) -> dict:
         self._see(project_dir)

@@ -318,7 +318,7 @@ class Store:
                 _unlock(self._lock_fd)
                 self._lock_fd = None
             raise
-        self._last_refresh = 0.0
+        self._last_refresh = float("-inf")  # due now: time.monotonic() starts at boot, so 0.0 is recent on a new machine
 
     def _sweep_leftovers(self) -> None:
         """Temp files a crash left behind (older than a day, so never one in use)."""
@@ -808,7 +808,7 @@ class Store:
             self.refresh(force=True, extra=(ns,))  # indexed even when the notes folder cannot be listed
             warnings += [w for n, w in self.index_warnings if n == ns]
         except Exception as e:
-            self._last_refresh = 0.0
+            self._last_refresh = float("-inf")
             self.refresh_error = e
             warnings.append(f"note saved; index update failed ({type(e).__name__}: {e}), retried on the next read")
         return {"id": nid, "path": str(path), "backup": backup, "warnings": warnings}

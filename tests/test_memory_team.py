@@ -446,7 +446,11 @@ def test_recall_finds_team_notes_under_a_deep_project_path(make_cfg, tmp_path):
     assert nid in json.loads(out)["hookSpecificOutput"]["additionalContext"]
 
 
-def test_held_server_indexes_a_new_team_on_the_first_call(make_cfg, tmp_path):
+def test_held_server_indexes_a_new_team_on_the_first_call(make_cfg, tmp_path, monkeypatch):
+    import time
+
+    real, start = time.monotonic, time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: real() - start + 60)  # booted a minute ago, as a new CI runner
     cfg = make_cfg()
     cfg.refresh_seconds = 300
     server = ServerMemory(cfg, hold=True)
