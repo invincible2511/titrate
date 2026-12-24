@@ -1,6 +1,6 @@
 {
   "name": "titrate",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Points Claude to the right skill when a request needs one, and lets it find and read skills on demand. No skills are loaded up front.",
   "author": {"name": "Ajinkya Ashokrao Pawar"},
   "homepage": "https://invincible2511.github.io/titrate/",
