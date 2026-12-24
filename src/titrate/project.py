@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import tomllib
 from pathlib import Path
 
@@ -64,8 +65,34 @@ def _ids(values: list, known) -> tuple[list[str], list[str]]:
     return keep, list(dict.fromkeys(str(v) for v in values if not (isinstance(v, str) and v in kept)))
 
 
+def _notes_rel(value) -> str | None:
+    """memory.notes as a plain relative folder ("docs/notes"), or None for anything that could name a place outside
+    the project: an absolute or drive path, `..`, a colon (drives, NTFS streams), a control character."""
+    if not isinstance(value, str) or len(value) > 255 or not value.isprintable() or ":" in value:
+        return None
+    text = value.replace("\\", "/")
+    parts = [p for p in text.split("/") if p not in ("", ".")]
+    if text.startswith("/") or not parts or ".." in parts:
+        return None
+    return "/".join(parts)
+
+
+def _memory(data: dict) -> tuple[str | None, list[str]]:
+    table = data.get("memory")
+    if table is None:
+        return None, []
+    if not isinstance(table, dict):
+        return None, ["memory (not a table)"]
+    dropped = [f"memory.{k}" for k in list(table)[:MAX_IDS] if k != "notes"]
+    rel = _notes_rel(table.get("notes"))
+    if "notes" in table and rel is None:
+        dropped.append("memory.notes (not a relative folder inside the project)")
+    return rel, dropped
+
+
 def clean(data: dict, root: Path | None = None) -> tuple[dict, list[str]]:
-    """(known packs and rules, what was dropped). Empty packs count as no packs, so the user's choice applies."""
+    """(known packs, rules and team notes folder, what was dropped). Empty packs count as no packs, so the user's
+    choice applies."""
     settings, dropped = {}, []
     packs = data.get("packs")
     if isinstance(packs, list):
@@ -84,6 +111,10 @@ def clean(data: dict, root: Path | None = None) -> tuple[dict, list[str]]:
         dropped += extra
     elif "rules" in data:
         dropped.append("rules (not a list)")
+    notes, extra = _memory(data)
+    dropped += extra
+    if notes:
+        settings["notes"] = notes
     return settings, dropped
 
 
@@ -103,6 +134,51 @@ def read_project(path: Path, root: Path | None = None) -> dict:
         return parse_project(path.read_text(encoding="utf-8"), root)[0]
     except (OSError, ValueError, ProjectError):
         return {}
+
+
+def notes_setting(path: Path) -> str | None:
+    """The project's team notes folder as written (relative), without checking packs; None when the file names none
+    or is not valid TOML. Raises OSError when it cannot be read, which may pass (a checkout, a scanner, a share)."""
+    if path.stat().st_size > MAX_BYTES:
+        return None
+    try:
+        return _memory(tomllib.loads(path.read_bytes().decode("utf-8")))[0]
+    except (ValueError, RecursionError):   # UnicodeDecodeError is a ValueError
+        return None
+
+
+def read_notes(path: Path) -> str | None:
+    """notes_setting, None when the file cannot be read. Never raises; touches no folder, so it is safe on the hook's
+    path."""
+    try:
+        return notes_setting(path)
+    except OSError:
+        return None
+
+
+def _is_link(st: os.stat_result) -> bool:
+    # a Windows junction or symlink is a name surrogate; OneDrive's placeholders are reparse points too, but not that
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_reparse_tag", 0) & 0x20000000)
+
+
+def notes_folder(root: Path, rel: str) -> Path:
+    """root/rel, the team notes folder, when no part of it is a link or a file; parts may be missing yet, since a team
+    writes its first note there. Raises ProjectError otherwise. Never follows a link, so a cloned repository cannot
+    point Titrate anywhere else, nor make it wait on a network path."""
+    path = root
+    for part in rel.split("/"):
+        path = path / part
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            break
+        except OSError as exc:
+            raise ProjectError(f"memory.notes {rel!r} cannot be read ({exc.strerror or exc})") from exc
+        if _is_link(st):
+            raise ProjectError(f"memory.notes {rel!r} goes through a link, so Titrate will not read it")
+        if not stat.S_ISDIR(st.st_mode):
+            raise ProjectError(f"memory.notes {rel!r} is not a folder")
+    return root / rel
 
 
 def effective_packs(start: Path, root: Path | None = None) -> list[str] | None:

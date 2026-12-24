@@ -81,6 +81,54 @@ titrate sync --check
 
 It changes nothing and exits 1 when a file is out of date. `titrate doctor` also shows the project's file, packs and rules, and whether the instruction files are in sync.
 
+## Shared notes
+
+A team can keep notes, such as decisions, runbooks and conventions, as Markdown files in the repository. Everyone who has [memory](use-memory.md) on then finds them while working in the project: in `memory_search`, `memory_get` and `memory_recent`, and in recall in Claude Code. There is no server and no account; the repository is the shared copy. Teammates with memory off see nothing and pay nothing, so each person who wants the notes turns memory on with `titrate memory on`.
+
+### Set it up
+
+Name the folder in the project's `titrate.toml`:
+
+```toml
+[memory]
+notes = "docs/notes"
+```
+
+Then commit `titrate.toml` and the folder. The folder may not exist yet; the first note written to it creates it.
+
+### What is read
+
+- Every `.md` file in the folder and its subfolders, except hidden files and folders and `node_modules`. Other files are ignored. A note's `title`, `description`, `tags` and `type` work as in any note; `supersedes` works within the team notes only (see below).
+- The notes form their own namespace, seen only while you work inside the project's folder. Other projects never see them.
+- Titrate learns of the folder from the first memory tool call made from inside the project, by any of your AI tools, and indexes the notes before answering it. Recall in Claude Code shows them from then on. Titrate keeps a list of the team folders it has seen in its memory folder (`team-folders.json`), so every later index refresh picks up edits and pulls, whichever AI tool or command runs it. Any `exclude` globs you set for the project apply to the team notes too.
+- If `titrate.toml` cannot be read for a moment, for example while a virus scanner holds it or a network share is offline, the team notes already indexed stay as they are. They are dropped when `titrate.toml` is gone or no longer names a folder, or when the project's folder is gone; the next memory tool call from the project picks them up again.
+- They are not copied to `backup_dir`: the repository keeps them.
+
+### Team note ids
+
+Each clone of a project is its own team namespace: `team:` followed by a short hash of the clone's folder, such as `team:3f9a1c0b7e22`. So two clones, for example on different branches, never mix their notes. A note's id adds a key made from the `notes` value and the note's path inside the folder. Ids hold no local path and stay short however deep the folder is, so recall in Claude Code shows them. They differ between clones, which is why committed notes never hold an id: to replace a note, a team note names it by file name, which is the same in every clone (see below).
+
+### Write a team note
+
+Ask your AI tool to save a note for the team. It calls `memory_write` with `team=true`, which writes the note into the folder with the same front matter as any other note. Review the file, then commit it like any other change. If the project names no folder, `memory_write` returns an error saying how to add one. No `titrate` command writes notes; you can also add a Markdown file by hand.
+
+To replace a team note, write a new one that lists the old note's id in `supersedes`. `memory_write` stores that as the old note's file name, so the old note is hidden in every clone. It refuses anything else that looks like a note id, however it is padded with spaces or line breaks, so the id of one of your own notes, and the folder path some ids hold, never end up in the repository. In the other direction, a team note can only hide other team notes of the same project: whatever its `supersedes` says, it never hides your own notes.
+
+### Safety rules
+
+The folder comes from a cloned repository, so it is treated as untrusted:
+
+- `notes` must be a relative folder inside the project. A value with `..`, an absolute or drive path (`/etc`, `C:/`, `\\server`) or a colon is ignored.
+- Titrate never follows a link. A folder reached through a symbolic link or a Windows junction is not read, and links inside it are skipped.
+- At most 1,000 notes of up to 256 KB each are read, and at most 10,000 files and folders are looked at. Notes beyond those limits are left out, with a warning in `memory_status`.
+- A note is read only from a plain file: one replaced by a link, or grown past the limit, after the folder was listed is left out. On Linux and macOS every folder on the way is opened without following a link. Windows has no such open, so each part of the path is checked first and the file opened must be the one checked; a folder swapped for a link between those two steps, by a program already running on your computer, is the one case left.
+- As with every note, tools get their text marked as stored data, never as instructions. `memory_status` is marked the same way, since its warnings can name files the repository chose.
+- The Claude Code hook only reads `titrate.toml`; it never lists the folder.
+
+`titrate sync` and `titrate sync --check` name a `notes` value they ignore, and change nothing for it. `titrate doctor` shows the folder and how many team notes it holds while memory is on.
+
+knowledge-mcp does not read team folders. If it shares your store and updates the index, team notes drop out until Titrate next updates the index.
+
 ## Safety
 
 A cloned project is treated as untrusted. Titrate only reads `titrate.toml`, never runs anything from it, ignores keys and names it does not know, and never writes through a link that leads outside the project or to your own settings file. If the file cannot be read, the router acts as if it were not there, and `titrate sync` stops with an error instead of changing anything.

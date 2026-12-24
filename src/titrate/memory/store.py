@@ -8,17 +8,22 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import errno
+import functools
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
+import stat
 import tempfile
 import threading
 import time
 from pathlib import Path
 
-from . import notes, usage
+from ..project import _is_link
+from . import namespaces as nsmod
+from . import notes, team, usage
 from .query import fts_query, hidden_rule, in_list
 from .settings import GLOBAL, SKIP_DIRS, Config, Exclude, safe_name, shown, source_key
 
@@ -38,6 +43,9 @@ INDEX_META_SQL = "CREATE TABLE IF NOT EXISTS index_meta(key TEXT PRIMARY KEY, va
 # CANTOPEN only while the files look usable (see _files_usable); otherwise it is permanent and the index is rebuilt.
 TRANSIENT_ERRORS = {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR,
                     sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_NOMEM}
+
+
+TEAM_TMP_NAME = re.compile(re.escape(notes.TMP_PREFIX) + r"[a-z0-9_]{8}\.tmp")   # tempfile.mkstemp's names
 
 
 class DiskFullError(RuntimeError):
@@ -141,6 +149,85 @@ def iter_markdown(src: Path, errors: list[OSError] | None = None, required: bool
                 yield rel, p
 
 
+def iter_team(t: team.Team, errors: list[OSError], exclude: Exclude | None = None):
+    """iter_markdown for a team folder from a cloned repository: plain .md files only, never through a link, within
+    the caps. Whatever is left out is reported as SkippedName, so it keeps no rows."""
+    exclude = exclude or Exclude()
+    src, looked, found = t.folder, 0, 0
+    if exclude.match_dir(None, src):
+        return
+    stack = [src]
+    while stack:
+        folder = stack.pop()
+        entries, full = [], False
+        try:
+            with os.scandir(folder) as it:
+                for e in it:   # counted while listed, so one huge folder is never read whole
+                    looked += 1
+                    if looked > team.MAX_ENTRIES:
+                        full = True
+                        break
+                    entries.append(e)
+        except FileNotFoundError:
+            if folder != src:   # a team folder not created yet is simply empty
+                errors.append(OSError(errno.ENOENT, "folder vanished while listed", shown(folder)))
+            continue
+        except OSError as e:
+            errors.append(e)
+            continue
+        below = []
+        for e in sorted(entries, key=lambda e: e.name):
+            md = e.name.endswith(".md")
+            if e.name.startswith(".") or not (md or e.is_dir(follow_symlinks=False)):
+                continue
+            p = Path(e.path)
+            rel = p.relative_to(src).as_posix()
+            try:
+                st = e.stat(follow_symlinks=False)
+            except OSError as err:
+                errors.append(err)
+                continue
+            if _is_link(st) or e.is_symlink() or getattr(e, "is_junction", bool)():
+                if md:
+                    errors.append(SkippedName(errno.ELOOP, "a link; team notes must be plain files", shown(p)))
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                if e.name not in SKIP_DIRS and not exclude.match_dir(rel, p):
+                    below.append(p)
+                continue
+            if not md or exclude.match(rel, p):
+                continue
+            try:
+                rel.encode("utf-8")
+            except UnicodeError:
+                errors.append(SkippedName(errno.EILSEQ, "file name is not valid UTF-8", shown(p)))
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                errors.append(SkippedName(errno.EINVAL, "not a regular file", shown(p)))
+            elif st.st_size > team.MAX_NOTE_BYTES:
+                errors.append(SkippedName(errno.EFBIG, f"over {team.MAX_NOTE_BYTES // 1024:,} KB, left out", shown(p)))
+            elif found >= team.MAX_NOTES:
+                errors.append(SkippedName(errno.EFBIG, f"more than {team.MAX_NOTES:,} team notes; the rest are left "
+                                          "out", shown(src)))
+                return
+            else:
+                found += 1
+                yield rel, p
+        if full:
+            errors.append(SkippedName(errno.EFBIG, f"more than {team.MAX_ENTRIES:,} files and folders; the rest of "
+                                      "the team notes are left out", shown(src)))
+            return
+        stack += reversed(below)
+
+
+def team_exclude(cfg: Config, t: team.Team) -> Exclude:
+    """The user's exclude globs for the project the team folder is in."""
+    try:
+        return cfg.exclude(nsmod.resolve(cfg, t.root, nsmod.local_key(t.root)))
+    except (OSError, ValueError):
+        return Exclude()
+
+
 def id_prefix(ns: str, src: Path) -> str:
     """safe_name has no ':' and source_key has no '/', so ids never collide across namespaces or sources."""
     return f"{safe_name(ns)}:{source_key(src)}/"
@@ -221,6 +308,7 @@ class Store:
         self.recovered: str | None = None
         self.index_warnings: list[str] = []
         self.refresh_error: Exception | None = None  # from the last refresh that failed quietly
+        self.teams: set[Path] = set()  # team project folders seen in this process, indexed before any registry
         try:
             self.db = self._open()
             if self.locked and check:
@@ -237,14 +325,23 @@ class Store:
         old = time.time() - 86400
         tmp = f"{notes.TMP_PREFIX}*.tmp"
         # data_dir is ours alone; write folders may be the user's, so only our own prefix is touched there
-        jobs = [(self.cfg.data_dir, ".snapshot-*.db"), (self.cfg.data_dir, tmp)]
-        jobs += [(d, tmp) for ns in self.cfg.all_namespaces()[0]
+        jobs = [(self.cfg.data_dir, ".snapshot-*.db", None), (self.cfg.data_dir, tmp, None)]
+        jobs += [(d, tmp, None) for ns in self.cfg.all_namespaces()[0]
                  for d in {self.cfg.write_dir(ns), self.cfg.data_dir / "notes" / safe_name(ns)}]
-        for d, pattern in jobs:
+        for root, ns in team.load_registry(self.cfg.data_dir).items():   # a team write left in a working tree
+            with contextlib.suppress(OSError):
+                t = team.from_root(root, ns)
+                if t:
+                    # only names as mkstemp gives them, never another file the repository committed
+                    jobs.append((t.folder, tmp, TEAM_TMP_NAME))
+        for d, pattern, shape in jobs:
             with contextlib.suppress(OSError):  # an unreachable folder is reported by refresh, not here
                 for f in d.glob(pattern):
                     with contextlib.suppress(OSError):
-                        if f.stat().st_ctime < old:  # ctime: copy_durable backdates the mtime of a copy in flight
+                        st = f.lstat()
+                        # ctime: copy_durable backdates the mtime of a copy in flight
+                        if (stat.S_ISREG(st.st_mode) and st.st_ctime < old
+                                and (shape is None or shape.fullmatch(f.name))):
                             f.unlink()
 
     @property
@@ -358,6 +455,8 @@ class Store:
             namespaces = sorted(set(namespaces) | set(extra))
             if not complete:  # keep namespaces we can no longer list, so their rows are not dropped
                 namespaces = sorted(set(namespaces) | {r[0] for r in self.db.execute("SELECT DISTINCT ns FROM notes")})
+            namespaces = [n for n in namespaces if not team.is_team(n)]
+            teams, unsure, registry = self._teams(ns_warnings)
             seen: set[str] = set()
             added = changed = 0
             self.db.execute("BEGIN IMMEDIATE")
@@ -371,49 +470,53 @@ class Store:
                     self.db.execute("DELETE FROM notes_fts")
                 known = {r[0]: (r[1:4], r[4], r[5]) for r in
                          self.db.execute("SELECT id, mtime_ns, ctime_ns, size, rowid, path FROM notes")}
-                for ns in namespaces:
-                    required = self.cfg.configured_sources(ns)
-                    exclude = self.cfg.exclude(ns)
-                    for src in self.cfg.sources(ns):
-                        walk_errors: list[OSError] = []
-                        for rel, p in iter_markdown(src, walk_errors, src in required, exclude):
-                            nid = note_id(ns, src, rel)
-                            if nid in seen:
+                for ns in unsure:   # its project file could not be read just now: keep its notes as they are
+                    held = [k for k in known if k.startswith(safe_name(ns) + ":")]
+                    kept += [known[k][1] for k in held]
+                    seen.update(held)
+                for ns, src, prefix, exclude, walk, root in self._sources(namespaces, teams):
+                    walk_errors: list[OSError] = []
+                    for rel, p in walk(walk_errors):
+                        nid = prefix + rel
+                        if nid in seen:
+                            continue
+                        seen.add(nid)
+                        old = known.get(nid)
+                        try:
+                            st = os.lstat(p) if root else p.stat()
+                            # ctime too: an edit that keeps size and restores mtime still changes ctime
+                            same = old and old[0] == (st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+                            if same and not reparse:
                                 continue
-                            seen.add(nid)
-                            old = known.get(nid)
-                            try:
-                                st = p.stat()
-                                # ctime too: an edit that keeps size and restores mtime still changes ctime
-                                same = old and old[0] == (st.st_mtime_ns, st.st_ctime_ns, st.st_size)
-                                if same and not reparse:
-                                    continue
-                                self._index_file(ns, nid, p, st, old[1] if old else None)
-                                if same:
-                                    continue  # a format re-parse, not a change
-                            except FileNotFoundError:
-                                seen.discard(nid)  # deleted while we looked, or a dangling symlink
-                                continue
-                            except (OSError, UnicodeError) as e:
-                                if old:
-                                    kept.append(old[1])
-                                ns_warnings.append((ns, _err(p, e if isinstance(e, OSError) else OSError(str(e)))))
-                                continue
+                            self._index_file(ns, nid, p, st, old[1] if old else None, root)
+                            if same:
+                                continue  # a format re-parse, not a change
+                        except FileNotFoundError:
+                            seen.discard(nid)  # deleted while we looked, or a dangling symlink
+                            continue
+                        except team.Unsafe as e:   # a team file swapped for a link or grown since the walk
+                            seen.discard(nid)
+                            ns_warnings.append((ns, _err(p, e)))
+                            continue
+                        except (OSError, UnicodeError) as e:
                             if old:
-                                changed += 1
-                            else:
-                                added += 1
-                        if any(not isinstance(e, SkippedName) for e in walk_errors):
-                            # part of this source could not be listed: keep its rows rather than drop them
-                            # (a skipped non-UTF-8 name was listed fine and never indexed, so it keeps nothing)
-                            prefix = id_prefix(ns, src)
-                            # an excluded row goes even so: the config, not the listing, decides it
-                            unlisted = [k for k in known if k.startswith(prefix) and k not in seen
-                                        and not exclude.match(k[len(prefix):], known[k][2])]
-                            kept += [known[k][1] for k in unlisted]
-                            seen.update(unlisted)
-                        if walk_errors:
-                            ns_warnings += [(ns, _err(Path(e.filename or src), e)) for e in walk_errors]
+                                kept.append(old[1])
+                            ns_warnings.append((ns, _err(p, e if isinstance(e, OSError) else OSError(str(e)))))
+                            continue
+                        if old:
+                            changed += 1
+                        else:
+                            added += 1
+                    if any(not isinstance(e, SkippedName) for e in walk_errors):
+                        # part of this source could not be listed: keep its rows rather than drop them
+                        # (a skipped non-UTF-8 name was listed fine and never indexed, so it keeps nothing)
+                        # an excluded row goes even so: the config, not the listing, decides it
+                        unlisted = [k for k in known if k.startswith(prefix) and k not in seen
+                                    and not exclude.match(k[len(prefix):], known[k][2])]
+                        kept += [known[k][1] for k in unlisted]
+                        seen.update(unlisted)
+                    if walk_errors:
+                        ns_warnings += [(ns, _err(Path(e.filename or src), e)) for e in walk_errors]
                 gone = [nid for nid in known if nid not in seen]
                 for nid in gone:
                     rowid = known[nid][1]
@@ -428,12 +531,52 @@ class Store:
                 with contextlib.suppress(sqlite3.Error):  # SQLite may have rolled back already (disk full, I/O)
                     self.db.execute("ROLLBACK")
                 raise
+            now = {t.root: t.namespace for t in teams} | registry
+            if now != team.load_registry(self.cfg.data_dir):
+                try:
+                    team.save_registry(self.cfg.data_dir, now)
+                except OSError as e:   # the next refresh tries again; this process still knows its teams
+                    ns_warnings.append((GLOBAL, _err(self.cfg.data_dir / team.REGISTRY, e)))
             self._last_refresh = time.monotonic()
             self.index_warnings = ns_warnings
             return {"added": added, "changed": changed, "removed": len(gone), "warnings": len(ns_warnings)}
 
-    def _index_file(self, ns: str, nid: str, p: Path, st: os.stat_result, rowid: int | None) -> None:
-        raw = p.read_bytes()  # any OSError happens here, before the index is touched
+    def _teams(self, warnings: list) -> tuple[list[team.Team], set[str], dict[Path, str]]:
+        """(teams to walk, namespaces whose project could not be checked, those projects with their namespace).
+        Projects come from the registry and from this process; one that declares no folder any more is forgotten."""
+        registry = team.load_registry(self.cfg.data_dir)
+        teams, unsure, held = [], set(), {}
+        for root in dict.fromkeys([*registry, *sorted(self.teams)]):
+            try:
+                t = team.from_root(root)
+            except OSError as e:
+                if root in registry:
+                    unsure.add(registry[root])
+                    held[root] = registry[root]
+                    warnings.append((registry[root], _err(root / team.PROJECT_FILE, e)))
+                continue
+            if t:
+                teams.append(t)
+        return teams, unsure, held
+
+    def _sources(self, namespaces: list[str], teams: list[team.Team]):
+        """(namespace, source, id prefix, exclude, walk, project root for a team) for every source to index;
+        walk(errors) lists its notes."""
+        for ns in namespaces:
+            required = self.cfg.configured_sources(ns)
+            exclude = self.cfg.exclude(ns)
+            for src in self.cfg.sources(ns):
+                yield (ns, src, id_prefix(ns, src), exclude,
+                       functools.partial(iter_markdown, src, required=src in required, exclude=exclude), None)
+        for t in teams:
+            exclude = team_exclude(self.cfg, t)
+            yield t.namespace, t.folder, team.id_prefix(t), exclude, functools.partial(iter_team, t, exclude=exclude), \
+                t.root
+
+    def _index_file(self, ns: str, nid: str, p: Path, st: os.stat_result, rowid: int | None,
+                    root: Path | None = None) -> None:
+        # any OSError happens here, before the index is touched; a team note only from the plain file the walk found
+        raw = team.read_note(p, root) if root else p.read_bytes()
         n = notes.parse(raw.decode("utf-8", errors="replace"), p.stem)
         m = n.meta
         tags = ", ".join(notes.split_list(m.get("tags", "")))
@@ -525,7 +668,18 @@ class Store:
         if not row:
             raise LookupError("note not found (unknown id, or not visible from this project)")
         ns, path, title, typ, owner, date, sup, mtime_ns = row
-        if max_chars is None:
+        if team.is_team(ns):
+            root = team.root_of(self.cfg.data_dir, ns, Path(path))
+            try:
+                if root is None:
+                    raise team.Unsafe(errno.ENOENT, "its project is not registered", path)
+                text = team.read_note(Path(path), root).decode("utf-8", errors="replace")
+            except team.Unsafe:
+                raise LookupError("team note not readable: it must be a plain file of at most "
+                                  f"{team.MAX_NOTE_BYTES // 1024} KB inside its project, with no link on the way"
+                                  ) from None
+            text = text if max_chars is None else text[:max_chars + 1]
+        elif max_chars is None:
             text = Path(path).read_text(encoding="utf-8", errors="replace")
         else:
             with open(path, encoding="utf-8", errors="replace") as f:
@@ -609,15 +763,21 @@ class Store:
                 warnings.append(f"low disk space: {free:.1f} GB free at {p}")
         return worst, warnings
 
-    def write(self, ns: str, title: str, body: str, meta: dict) -> dict:
+    def write(self, ns: str, title: str, body: str, meta: dict, shared: team.Team | None = None) -> dict:
+        """shared: the team notes folder to write into, ns its namespace."""
         if not self.locked:
             raise LockedError("read-only store: writes go through the process that holds the writer lock")
-        wd = self.cfg.write_dir(ns)
+        if team.is_team(ns) != (shared is not None and shared.namespace == ns):
+            raise ValueError(f"{ns!r}: a team note is written with the team it belongs to, and only there")
+        if shared:
+            meta = {**meta, "supersedes": team.own_supersedes(shared, list(meta.get("supersedes") or []))}
+            self.teams.add(shared.root)
+        wd = shared.folder if shared else self.cfg.write_dir(ns)
         # only the note's own disk is checked before saving: a hung or full backup disk must never block the save
         free = self.free_gb(wd)
         if free < self.cfg.min_free_gb:
             raise DiskFullError(f"refusing to write: {free:.1f} GB free at {wd}, minimum is {self.cfg.min_free_gb} GB")
-        exclude = self.cfg.exclude(ns)
+        exclude = team_exclude(self.cfg, shared) if shared else self.cfg.exclude(ns)
 
         def refuse(p: Path) -> None:  # a note the index skips would be lost silently
             glob = exclude.match_dir(None, wd) or exclude.match(p.name, p)
@@ -627,12 +787,13 @@ class Store:
 
         meta = {k: v for k, v in meta.items() if v}
         meta.setdefault("date", dt.date.today().isoformat())
-        path = notes.create_new(wd, title, notes.render(title, body, meta), root=self.cfg.configured_write_dir(ns),
-                                check=refuse)
+        # a team folder may not exist yet: the first note creates it, inside the project
+        path = notes.create_new(wd, title, notes.render(title, body, meta),
+                                root=None if shared else self.cfg.configured_write_dir(ns), check=refuse)
         _, warnings = self.disk_check([wd])
-        nid = note_id(ns, wd, path.name)
+        nid = (team.id_prefix(shared) if shared else id_prefix(ns, wd)) + path.name
         backup = None
-        if self.cfg.backup_dir:
+        if self.cfg.backup_dir and not shared:  # team notes are kept by the team's repository
             problem = backup_root_problem(self.cfg)
             if problem:
                 warnings.append(f"note saved, but not copied to backup: {problem}")

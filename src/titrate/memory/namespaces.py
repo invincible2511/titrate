@@ -9,6 +9,7 @@ import re
 import stat
 from pathlib import Path
 
+from . import team
 from .settings import GLOBAL, Config
 
 
@@ -285,11 +286,25 @@ def resolve(cfg: Config, directory: str | Path | None, key: str | None = None) -
     return winners[0]
 
 
-def visible(cfg: Config, directory: str | Path | None, extra: list[str] | None = None,
-            key: str | None = None) -> list[str]:
-    ns = resolve(cfg, directory, key)
-    out = [GLOBAL] if ns == GLOBAL else [ns, GLOBAL]
+def scope(cfg: Config, directory: str | Path | None, extra: list[str] | None = None,
+          key: str | None = None) -> tuple[list[str], team.Team | None]:
+    """(the namespaces a session in directory sees, the team notes its project declares)."""
+    out, shared = [GLOBAL], None
+    if directory:
+        d = project_dir(directory)
+        key = key or project_key(d)
+        ns = resolve(cfg, d, key)
+        out = [GLOBAL] if ns == GLOBAL else [ns, GLOBAL]
+        # only the project file is read here: the hook calls this, and a refresh checks the folder before indexing
+        shared = team.find(d, check=False)
+        if shared:
+            out.insert(1, shared.namespace)
     for e in extra or []:
         if e not in out:
             out.append(e)
-    return out
+    return out, shared
+
+
+def visible(cfg: Config, directory: str | Path | None, extra: list[str] | None = None,
+            key: str | None = None) -> list[str]:
+    return scope(cfg, directory, extra, key)[0]

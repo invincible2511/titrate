@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ..hooks import MEMORY_NOTICE, memory_line
 from . import usage
-from .query import STOP
+from .query import STOP, honours_id
 from .settings import GLOBAL
 from .usage import DAY
 
@@ -115,7 +115,7 @@ def _replaced_by(notes: list[dict]) -> dict[str, list[str]]:
     out: dict[str, list[str]] = defaultdict(list)
     for n in notes:
         for t in filter(None, (n["supersedes"] or "").split("\n")):
-            for old in ([t] if t in by_id else []) + by_name.get((n["ns"], t), []):
+            for old in ([t] if t in by_id and honours_id(n["ns"], t) else []) + by_name.get((n["ns"], t), []):
                 if old != n["id"] and n["id"] not in out[old]:
                     out[old].append(n["id"])
     return out

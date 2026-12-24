@@ -14,8 +14,9 @@ import threading
 import time
 from pathlib import Path
 
+from ..project import ProjectError
 from . import namespaces as nsmod
-from . import notes, usage
+from . import notes, team, usage
 from .settings import GLOBAL, Config, is_namespace_folder, shown, source_key, unsafe_name
 from .store import SCHEMA_VERSION, TRANSIENT_ERRORS, LockedError, Store, file_lock, fs_now, iter_markdown
 
@@ -34,7 +35,11 @@ class Memory:
         self.store.close()
 
     def _scope(self, project_dir: str | None, namespaces: list[str] | None) -> list[str]:
-        return nsmod.visible(self.cfg, project_dir, namespaces)
+        vis, shared = nsmod.scope(self.cfg, project_dir, namespaces)
+        if shared and shared.root not in self.store.teams:
+            self.store.teams.add(shared.root)
+            self.store._last_refresh = 0.0  # index the project's team notes before this answer
+        return vis
 
     def search(self, query: str, project_dir: str | None = None, limit: int = 10, type: str | None = None,
                include_superseded: bool = False, namespaces: list[str] | None = None) -> dict:
@@ -53,14 +58,22 @@ class Memory:
 
     def write(self, title: str, body: str, project_dir: str | None = None, global_note: bool = False,
               type: str | None = None, owner: str | None = None, supersedes: list[str] | None = None,
-              tags: list[str] | None = None, description: str | None = None) -> dict:
-        """Save a new note in the current project, or in global with global_note. Never edits or deletes."""
+              tags: list[str] | None = None, description: str | None = None, team: bool = False) -> dict:
+        """Save a new note in the current project, in global with global_note, or with team in the team notes
+        folder the project's titrate.toml names, for the user to review and commit. Never edits or deletes."""
+        if team and (global_note or not project_dir):
+            raise ValueError("a team note needs project_dir and cannot also be a global note")
         if not global_note and not project_dir:
             raise ValueError("pass project_dir for a project note, or global_note=true for a global one")
-        ns = GLOBAL if global_note else nsmod.resolve(self.cfg, project_dir)
+        shared = team_of(project_dir) if team else None
+        if shared:
+            ns = shared.namespace
+            self.store.teams.add(shared.root)
+        else:
+            ns = GLOBAL if global_note else nsmod.resolve(self.cfg, project_dir)
         meta = {"description": (description or "").strip(), "type": type or "", "owner": owner or "",
                 "supersedes": list(supersedes or []), "tags": list(tags or [])}
-        return {"namespace": ns, **self.store.write(ns, title, body, meta)}
+        return {"namespace": ns, **self.store.write(ns, title, body, meta, shared=shared)}
 
     def status(self, project_dir: str | None = None) -> dict:
         """Note counts for the visible namespaces, free disk space, backup health and this directory's namespace."""
@@ -71,6 +84,19 @@ class Memory:
         return {"namespace": nsmod.resolve(self.cfg, project_dir), "counts": self.store.counts(vis),
                 "free_gb": round(free, 1), "warnings": warnings, "recovered": recovered,
                 **self.store.health(vis)}
+
+
+def team_of(project_dir: str) -> team.Team:
+    """The team notes the project around project_dir declares; ValueError saying how to set one up or why they
+    cannot be used."""
+    try:
+        shared = team.find(nsmod.project_dir(project_dir))
+    except ProjectError as e:
+        raise ValueError(f"{e}; fix it in the project's {team.PROJECT_FILE}") from None
+    if shared is None:
+        raise ValueError(f"this project has no team notes folder: add [memory] notes = \"docs/notes\" to the "
+                         f"{team.PROJECT_FILE} at its root, or write without team")
+    return shared
 
 
 def _log(message: str) -> None:
@@ -107,6 +133,7 @@ class ServerMemory:
         self._recovered: str | None = None
         self._problems: dict[str, str | None] = {}
         self._held: Memory | None = None
+        self._teams: set[Path] = set()  # team project folders, shared with every store this server opens
         self._usage = usage.Recorder(cfg)
         if hold:
             self._held = self._take(time.monotonic() + WRITE_WAIT)
@@ -135,6 +162,7 @@ class ServerMemory:
                 time.sleep(0.1)
                 continue
             self._checked = True
+            mem.store.teams = self._teams
             if mem.store.recovered:
                 self._recovered = mem.store.recovered
                 _log(f"memory {mem.store.recovered}")
@@ -214,13 +242,27 @@ class ServerMemory:
         finally:
             mem.close()
 
-    def search(self, *args, **kw) -> dict:
-        out = self._read("search", *args, **kw)
+    def _see(self, project_dir: str | None) -> None:
+        """A project's team notes join the index on the first call from inside it."""
+        try:
+            shared = team.find(nsmod.project_dir(project_dir), check=False) if project_dir else None
+        except (OSError, ValueError):
+            return  # the call itself reports a bad project_dir
+        if shared and shared.root not in self._teams:
+            self._teams.add(shared.root)
+            self._refreshed = float("-inf")
+            if self._held is not None:   # it refreshes itself, so it must learn of the new team too
+                self._held.store._last_refresh = 0.0
+
+    def search(self, query: str, project_dir: str | None = None, *args, **kw) -> dict:
+        self._see(project_dir)
+        out = self._read("search", query, project_dir, *args, **kw)
         self._count("searched", [r["id"] for r in out.get("results", ())])
         return out
 
-    def get(self, *args, **kw) -> dict:
-        out = self._read("get", *args, **kw)
+    def get(self, id: str, project_dir: str | None = None, *args, **kw) -> dict:
+        self._see(project_dir)
+        out = self._read("get", id, project_dir, *args, **kw)
         self._count("opened", [out.get("id")])
         return out
 
@@ -246,13 +288,17 @@ class ServerMemory:
             problem = f"{type(e).__name__}: {e}"
         self._report("usage harvest", problem)
 
-    def recent(self, *args, **kw) -> dict:
-        return self._read("recent", *args, **kw)
+    def recent(self, project_dir: str | None = None, *args, **kw) -> dict:
+        self._see(project_dir)
+        return self._read("recent", project_dir, *args, **kw)
 
-    def status(self, *args, **kw) -> dict:
-        return self._read("status", *args, **kw)
+    def status(self, project_dir: str | None = None, *args, **kw) -> dict:
+        self._see(project_dir)
+        return self._read("status", project_dir, *args, **kw)
 
-    def write(self, *args, **kw) -> dict:
+    def write(self, title: str, body: str, project_dir: str | None = None, *args, **kw) -> dict:
+        self._see(project_dir)
+        args = (title, body, project_dir, *args)
         if self._held is not None:
             return self._held.write(*args, **kw)
         with self._writer(WRITE_WAIT) as mem:

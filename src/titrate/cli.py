@@ -231,6 +231,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
     except (OSError, UnicodeDecodeError, project.ProjectError) as exc:
         print(f"titrate: {exc}", file=sys.stderr)
         return 2
+    if settings.get("notes"):
+        try:
+            project.notes_folder(root, settings["notes"])
+        except project.ProjectError as exc:
+            dropped.append(str(exc))
     if dropped:
         print(f"titrate: ignoring unknown entries in {project.PROJECT_FILE}: {', '.join(dropped)}", file=sys.stderr)
     plan = project.plan_rules(root, settings.get("rules", []))

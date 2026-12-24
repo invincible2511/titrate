@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
+from .settings import safe_name
+
 CONTRACTION_ENDINGS = frozenset({"s", "re", "ve", "ll", "d", "m"})
 
 # Filler words in symptom-style questions match almost every note and drown the real terms. Negations, ordering
@@ -38,15 +40,22 @@ def in_list(namespaces: list[str]) -> str:
     return ",".join("?" * len(namespaces))
 
 
+def honours_id(ns: str, nid: str) -> bool:
+    """A note may hide another by exact id; a team note, which a cloned repository wrote, only within its own team."""
+    return not ns.startswith("team:") or nid.startswith(safe_name(ns) + ":")
+
+
 def hidden_rule(db, namespaces: list[str]):
-    """Exact ids are superseded from any visible note; stems and titles only from a note in the same namespace."""
+    """Exact ids are superseded from any visible note (from a team note only within its team); stems and titles only
+    from a note in the same namespace."""
     by_id: dict[str, set[str]] = defaultdict(set)
     by_name: dict[tuple[str, str], set[str]] = defaultdict(set)
     q = f"SELECT id, ns, supersedes FROM notes WHERE supersedes != '' AND ns IN ({in_list(namespaces)})"
     for sid, sns, sup in db.execute(q, namespaces):
         for t in sup.split("\n"):
             if t:
-                by_id[t].add(sid)
+                if honours_id(sns, t):
+                    by_id[t].add(sid)
                 by_name[(sns, t)].add(sid)
 
     def hidden(nid: str, ns: str, stem: str, title: str) -> bool:

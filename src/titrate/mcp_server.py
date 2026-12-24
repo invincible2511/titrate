@@ -63,16 +63,18 @@ def _add_memory_tools(server, memory) -> None:
 
     @server.tool()
     async def memory_write(title: str, body: str, project_dir: str = "", global_note: bool = False, type: str = "",
-                           supersedes: tuple[str, ...] = (), tags: tuple[str, ...] = (), description: str = "") -> dict:
-        """Save a new Markdown note when the user asks you to remember something or a decision is worth keeping. Pass project_dir, or global_note=true for every project. description: one line on what it is for. Never edits: to correct a note, write a new one with the old id in supersedes."""
+                           supersedes: tuple[str, ...] = (), tags: tuple[str, ...] = (), description: str = "",
+                           team: bool = False) -> dict:
+        """Save a new Markdown note when the user asks you to remember something or a decision is worth keeping. Pass project_dir, or global_note=true for every project. description: one line on what it is for. team=true: into the project's shared notes folder, for the user to commit. Never edits: to correct a note, write a new one with the old id in supersedes."""
         return await run(memory.write, title, body, project_dir=project_dir or None, global_note=global_note,
                          type=type or None, supersedes=list(supersedes), tags=list(tags),
-                         description=description or None)
+                         description=description or None, team=team)
 
     @server.tool()
     async def memory_status(project_dir: str = "") -> dict:
         """Memory health: note counts, disk space, backups. Not for finding notes."""
-        return await run(memory.status, project_dir or None)
+        # index_warnings may name files a cloned repository chose
+        return {"notice": NOTICE, **await run(memory.status, project_dir or None)}
 
 
 def open_memory(hold: bool):

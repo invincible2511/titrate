@@ -167,8 +167,9 @@ def cache_size(folder: Path) -> int:
     return total
 
 
-def project_report(start: Path) -> dict | None:
-    """The project titrate.toml found from start: its packs and rules, and which instruction files are out of date."""
+def project_report(start: Path, memory_on: bool = False) -> dict | None:
+    """The project titrate.toml found from start: its packs and rules, which instruction files are out of date, and
+    its team notes folder, counted when memory is on."""
     from .project import ProjectError, find_project, parse_project, plan_rules
 
     path = find_project(start)
@@ -180,8 +181,29 @@ def project_report(start: Path) -> dict | None:
         return {"file": display_path(path), "error": str(exc)}
     plan = plan_rules(path.parent, settings.get("rules", []))
     stale = [s["file"] for s in plan if s["status"] not in ("unchanged", "kept")]
-    return {"file": display_path(path), "packs": settings.get("packs"), "rules": settings.get("rules", []),
-            "ignored": ignored, "out_of_date": stale}
+    out = {"file": display_path(path), "packs": settings.get("packs"), "rules": settings.get("rules", []),
+           "ignored": ignored, "out_of_date": stale}
+    if settings.get("notes"):
+        out["notes"] = team_report(path.parent, settings["notes"]) if memory_on else {"folder": settings["notes"]}
+    return out
+
+
+def team_report(root: Path, rel: str) -> dict:
+    """The team notes folder with its note count, as a refresh would index it, or the reason it is not read."""
+    out: dict = {"folder": rel}
+    try:
+        from .memory import team
+        from .memory.settings import load
+        from .memory.store import SkippedName, iter_team, team_exclude
+        from .project import notes_folder
+
+        shared = team.Team("", root, rel, notes_folder(root, rel))   # only the folder is walked here
+        errors: list[OSError] = []
+        out["notes"] = sum(1 for _ in iter_team(shared, errors, team_exclude(load(), shared)))
+        out["left_out"] = sum(isinstance(e, SkippedName) for e in errors)
+    except Exception as exc:   # doctor only reports
+        out["problem"] = str(exc) or type(exc).__name__
+    return out
 
 
 def memory_report() -> dict:
@@ -246,7 +268,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "mcp_extra_installed": mcp is not None,
         "memory": memory,
     }
-    project = project_report(start or Path.cwd())
+    project = project_report(start or Path.cwd(), memory_on=bool(memory.get("enabled")))
     if project:
         data["project"] = project
     if budget is not None:
@@ -284,6 +306,15 @@ def _recall(m: dict) -> str:
     return "recall on" if m.get("recall") else "recall off (titrate memory recall on)"
 
 
+def _team_line(n: dict) -> str:
+    if "problem" in n:
+        return f"{n['folder']}, not read: {n['problem']}"
+    if "notes" not in n:
+        return f"{n['folder']}, not read while memory is off"
+    left = f", {n['left_out']} left out (see memory_status)" if n.get("left_out") else ""
+    return f"{n['folder']}, {n['notes']:,} team note{'s' * (n['notes'] != 1)}{left}"
+
+
 def render(data: dict) -> str:
     lines = [f"Titrate {data['version']}: {data['skills']} skills in {data['skills_folder']}", "", "Token cost"]
     for label, value in data["token_costs"].items():
@@ -313,6 +344,8 @@ def render(data: dict) -> str:
             lines.append(f"  rules  {', '.join(p['rules']) or 'none'}")
             if p["ignored"]:
                 lines.append(f"  ignored  {', '.join(p['ignored'])}")
+            if "notes" in p:
+                lines.append(f"  notes  {_team_line(p['notes'])}")
             stale = p["out_of_date"]
             lines.append(f"  out of date: {', '.join(stale)}; run titrate sync" if stale else "  instruction files in sync")
     lines += ["", render_memory(data["memory"])]

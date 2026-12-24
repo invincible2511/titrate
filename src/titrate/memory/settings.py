@@ -332,6 +332,8 @@ def load(settings: dict | None = None) -> Config:
         raise ValueError("memory.projects must hold tables: [memory.projects.<name>]")
     for name, p in tables.items():
         where = f"memory.projects.{name}"
+        if name.startswith("team:"):
+            raise ValueError(f"{where}: names starting with team: are kept for team notes")
         exclude = _strings(f"{where}.exclude", p.get("exclude", []), "a list of non-empty glob strings")
         if not all(g.strip() for g in exclude):
             raise ValueError(f"{where}.exclude must be a list of non-empty glob strings")

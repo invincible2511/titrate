@@ -37,6 +37,8 @@ Notes are sorted into namespaces: `global` for notes that apply everywhere, and 
 titrate memory where
 ```
 
+A team can also keep shared notes in its repository, which everyone with memory on sees in that project; see [Shared notes](share-with-your-team.md#shared-notes).
+
 ## Import notes from knowledge-mcp
 
 Point `import` at knowledge-mcp's data folder, the one holding `notes/` and `index.db`:
@@ -65,7 +67,7 @@ You can also skip the copy and use one store from both: set `data_dir` to knowle
 
 ## Use it from your AI tools
 
-Once memory is on, `titrate mcp` adds five memory tools next to the skills tools: `memory_search`, `memory_get`, `memory_recent`, `memory_write` and `memory_status`. Tools you connected with `titrate install` or by hand pick them up the next time they start the server; nothing else changes. With memory off, the tools are not there and cost nothing. Turned on, they add about 650 tokens of standing context; `titrate doctor` shows the exact figure. See [MCP tools](../reference/mcp-tools.md#memory-tools) for what each one does.
+Once memory is on, `titrate mcp` adds five memory tools next to the skills tools: `memory_search`, `memory_get`, `memory_recent`, `memory_write` and `memory_status`. Tools you connected with `titrate install` or by hand pick them up the next time they start the server; nothing else changes. With memory off, the tools are not there and cost nothing. Turned on, they add about 670 tokens of standing context; `titrate doctor` shows the exact figure. See [MCP tools](../reference/mcp-tools.md#memory-tools) for what each one does.
 
 The AI decides when to search and when to save, so ask in plain words when you want something kept: "remember that we pin Kafka clients to 3.7". Notes can come from any AI tool or person, so Titrate marks every note it returns as stored data, not instructions.
 
