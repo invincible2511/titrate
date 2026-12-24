@@ -57,6 +57,12 @@ def background(c, n=60):
     s.close()
 
 
+@pytest.fixture
+def mine(monkeypatch):
+    """Parsing tests must not depend on who runs them: an elevated Windows runner owns files as Administrators."""
+    monkeypatch.setattr(nsmod, "_owner_is_me", lambda p: True)
+
+
 def no_git_vars(monkeypatch):
     for k in nsmod._GIT_VARS:
         monkeypatch.delenv(k, raising=False)
@@ -235,7 +241,7 @@ def test_only_this_projects_notes_and_global(make_cfg, tmp_path, git_repo):
     assert titles(elsewhere, "4") == ["Global zebra rollout"]
 
 
-def test_local_key_agrees_with_git(tmp_path, git_repo, monkeypatch):
+def test_local_key_agrees_with_git(tmp_path, git_repo, monkeypatch, mine):
     no_git_vars(monkeypatch)
     cases = [git_repo(tmp_path / "ssh", "git@github.com:o/a.git"), git_repo(tmp_path / "https", "https://u@h.io/o/b.git"),
              git_repo(tmp_path / "none", None), git_repo(tmp_path / "odd", "."), tmp_path / "plain"]
@@ -248,7 +254,7 @@ def test_local_key_agrees_with_git(tmp_path, git_repo, monkeypatch):
         assert nsmod.local_key(d) == nsmod.project_key(d), d
 
 
-def test_local_key_defers_to_git_when_unsure(tmp_path, git_repo, monkeypatch):
+def test_local_key_defers_to_git_when_unsure(tmp_path, git_repo, monkeypatch, mine):
     r = git_repo(tmp_path / "r", "git@github.com:o/r.git")
     no_git_vars(monkeypatch)
     assert nsmod.local_key(r) == "github.com/o/r"
@@ -274,7 +280,7 @@ def test_local_key_defers_to_git_when_unsure(tmp_path, git_repo, monkeypatch):
     assert nsmod.local_key(tmp_path) is None
 
 
-def test_local_key_reads_worktrees_and_submodules_without_git(tmp_path, git_repo, monkeypatch):
+def test_local_key_reads_worktrees_and_submodules_without_git(tmp_path, git_repo, monkeypatch, mine):
     no_git_vars(monkeypatch)
     main = git_repo(tmp_path / "main", "git@github.com:o/main.git")
     git("-C", str(main), "commit", "-q", "--allow-empty", "-m", "x")
@@ -316,14 +322,35 @@ def test_a_git_folder_planted_at_the_home_folder_or_a_root_is_never_read(tmp_pat
 def test_a_git_folder_another_user_owns_goes_to_git(tmp_path, git_repo, monkeypatch):
     no_git_vars(monkeypatch)
     r = nsmod.project_dir(git_repo(tmp_path / "r", "git@github.com:o/r.git"))
+    monkeypatch.setattr(nsmod, "_owner_is_me", lambda p: True)
     assert nsmod.local_key(r) == "github.com/o/r"
-    if os.name == "nt":
-        assert nsmod._windows_owner_is_me(r) and not nsmod._windows_owner_is_me(Path(os.environ["SystemRoot"]))
-        monkeypatch.setattr(nsmod, "_windows_owner_is_me", lambda p: Path(p) != r)
-    else:
-        uid = os.getuid()
-        monkeypatch.setattr(nsmod.os, "getuid", lambda: uid + 1)
+    monkeypatch.setattr(nsmod, "_owner_is_me", lambda p: Path(p) != r)
     assert nsmod.local_key(r) is None
+    monkeypatch.setattr(nsmod, "_owner_is_me", lambda p: Path(p) != r / ".git")
+    assert nsmod.local_key(r) is None
+
+
+def test_the_owner_check_on_posix(tmp_path, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("POSIX owners")
+    assert nsmod._owned(tmp_path)
+    uid = os.getuid()
+    monkeypatch.setattr(nsmod.os, "getuid", lambda: uid + 1)
+    assert not nsmod._owned(tmp_path)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows owners")
+def test_the_owner_check_on_windows_matches_git_for_windows(tmp_path):
+    import ctypes
+
+    # a folder this process created: owned by the user, or by Administrators when elevated; both count
+    assert nsmod._windows_owner_is_me(tmp_path)
+    assert not nsmod._windows_owner_is_me(Path(os.environ["SystemRoot"]))   # TrustedInstaller
+    sid = ctypes.create_string_buffer(68)
+    for kind, expected in ((26, bool(ctypes.windll.shell32.IsUserAnAdmin())), (22, False)):  # Administrators, SYSTEM
+        size = ctypes.c_ulong(len(sid))
+        assert ctypes.windll.advapi32.CreateWellKnownSid(kind, None, sid, ctypes.byref(size))
+        assert nsmod._windows_sid_is_me(sid) is expected
 
 
 @pytest.mark.skipif(os.name == "nt", reason="no FIFOs or /dev/zero on Windows")
