@@ -334,10 +334,20 @@ class _Parser(argparse.ArgumentParser):
         super().error(message)
 
 
+def _days(text: str) -> int:
+    try:
+        n = int(text)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be a whole number of days, 1 or more")
+    return n
+
+
 def _add_memory(sub) -> None:
     memory = sub.add_parser("memory", help="your own notes, searchable on this machine (off by default)")
     actions = memory.add_subparsers(dest="memory_command", metavar="action", required=True, parser_class=_Parser,
-                                    help="on, off, recall, where, check, rebuild, backup, drill, read or import")
+                                    help="on, off, recall, where, check, rebuild, backup, drill, read, review or import")
     actions.add_parser("on", help="turn memory on")
     actions.add_parser("off", help="turn memory off; your notes stay where they are")
     recall = actions.add_parser("recall", help="turn note pointers in the Claude Code hook on or off (on by default)")
@@ -348,6 +358,11 @@ def _add_memory(sub) -> None:
     actions.add_parser("rebuild", help="recreate the index from the notes (no server may be running)")
     actions.add_parser("backup", help="copy every note and a snapshot of the index to backup_dir")
     actions.add_parser("drill", help="restore check: the latest snapshot opens and every note has a backup copy")
+    review = actions.add_parser("review", help="read-only report: notes that may need a better title, a"
+                                " replacement or a merge, and what recall costs and gives")
+    review.add_argument("--json", action="store_true", help="the report as JSON, for AI tools and scripts")
+    review.add_argument("--days", type=_days, metavar="N", help="list notes not opened for N days (default: fade_days,"
+                        " or 180 when fading is off)")
     imp = actions.add_parser("import", help="copy the notes of a knowledge-mcp data folder into memory")
     imp.add_argument("path", help="the knowledge-mcp data folder, the one holding notes/ and index.db")
     read = actions.add_parser("read", help="read-only JSON view of the notes (works beside a running server)")

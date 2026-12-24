@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import notes
+from . import notes, usage
 from .query import fts_query, hidden_rule, in_list
 from .settings import GLOBAL, SKIP_DIRS, Config, Exclude, safe_name, shown, source_key
 
@@ -483,8 +483,11 @@ class Store:
                include_superseded: bool = False, with_modified: bool = False) -> list[dict]:
         self._safe_refresh()
         limit = max(1, min(int(limit), 50))
+        fade = usage.fade_rule(self.cfg)
         with self._mu:
             hidden = (lambda *a: False) if include_superseded else hidden_rule(self.db, namespaces)
+            if fade:
+                self.db.create_function("titrate_fade", 2, fade, deterministic=True)
             for mode in ("and", "or"):
                 q = fts_query(query, mode)
                 if not q:
@@ -492,7 +495,8 @@ class Store:
                 sql = (
                     "SELECT n.id, n.ns, n.title, n.type, n.date, n.stem, n.mtime_ns,"
                     " snippet(notes_fts, -1, '[', ']', ' ... ', 16), bm25(notes_fts, 5.0, 3.0, 1.0, 2.0)"
-                    f" * (CASE WHEN n.description IS NULL THEN 1.0 ELSE {CURATED_BOOST} END) AS r"
+                    f" * (CASE WHEN n.description IS NULL THEN 1.0 ELSE {CURATED_BOOST} END)"
+                    + (" * titrate_fade(n.id, n.mtime_ns)" if fade else "") + " AS r"
                     " FROM notes_fts JOIN notes n ON n.rowid = notes_fts.rowid"
                     f" WHERE notes_fts MATCH ? AND n.ns IN ({in_list(namespaces)})"
                     + (" AND COALESCE(n.type, '') = ?" if type_ is not None else "") + " ORDER BY r LIMIT ?"

@@ -146,7 +146,7 @@ titrate memory [-h] action ...
 
 | Option | Meaning |
 |---|---|
-| `action` | on, off, recall, where, check, rebuild, backup, drill, read or import |
+| `action` | on, off, recall, where, check, rebuild, backup, drill, read, review or import |
 
 ### titrate memory on
 
@@ -219,6 +219,19 @@ Restore check: the latest snapshot opens and every note has a backup copy.
 ```text
 titrate memory drill [-h]
 ```
+
+### titrate memory review
+
+Read-only report: notes that may need a better title, a replacement or a merge, and what recall costs and gives.
+
+```text
+titrate memory review [-h] [--json] [--days N]
+```
+
+| Option | Meaning |
+|---|---|
+| `--json` | the report as JSON, for AI tools and scripts |
+| `--days` | list notes not opened for N days (default: fade_days, or 180 when fading is off) |
 
 ### titrate memory import
 

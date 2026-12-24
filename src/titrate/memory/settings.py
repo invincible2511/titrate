@@ -130,7 +130,7 @@ class Config:
     def __init__(self, data_dir: Path, backup_dir: Path | None = None, projects: dict[str, Project] | None = None,
                  enabled: bool = False, recall: bool = True, min_free_gb: float = 5.0, warn_free_gb: float = 15.0,
                  snapshot_keep_days: int = 30, refresh_seconds: float = 30.0, backup_every_hours: float = 24.0,
-                 disk_paths: list[Path] | None = None) -> None:
+                 disk_paths: list[Path] | None = None, fade_days: int = 180) -> None:
         self.data_dir, self.backup_dir, self.projects = data_dir, backup_dir, projects or {}
         self.enabled = enabled
         self.recall = recall  # note pointers in the Claude Code hook; only while enabled
@@ -138,6 +138,7 @@ class Config:
         self.snapshot_keep_days, self.refresh_seconds = snapshot_keep_days, refresh_seconds
         self.backup_every_hours = backup_every_hours
         self.disk_paths = list(disk_paths or [])
+        self.fade_days = fade_days  # never-opened notes rank a little lower after this long; 0: never
 
     @property
     def db_path(self) -> Path:
@@ -355,6 +356,9 @@ def load(settings: dict | None = None) -> Config:
             raise ValueError(f"memory.{key} must be a number")
         return kind(value)
 
+    fade_days = number("fade_days", 180, int)
+    if fade_days < 0:
+        raise ValueError("memory.fade_days must be 0 or more")
     for key in ("data_dir", "backup_dir"):
         if key in raw and not isinstance(raw[key], str):
             raise ValueError(f"memory.{key} must be a string")
@@ -373,4 +377,5 @@ def load(settings: dict | None = None) -> Config:
         refresh_seconds=number("refresh_seconds", 30),
         backup_every_hours=number("backup_every_hours", 24),
         disk_paths=[_path(p) for p in _strings("memory.disk_paths", raw.get("disk_paths", []))],
+        fade_days=fade_days,
     )

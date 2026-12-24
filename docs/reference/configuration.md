@@ -67,6 +67,7 @@ exclude = ["**/drafts/**", "**/backup-*/**"]
 |---|---|---|
 | `enabled` | `false` | Whether memory is on. |
 | `recall` | `true` | Whether the Claude Code hook points to notes that clearly match a prompt, while memory is on; see [Recall in Claude Code](../how-to/use-memory.md#recall-in-claude-code). |
+| `fade_days` | `180` | A note whose file has not changed for this long and that was never opened (with `memory_get` or `titrate memory read get`) ranks a little lower in search and recall, once usage has been measured that long too. It is never hidden or changed; a strong match still comes first. `0` turns fading off; see [Keeping memory useful](../how-to/use-memory.md#keeping-memory-useful). |
 | `data_dir` | `memory` next to `titrate.toml` | Where `notes/` and the search index (`index.db`) live. Use a local disk: SQLite fails on network shares and is fragile on `/mnt/c` from WSL. |
 | `backup_dir` | none | Where `titrate memory backup` copies every note and a snapshot of the index. It must already exist; Titrate never creates it. |
 | `min_free_gb` | `5` | A note is not written below this much free space on its disk, nor a backup on the backup or index disk. |

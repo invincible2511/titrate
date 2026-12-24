@@ -88,7 +88,7 @@ With memory on, Titrate's Claude Code hook (added by `titrate install` or the pl
 - Notes come from the session's project and from `global`, never from another project.
 - Each note is suggested at most once per session.
 - A prompt with no match costs nothing. A prompt with matches costs about 43 tokens per pointer and 23 for the notice line; `titrate doctor` shows both.
-- The hook only reads. It opens the index read only and never writes to it, takes the store's lock or refreshes it, so a note you add by hand shows up once a Titrate server or command has indexed it. It sends nothing anywhere. If it cannot answer within 150 ms, or the index is missing, busy or damaged, it leaves the pointers out for that prompt rather than delay you.
+- The hook only reads. It opens the index, and `usage.db` for [fading](#fading), read only and never writes to them, takes the store's lock or refreshes the index, so a note you add by hand shows up once a Titrate server or command has indexed it. It sends nothing anywhere. If it cannot answer within 150 ms, or the index is missing, busy or damaged, it leaves the pointers out for that prompt rather than delay you.
 
 Recall is on by default whenever memory is. To turn it off, or back on:
 
@@ -100,6 +100,52 @@ titrate memory recall on
 This changes only the `recall` line under `[memory]` and keeps everything else in the file.
 
 If you already use a recall hook of your own, for example one written for knowledge-mcp, remove it, or every matching note is pointed to twice.
+
+## Keeping memory useful
+
+A note in the context costs tokens, so memory measures whether its notes, and recall, are worth what they cost. It only measures and suggests: notes are your knowledge, so nothing is ever deleted, edited or hidden automatically. You decide, or ask your AI tool to, by writing a new note that supersedes an old one.
+
+What is measured, per note id:
+
+- how often recall pointed to it, taken from the hook's own record of what it showed in each session;
+- how often `memory_search` returned it, counted by `titrate mcp`;
+- how often it was opened: with `memory_get` through `titrate mcp`, or with `titrate memory read get`. Reading the Markdown file directly, or seeing it in search results, does not count as opening it;
+- when each last happened.
+
+What is never stored: your prompts, search queries or anything else you typed. The counts live in `usage.db` in the memory folder, apart from the notes and the index, and never leave your machine. Recall pointers are copied into `usage.db` while `titrate mcp` runs (the hook's own record of them lasts a week). A problem with `usage.db` never affects a tool call; when it is busy, a count is simply skipped. Deleting `usage.db` only starts the measuring again.
+
+### Fading
+
+A note whose file has not changed for `fade_days` (180 by default) and that was never opened ranks a little lower in search and recall. Its score drops by a fifth at most, so a clearly better match still comes first, and it is never left out of results. Nothing fades until usage has been measured for `fade_days`, so turning memory on or upgrading does not push your older notes down. Opening a note once stops it fading. Set `fade_days = 0` under `[memory]` to turn fading off.
+
+### Review
+
+```bash
+titrate memory review           # a report for you
+titrate memory review --json    # the same, for an AI tool or a script
+titrate memory review --days 90
+```
+
+It only reads, and lists:
+
+- notes recall pointed to often (3 times or more) that were never opened: their titles draw recall without being wanted, so give them a clearer title or a description with their key words, or replace them;
+- notes not opened for `--days` days (default: `fade_days`, or 180 when fading is off), once usage has been measured that long, most often searched first;
+- possible duplicates or contradictions: notes in the same namespace with very similar titles or mostly the same words, where neither supersedes the other. This is plain word overlap, with no AI model involved, so read both before acting;
+- notes that supersede others, for context. A note superseded from another project's namespace is marked as such: search hides it only where that project's notes show too.
+
+The text report shows the first 20 items of each list and says how many more there are; `--json` lists them all.
+
+Each item says what you could do, usually: write a new note with `supersedes: <id>` to replace the old one. The old file stays where it is; search just leaves it out, as it does for any superseded note. Ask your AI tool to run `titrate memory review --json` and propose the replacements, then approve the notes it writes.
+
+### The ledger
+
+`titrate memory review` and `titrate doctor` show what recall cost and gave over the last 30 days: how many pointers it showed, about how many tokens they took (each pointer at the per-note cost `titrate doctor` shows, plus the notice line once per prompt), and how many of those pointers were for a note that was opened later.
+
+```text
+Recall in the last 30 days: 42 pointers (~1,900 tokens), 9 later opened
+```
+
+When recall clearly does not earn its place, for example 20 or more pointers with almost none opened, both suggest turning it off with `titrate memory recall off`. A pointer counts as opened when its note was opened after it was shown, as described above, so connect the MCP tools before judging recall by this.
 
 ## Share one server between Windows and WSL
 

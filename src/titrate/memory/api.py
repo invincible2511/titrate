@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from . import namespaces as nsmod
-from . import notes
+from . import notes, usage
 from .settings import GLOBAL, Config, is_namespace_folder, shown, source_key, unsafe_name
 from .store import SCHEMA_VERSION, TRANSIENT_ERRORS, LockedError, Store, file_lock, fs_now, iter_markdown
 
@@ -107,6 +107,7 @@ class ServerMemory:
         self._recovered: str | None = None
         self._problems: dict[str, str | None] = {}
         self._held: Memory | None = None
+        self._usage = usage.Recorder(cfg)
         if hold:
             self._held = self._take(time.monotonic() + WRITE_WAIT)
             if self._held is None:
@@ -214,10 +215,36 @@ class ServerMemory:
             mem.close()
 
     def search(self, *args, **kw) -> dict:
-        return self._read("search", *args, **kw)
+        out = self._read("search", *args, **kw)
+        self._count("searched", [r["id"] for r in out.get("results", ())])
+        return out
 
     def get(self, *args, **kw) -> dict:
-        return self._read("get", *args, **kw)
+        out = self._read("get", *args, **kw)
+        self._count("opened", [out.get("id")])
+        return out
+
+    def _count(self, kind: str, ids: list) -> None:
+        """Only ids and times, never the query. A usage problem never fails the tool call, and a count lost to a
+        busy usage.db is neither logged nor read as the end of an earlier problem."""
+        try:
+            if not self._usage.record(kind, ids):
+                return
+            problem = None
+        except Exception as e:
+            problem = f"{type(e).__name__}: {e}"
+        self._report("usage count", problem)
+
+    def harvest(self) -> None:
+        """Keep recall's pointers from the hook's seen files, which are deleted after a week."""
+        try:
+            from ..router import cache_dir
+
+            self._usage.harvest(cache_dir())
+            problem = None
+        except Exception as e:
+            problem = f"{type(e).__name__}: {e}"
+        self._report("usage harvest", problem)
 
     def recent(self, *args, **kw) -> dict:
         return self._read("recent", *args, **kw)
@@ -241,6 +268,7 @@ class ServerMemory:
 
     def tick(self) -> None:
         """One round of knowledge-mcp's background loop: refresh the index, then back up and drill when one is due."""
+        self.harvest()
         with self._writer() as mem:
             if mem is None:
                 return  # whoever holds the lock refreshes and backs up
@@ -292,6 +320,7 @@ class ServerMemory:
         """Stops the background loop and closes a held store and its lock. A backup in progress uses its own
         read-only view and is not waited for: one cut short leaves only temp files, swept later, and runs again."""
         self._stop.set()
+        self._usage.close()
         with self._mu:
             if self._held is not None:
                 self._held.close()

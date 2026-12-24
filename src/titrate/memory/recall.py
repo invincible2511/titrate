@@ -2,7 +2,8 @@
 
 Read only and quick: index.db is opened read only (with no writer running, as immutable, since a plain read-only open
 of a WAL database leaves -wal and -shm files behind), never the writer lock, a refresh or a write; a query still
-running at the deadline is interrupted. Kept apart from store.py so the hook imports little.
+running at the deadline is interrupted. usage.db, for fading, is read the same way. Kept apart from store.py so the
+hook imports little.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import unicodedata
 from . import namespaces as nsmod
 from .query import STOP, hidden_rule, in_list, query_words
 from .settings import load
+from .usage import fade_rule
 
 CANDIDATES = 50
 MAX_TERMS = 32
@@ -115,16 +117,21 @@ def find(settings: dict, folder: str, prompt: str, deadline: float, limit: int =
     d = nsmod.project_dir(folder)
     visible = nsmod.visible(cfg, d, key=nsmod.local_key(d) or nsmod.project_key(d))
     match = "{title description tags} : (" + " OR ".join(f'"{w}"' for w in words) + ")"
+    # fading only reorders notes that match as many prompt words, since those come first below
+    fade = fade_rule(cfg, timeout=deadline - time.monotonic())
     sql = ("SELECT n.id, n.ns, n.stem, n.title, n.date, n.mtime_ns, highlight(notes_fts, 0, char(1), char(2)),"
            " highlight(notes_fts, 1, char(1), char(2)), highlight(notes_fts, 3, char(1), char(2))"
            " FROM notes_fts JOIN notes n ON n.rowid = notes_fts.rowid"
            f" WHERE notes_fts MATCH ? AND n.ns IN ({in_list(visible)})"
-           " ORDER BY bm25(notes_fts, 5.0, 3.0, 1.0, 2.0) LIMIT ?")
+           " ORDER BY bm25(notes_fts, 5.0, 3.0, 1.0, 2.0)" + (" * titrate_fade(n.id, n.mtime_ns)" if fade else "")
+           + " LIMIT ?")
     need = needed(len(words))
     before = _state(cfg.db_path)
     immutable = before[1] is None   # no -wal file: no writer has the index open
     db = _open(cfg.db_path, immutable, deadline)
     try:
+        if fade:
+            db.create_function("titrate_fade", 2, fade, deterministic=True)
         rare = _rare(db, words)
         if not rare:
             return []

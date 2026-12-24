@@ -1,4 +1,4 @@
-"""`titrate memory`: turn memory on or off, check it, rebuild, back up, drill, read and import notes."""
+"""`titrate memory`: turn memory on or off, check it, rebuild, back up, drill, read, review and import notes."""
 
 from __future__ import annotations
 
@@ -61,6 +61,8 @@ def run(args: argparse.Namespace) -> int:
             return 0
         if action == "import":
             return import_(cfg, args.path)
+        if action == "review":
+            return review(cfg, args)
         if action == "drill":  # never opens the live index
             out = drill(cfg)
         else:
@@ -232,6 +234,30 @@ def import_(cfg: Config, path: str) -> int:
     return 1 if out["conflicts"] or out["skipped"] else 0
 
 
+def review(cfg: Config, a: argparse.Namespace) -> int:
+    """Read only: the index as it stands (never locked, refreshed or swept) and usage. Exit 0 whatever it finds."""
+    from ..router import cache_dir
+    from . import review as rv
+
+    days = a.days or cfg.fade_days or 180
+    notes, warnings = [], []
+    try:
+        if not cfg.db_path.exists():
+            warnings.append("the index is not built yet: titrate memory check")
+        store = Store(cfg, take_lock=False)
+        try:
+            with store._mu:
+                notes = rv.read_notes(store.db)
+        finally:
+            store.close()
+    except Exception as e:
+        warnings.append(f"index unreadable ({type(e).__name__}: {e}); try: titrate memory check")
+    out = rv.review(cfg, notes, rv.snapshot(cfg, cache_dir()), days)
+    out["warnings"] = warnings + out["warnings"]
+    print(json.dumps(out, indent=2) if a.json else rv.render(out))
+    return 0
+
+
 def _read_error(message: str) -> int:
     print(json.dumps({"ok": False, "error": message}))
     return 1
@@ -276,6 +302,10 @@ def read(a: argparse.Namespace) -> int:
                 truncated = len(text) > READ_TEXT_LIMIT
                 out = {"note": {**note, "text": text[:READ_TEXT_LIMIT]} if truncated else note,
                        "truncated": truncated}
+                with contextlib.suppress(Exception):   # an open, like memory_get's; never fails the read
+                    from .usage import record
+
+                    record(cfg, "opened", [note["id"]])
         print(json.dumps({"ok": True, **out}))
         return 0
     except Exception as e:

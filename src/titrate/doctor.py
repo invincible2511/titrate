@@ -185,14 +185,24 @@ def project_report(start: Path) -> dict | None:
 
 
 def memory_report() -> dict:
-    """Off, or on with its note count, folder and index health. Read only; a problem is reported, never raised."""
+    """Off, or on with its note count, folder, index health and recall's ledger. Read only; a problem is reported,
+    never raised."""
     try:
         from .memory.api import overview
         from .memory.settings import load
 
-        return overview(load())
+        cfg = load()
+        out = overview(cfg)
     except Exception as exc:
         return {"enabled": None, "error": str(exc) or type(exc).__name__}
+    if out.get("recall"):
+        try:
+            from .memory.review import ledger, snapshot
+
+            out["ledger"] = ledger(cfg, snapshot(cfg, cache_dir()))
+        except Exception:   # the ledger is a nicety; the Memory line stands without it
+            pass
+    return out
 
 
 def report(home: Path | None = None, budget: int | None = None, start: Path | None = None) -> dict:
@@ -248,7 +258,12 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
 
 def render_memory(m: dict) -> str:
     line = _memory_state(m)
-    return line + (f"; its MCP tools add ~{m['mcp_tokens']:,} tokens" if m.get("mcp_tokens") else "")
+    line += f"; its MCP tools add ~{m['mcp_tokens']:,} tokens" if m.get("mcp_tokens") else ""
+    if m.get("ledger", {}).get("pointers"):
+        from .memory.review import ledger_line
+
+        line += f"\n  {ledger_line(m['ledger'])} (details: titrate memory review)"
+    return line
 
 
 def _memory_state(m: dict) -> str:
