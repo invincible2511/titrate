@@ -14,6 +14,7 @@ def home(tmp_path, monkeypatch):
         monkeypatch.setenv(var, str(tmp_path / "cache"))
     for var in ("APPDATA", "XDG_CONFIG_HOME"):
         monkeypatch.setenv(var, str(tmp_path / "appconfig"))
+    monkeypatch.delenv("CODEX_HOME", raising=False)
     monkeypatch.setenv("PATH", "")
     monkeypatch.setattr(doctor.Path, "home", lambda: home)
     return home
@@ -135,3 +136,29 @@ def test_doctor_sees_the_hook_install_writes(home):
     (home / ".claude").mkdir()
     install.add_claude_hook(home, "/opt/bin/titrate")
     assert doctor.detect_connections(home)["Claude Code hook"] is True
+
+
+def test_detects_a_codex_mcp_server_from_its_toml(home):
+    write(home / ".codex" / "config.toml", 'model = "x"\n\n[mcp_servers.titrate]\ncommand = "titrate"\nargs = ["mcp"]\n')
+    assert doctor.detect_connections(home)["Codex MCP"] is True
+
+
+def test_codex_toml_that_does_not_parse_falls_back_to_text(home):
+    write(home / ".codex" / "config.toml", 'model = = broken\n[mcp_servers.titrate]\ncommand = "titrate"\n')
+    assert doctor.detect_connections(home)["Codex MCP"] is True
+
+
+def test_the_word_titrate_elsewhere_in_codex_toml_is_not_a_connection(home):
+    path = home / ".codex" / "config.toml"
+    write(path, 'model = "titrate"\n[mcp_servers.other]\ncommand = "titrate"\nargs = ["mcp"]\n[titrate]\nx = 1\n')
+    assert doctor.detect_connections(home)["Codex MCP"] is False
+    write(path, 'model = = "titrate"\n[mcp_servers.other]\ncommand = "titrate"\n')
+    assert doctor.detect_connections(home)["Codex MCP"] is False
+
+
+def test_codex_follows_codex_home(home, monkeypatch, tmp_path):
+    custom = tmp_path / "codex-home"
+    write(custom / "config.toml", '[mcp_servers.titrate]\ncommand = "titrate"\n')
+    monkeypatch.setenv("CODEX_HOME", str(custom))
+    assert doctor.detect_connections(home)["Codex MCP"] is True
+    assert {"tool": "Codex", "command": False, "config": True} in doctor.detect_tools(home)

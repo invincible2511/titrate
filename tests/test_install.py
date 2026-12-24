@@ -1,10 +1,12 @@
 import json
+import subprocess
 
 import pytest
 
 from titrate import cli, config, install
 
 EXE = "/opt/titrate/bin/titrate"
+CODEX = "/fake/bin/codex"
 
 
 @pytest.fixture
@@ -16,10 +18,32 @@ def home(tmp_path, monkeypatch):
         monkeypatch.setenv(var, str(tmp_path / "appconfig"))
     for var in ("LOCALAPPDATA", "XDG_CACHE_HOME"):
         monkeypatch.setenv(var, str(tmp_path / "cache"))
-    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    for var in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("PATH", "")
     monkeypatch.setattr(install.Path, "home", lambda: home)
     return home
+
+
+@pytest.fixture
+def codex(home, monkeypatch):
+    # A fake `codex` command on PATH that edits config.toml in CODEX_HOME as the real one does; set "fail" to break it.
+    fake = {"calls": [], "fail": False}
+
+    def run(cmd, env=None, **kwargs):
+        fake["calls"].append(cmd)
+        if fake["fail"]:
+            return subprocess.CompletedProcess(cmd, 1, "", "could not write config.toml")
+        path = install.Path(env["CODEX_HOME"]) / "config.toml"
+        if cmd[2] == "add":
+            path.write_text(f'[mcp_servers.titrate]\ncommand = {json.dumps(cmd[5])}\nargs = ["mcp"]\n', "utf-8")
+        else:
+            path.write_text("", "utf-8")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(install.shutil, "which", lambda name: CODEX if name == "codex" else None)
+    monkeypatch.setattr(install.subprocess, "run", run)
+    return fake
 
 
 def read(path):
@@ -316,3 +340,72 @@ def test_cli_packs_all_clears_the_saved_choice(home):
     assert cli.main(["install", "--exe", EXE, "--packs", "teacher"]) == 0
     assert cli.main(["install", "--exe", EXE, "--packs", "all"]) == 0
     assert config.chosen_packs() is None
+
+
+def test_codex_is_connected_through_its_own_cli_only_when_installed(home, codex):
+    assert not [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Codex"]
+    (home / ".codex").mkdir()
+    assert any(step.startswith("Codex: add the titrate MCP server") for step in install.plan(home, hook=False, mcp=True))
+    [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Codex"]
+    assert change["status"] == "added" and change["kind"] == "mcp-cli"
+    assert codex["calls"] == [[CODEX, "mcp", "add", "titrate", "--", EXE, "mcp"]]
+    second = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Codex"]
+    assert second[0]["status"] == "already there" and len(codex["calls"]) == 1
+
+
+def test_codex_is_skipped_without_its_command(home):
+    (home / ".codex").mkdir()
+    assert not [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Codex"]
+    assert not (home / ".codex" / "config.toml").exists()
+
+
+def test_uninstall_removes_the_codex_entry(home, codex):
+    (home / ".codex").mkdir()
+    install.install(home, EXE, hook=False, mcp=True, packs=None)
+    report = install.uninstall(delete_data=True)
+    assert codex["calls"][-1] == [CODEX, "mcp", "remove", "titrate"]
+    assert "Codex (mcp-cli): removed" in report
+    assert not config.config_dir().exists()
+
+
+def test_a_failed_codex_removal_stays_recorded_for_the_next_uninstall(home, codex):
+    (home / ".codex").mkdir()
+    install.install(home, EXE, hook=False, mcp=True, packs=None)
+    codex["fail"] = True
+    report = install.uninstall(delete_data=True)
+    assert "Codex (mcp-cli): could not write config.toml" in report
+    assert [c["tool"] for c in config.load_manifest()["changes"]] == ["Codex"]
+    codex["fail"] = False
+    assert "Codex (mcp-cli): removed" in install.uninstall(delete_data=True)
+
+
+def test_uninstall_without_the_codex_command_keeps_the_record_until_it_can_remove_the_entry(home, codex, monkeypatch):
+    (home / ".codex").mkdir()
+    install.install(home, EXE, hook=False, mcp=True, packs=None)
+    which = install.shutil.which
+    monkeypatch.setattr(install.shutil, "which", lambda name: None if name == "codex" else which(name))
+    install.uninstall(delete_data=True)
+    assert [c["tool"] for c in config.load_manifest()["changes"]] == ["Codex"]
+    monkeypatch.setattr(install.shutil, "which", which)
+    assert "Codex (mcp-cli): removed" in install.uninstall(delete_data=True)
+
+
+def test_a_users_own_codex_entry_is_left_alone(home, codex):
+    path = home / ".codex" / "config.toml"
+    path.parent.mkdir()
+    mine = '[mcp_servers.titrate]\ncommand = "my-own-titrate"\n'
+    path.write_text(mine, encoding="utf-8")
+    [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Codex"]
+    assert change["status"] == "skipped" and "different entry" in change["reason"]
+    assert install.codex_mcp("remove", path)["status"] == "nothing to remove"
+    assert codex["calls"] == [] and path.read_text(encoding="utf-8") == mine
+
+
+def test_codex_follows_codex_home(home, codex, tmp_path, monkeypatch):
+    custom = tmp_path / "codex-home"
+    custom.mkdir()
+    monkeypatch.setenv("CODEX_HOME", str(custom))
+    [change] = [c for c in install.install(home, EXE, hook=False, mcp=True, packs=None) if c["tool"] == "Codex"]
+    assert change["status"] == "added" and change["file"] == str(custom / "config.toml")
+    assert "[mcp_servers.titrate]" in (custom / "config.toml").read_text(encoding="utf-8")
+    assert not (home / ".codex").exists()

@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 
 from .router import cache_dir, display_path
@@ -31,12 +32,14 @@ def app_config_dir(home: Path) -> Path:
 
 def tool_locations(home: Path) -> list[tuple[str, list[str], list[Path]]]:
     """(tool, commands on PATH, settings folders) for the AI tools Titrate knows about."""
+    from .install import codex_dir
+
     app = app_config_dir(home)
     return [
         ("Claude Code", ["claude"], [home / ".claude"]),
         ("Claude Desktop", [], [app / "Claude"]),
         ("OpenCode", ["opencode"], [home / ".config" / "opencode", app / "opencode"]),
-        ("Codex", ["codex"], [home / ".codex"]),
+        ("Codex", ["codex"], [codex_dir(home)]),
         ("Cursor", ["cursor"], [home / ".cursor"]),
         ("VS Code", ["code"], [app / "Code" / "User"]),
         ("Windsurf", ["windsurf"], [home / ".codeium" / "windsurf"]),
@@ -46,13 +49,14 @@ def tool_locations(home: Path) -> list[tuple[str, list[str], list[Path]]]:
 
 def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
     """Where a Titrate hook or MCP entry may be configured: the same places `titrate install` writes to."""
-    from .install import claude_dir, mcp_targets
+    from .install import claude_dir, codex_dir, mcp_targets
 
     found = {"Claude Code hook": ("hook", [claude_dir(home) / "settings.json", claude_dir(home) / "settings.local.json"]),
              "Claude Code MCP": ("mcp", [home / ".claude.json"]),
              "Claude Code plugin": ("plugin", [claude_dir(home) / "settings.json"])}
     for target in mcp_targets(home, "titrate"):
         found[f"{target['tool']} MCP"] = ("mcp", [target["file"], *([target["unless"]] if target.get("unless") else [])])
+    found["Codex MCP"] = ("mcp-toml", [codex_dir(home) / "config.toml"])
     return found
 
 
@@ -100,6 +104,9 @@ def _mentions_titrate(data, kind: str) -> bool:
     if kind == "plugin":
         enabled = data.get("enabledPlugins") if isinstance(data, dict) else None
         return isinstance(enabled, dict) and any(k.startswith("titrate@") and v for k, v in enabled.items())
+    if kind == "mcp-toml":
+        servers = data.get("mcp_servers")
+        return isinstance(servers, dict) and "titrate" in servers
     stack = [data]
     while stack:
         item = stack.pop()
@@ -136,9 +143,10 @@ def detect_connections(home: Path) -> dict[str, bool]:
             except (OSError, UnicodeDecodeError):
                 continue
             try:
-                found = _mentions_titrate(json.loads(text), kind)
-            except ValueError:   # not plain JSON (comments, for example): fall back to a text search
-                found = {"hook": "titrate hook", "mcp": '"titrate"', "plugin": '"titrate@'}[kind] in text
+                found = _mentions_titrate(tomllib.loads(text) if kind == "mcp-toml" else json.loads(text), kind)
+            except ValueError:   # not plain JSON (comments, for example) or not TOML: fall back to a text search
+                found = {"hook": "titrate hook", "mcp": '"titrate"', "plugin": '"titrate@',
+                         "mcp-toml": "[mcp_servers.titrate]"}[kind] in text
             if found:
                 result[label] = True
                 break

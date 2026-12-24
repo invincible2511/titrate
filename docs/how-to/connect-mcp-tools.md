@@ -66,6 +66,22 @@ If you set things up by hand, or `titrate install` asked you to paste an entry, 
     { "mcpServers": { "titrate": { "command": "titrate", "args": ["mcp"] } } }
     ```
 
+=== "Codex"
+
+    File: `~/.codex/config.toml` (or the folder in `CODEX_HOME`). `titrate install` adds the entry with Codex's own command rather than editing the file, and so can you:
+
+    ```bash
+    codex mcp add titrate -- titrate mcp
+    ```
+
+    It writes this table:
+
+    ```toml
+    [mcp_servers.titrate]
+    command = "titrate"
+    args = ["mcp"]
+    ```
+
 === "Any other MCP client"
 
     Run `titrate mcp` as a stdio server. Most clients take a `command` of `titrate` and `args` of `["mcp"]`.
@@ -76,4 +92,4 @@ If you set things up by hand, or `titrate install` asked you to paste an entry, 
 titrate doctor
 ```
 
-The "Titrate connected" section lists every tool above where it finds a `titrate` server entry in the files `titrate install` writes to. `doctor` may also list tools Titrate cannot connect automatically yet, such as Codex; for those, use the "Any other MCP client" settings.
+The "Titrate connected" section lists every tool above where it finds a `titrate` server entry in the files `titrate install` writes to. `doctor` may also list tools Titrate cannot connect automatically yet; for those, use the "Any other MCP client" settings.

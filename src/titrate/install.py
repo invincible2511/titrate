@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import time
+import tomllib
 from pathlib import Path
 
 from . import config
@@ -32,6 +33,10 @@ ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
 
 def claude_dir(home: Path) -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
+
+
+def codex_dir(home: Path) -> Path:
+    return Path(os.environ.get("CODEX_HOME") or home / ".codex")
 
 
 def mcp_targets(home: Path, exe: str) -> list[dict]:
@@ -231,6 +236,19 @@ def remove_json_mcp(path: Path, keys: list[str], entry: dict | None = None) -> s
     return "removed"
 
 
+def _run_mcp_cli(record: dict, action: str, cmd: list[str], env: dict | None = None) -> dict:
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {**record, "status": "skipped", "reason": str(exc)}
+    if result.returncode == 0:
+        return {**record, "status": "added" if action == "add" else "removed"}
+    message = (result.stderr or result.stdout).strip()
+    if action == "remove" and "not found" in message.lower():
+        return {**record, "status": "nothing to remove"}   # already removed by hand
+    return {**record, "status": "skipped", "reason": message[:200]}
+
+
 def claude_mcp(action: str, exe: str = "") -> dict:
     """Claude Code keeps MCP servers in its own state file, so its CLI does the edit."""
     record = {"tool": "Claude Code", "kind": "mcp-cli"}
@@ -243,16 +261,47 @@ def claude_mcp(action: str, exe: str = "") -> dict:
         cmd = [claude, "mcp", "add", "--transport", "stdio", "--scope", "user", "titrate", "--", exe, "mcp"]
     else:
         cmd = [claude, "mcp", "remove", "titrate", "--scope", "user"]
+    return _run_mcp_cli(record, action, cmd)
+
+
+def _codex_servers(path: Path) -> dict | None:
+    """The mcp_servers table of Codex's config.toml, empty when there is none; None when it cannot be read."""
+    if not path.exists():
+        return {}
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return {**record, "status": "skipped", "reason": str(exc)}
-    if result.returncode == 0:
-        return {**record, "status": "added" if action == "add" else "removed"}
-    message = (result.stderr or result.stdout).strip()
-    if action == "remove" and "not found" in message.lower():
-        return {**record, "status": "nothing to remove"}   # already removed by hand
-    return {**record, "status": "skipped", "reason": message[:200]}
+        servers = tomllib.loads(path.read_text(encoding="utf-8")).get("mcp_servers", {})
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    return servers if isinstance(servers, dict) else None
+
+
+def codex_mcp(action: str, path: Path, exe: str = "") -> dict:
+    """Codex's CLI edits its config.toml, so Titrate never rewrites that file itself; path is that config.toml."""
+    record = {"tool": "Codex", "kind": "mcp-cli", "file": str(path)}
+    codex = shutil.which("codex")
+    if not codex:
+        if action == "remove" and not _is_our_entry((_codex_servers(path) or {}).get("titrate")):
+            return {**record, "status": "nothing to remove"}
+        # Kept on record, so a later uninstall from a shell where codex is on PATH can still remove the entry.
+        return {**record, "status": "skipped", "reason": "the codex command is not on PATH"}
+    servers = _codex_servers(path)
+    if servers is None:
+        return {**record, "status": "skipped", "reason": f"{path} is not valid TOML; fix it and try again"}
+    entry = servers.get("titrate")
+    if action == "add":
+        # Codex's CLI replaces an entry of the same name without asking, so a user's own entry is checked for first.
+        if entry is not None and not _is_our_entry(entry):
+            return {**record, "status": "skipped",
+                    "reason": "already has a different entry named titrate; left as it is"}
+        if entry is not None and entry.get("command") == exe:
+            return {**record, "status": "already there"}
+        cmd = [codex, "mcp", "add", "titrate", "--", exe, "mcp"]
+    else:
+        if not _is_our_entry(entry):   # gone, or someone changed it since; it is theirs now
+            return {**record, "status": "nothing to remove"}
+        cmd = [codex, "mcp", "remove", "titrate"]
+    # CODEX_HOME pins the CLI to the config.toml checked above, which is also the one uninstall finds recorded.
+    return _run_mcp_cli(record, action, cmd, env={**os.environ, "CODEX_HOME": str(path.parent)})
 
 
 def mcp_available() -> bool:
@@ -266,6 +315,10 @@ def _uses_claude_mcp(home: Path) -> bool:
     return claude_dir(home).exists() and bool(shutil.which("claude"))
 
 
+def _uses_codex_mcp(home: Path) -> bool:
+    return codex_dir(home).exists() and bool(shutil.which("codex"))
+
+
 def plan(home: Path, hook: bool, mcp: bool) -> list[str]:
     """What install would do, in plain words, without changing anything."""
     steps = []
@@ -276,6 +329,8 @@ def plan(home: Path, hook: bool, mcp: bool) -> list[str]:
     elif mcp:
         if _uses_claude_mcp(home):
             steps.append("Claude Code: add the titrate MCP server (claude mcp add --scope user)")
+        if _uses_codex_mcp(home):
+            steps.append(f"Codex: add the titrate MCP server to {codex_dir(home) / 'config.toml'} (codex mcp add)")
         steps += [f"{t['tool']}: add the titrate MCP server to {t['file']}"
                   for t in mcp_targets(home, "titrate") if t["folder"].exists()]
     return steps
@@ -311,6 +366,8 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
     if mcp and mcp_available():
         if _uses_claude_mcp(home):
             steps.append(("Claude Code", lambda: claude_mcp("add", exe)))
+        if _uses_codex_mcp(home):
+            steps.append(("Codex", lambda: codex_mcp("add", codex_dir(home) / "config.toml", exe)))
         steps += [(t["tool"], lambda t=t: add_json_mcp(t)) for t in mcp_targets(home, exe) if t["folder"].exists()]
     changes = []
     for tool, step in steps:
@@ -336,7 +393,10 @@ def uninstall(delete_data: bool) -> list[str]:
             elif change.get("kind") == "mcp":
                 outcome = remove_json_mcp(Path(change["file"]), change["keys"], change.get("entry"))
             elif change.get("kind") == "mcp-cli":
-                result = claude_mcp("remove")
+                if change.get("tool") == "Codex":
+                    result = codex_mcp("remove", Path(change["file"]))
+                else:
+                    result = claude_mcp("remove")
                 outcome = result["status"] if result["status"] in DONE else result.get("reason") or "not removed"
             else:
                 outcome = "nothing to remove"

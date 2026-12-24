@@ -48,5 +48,6 @@ Every file Titrate writes belongs to one of three kinds, and upgrades and uninst
 | OpenCode | `~/.config/opencode/opencode.json` | a `titrate` entry under `mcp.servers` |
 | Windsurf | `~/.codeium/windsurf/mcp_config.json` | a `titrate` entry under `mcpServers` |
 | Gemini CLI | `~/.gemini/settings.json` | a `titrate` entry under `mcpServers` |
+| Codex | through `codex mcp add`, in `~/.codex/config.toml` (or `$CODEX_HOME`) | a `[mcp_servers.titrate]` table |
 
-Titrate only changes a file for a tool that is installed, backs it up first, and leaves alone any file with comments and any existing entry named `titrate` that it did not write.
+Titrate only changes a file for a tool that is installed, backs it up first, and leaves alone any file with comments and any existing entry named `titrate` that it did not write. For Claude Code's MCP server and for Codex, it uses the tool's own `mcp add` and `mcp remove` commands instead of editing the file.
