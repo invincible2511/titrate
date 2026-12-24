@@ -40,8 +40,9 @@ If Burette suggested the wrong skill, or none when one clearly fits, open an iss
 
 1. Move the `Unreleased` notes in `CHANGELOG.md` under the new version with today's date, and set the same version in `pyproject.toml` and `npm/package.json`.
 2. Commit, then push a tag such as `v0.5.0`.
-3. The release workflow checks the tag matches both versions, builds and tests the package, publishes it to PyPI through trusted publishing (no stored tokens), publishes the npm launcher once npm trusted publishing is set up, and creates a GitHub release with build provenance and the changelog notes.
-4. Once the new version is on PyPI, point the Claude Code plugin at it in a follow-up commit: the version in `plugins/titrate/.claude-plugin/plugin.json`, the pins in its `hooks/hooks.json` and `.mcp.json`, and the pin in `docs/how-to/connect-claude-code.md`. Tests keep these in step. The plugin is read from `main`, so moving it earlier would point users at a version that does not exist yet.
-5. Update the version, URL and SHA-256 in [homebrew-titrate](https://github.com/invincible2511/homebrew-titrate) (`Formula/titrate.rb`, from the sdist) and [scoop-titrate](https://github.com/invincible2511/scoop-titrate) (`bucket/titrate.json`, from the wheel), using the hashes PyPI lists for the release. Each repository's test installs and runs the new version.
+3. The release workflow checks the tag matches both versions, builds and tests the package, publishes it to PyPI through trusted publishing (no stored tokens), publishes the npm launcher the same way, and creates a GitHub release with build provenance and the changelog notes.
+4. Approve the two deployments when the release run asks: PyPI first, then npm.
+5. Merge the pull request the run opens to point the Claude Code plugin at the new version. It waits until PyPI has the version, because the plugin is read from `main` and runs that release; the plugin tests have already passed in the run.
+6. Nothing else: [homebrew-titrate](https://github.com/invincible2511/homebrew-titrate) and [scoop-titrate](https://github.com/invincible2511/scoop-titrate) check PyPI every day, and each updates and tests its own package when a new version appears. To update them at once, run their **Update** workflow from the Actions tab.
 
 Every run of CI also puts the router's accuracy, the skill audit and Titrate's token costs on the run's summary page, and audits the dependencies for known vulnerabilities.

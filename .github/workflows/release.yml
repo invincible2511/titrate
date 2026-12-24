@@ -87,6 +87,37 @@ jobs:
           npm install -g npm@11.7.0
           npm publish --access public
 
+  plugin:
+    # The plugin runs the published package, so it moves to a version only once PyPI has it. A pull request keeps the
+    # change reviewable; its checks do not run on pull requests opened by this token, so the plugin tests run here.
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Point the plugin at this release and open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          python3 tools/bump_plugin.py "$version"
+          if git diff --quiet; then echo "The plugin already runs $version"; exit 0; fi
+          PYTHONPATH=src uv run --no-project --python 3.12 --with pytest --with pyyaml python -m pytest -q tests/test_plugin.py
+          branch="plugin-$version"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -qam "chore(plugin): point the plugin at $version"
+          git push -q origin "$branch"
+          body="titrate-ai $version is on PyPI, so the Claude Code plugin and its docs can run it. The plugin tests passed in the release run."
+          gh pr create --base main --head "$branch" --title "chore(plugin): point the plugin at $version" --body "$body"
+
   github-release:
     needs: pypi
     runs-on: ubuntu-latest
