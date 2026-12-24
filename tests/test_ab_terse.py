@@ -1,5 +1,6 @@
 """The terse A/B runner: reading model replies and the per-skill decision rule (D9)."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -135,19 +136,43 @@ def main_run(tmp_path, monkeypatch):
     return calls, written
 
 
-def test_held_out_answers_never_change_the_decision(main_run, monkeypatch):
-    calls, written = main_run
-
+def fake_model(calls, wrong=lambda variant, held_out: False):
+    """A model that answers every request right, except where `wrong(variant, held_out)` says to pick `beta`."""
     def run(items, variants, ask, cache, identity):
         prompts = [it["prompt"] for it in items]
         calls.append(prompts)
-        held_out = "h1" in prompts   # wrong on held-out under the terse listing; must not matter
-        return {v: [("beta" if held_out and v != "plain" else it.get("expect", "none")) for it in items] for v in variants}
+        held_out = "h1" in prompts
+        return {v: ["beta" if wrong(v, held_out) else it.get("expect", "none") for it in items] for v in variants}
+    return run
 
-    monkeypatch.setattr(ab_terse, "run", run)
+
+def test_held_out_requests_only_ever_check_the_selected_listing(main_run, monkeypatch):
+    calls, written = main_run
+    monkeypatch.setattr(ab_terse, "run", fake_model(calls))
     assert ab_terse.main(["--backend", "openai", "--model", "m", "--write"]) == 0
-    assert "h1" not in calls[0] and calls[1] == ["h1"]
+    first = next(i for i, c in enumerate(calls) if "h1" in c)
+    assert all("h1" not in c for c in calls[:first]) and all(c == ["h1"] for c in calls[first:])
     assert written == [{"alpha": "terse"}]
+
+
+def test_a_selected_listing_that_fails_on_held_out_is_never_written(main_run, monkeypatch):
+    calls, written = main_run
+    monkeypatch.setattr(ab_terse, "run", fake_model(calls, lambda v, held_out: held_out and v != "plain"))
+    assert ab_terse.main(["--backend", "openai", "--model", "m", "--write"]) == 1
+    assert written == []
+
+
+@pytest.mark.parametrize(("wrong_on_decide", "selected", "use"), [
+    ({"mixed"}, "terse", "terse"),             # a mixed listing that does worse loses to all terse
+    ({"terse"}, "mixed", "plain"),             # alpha lost on its own, so mixed keeps it plain
+    ({"terse", "mixed"}, "plain", "plain"),    # neither beats plain
+])
+def test_the_whole_listing_is_judged_on_the_decide_set(main_run, monkeypatch, capsys, wrong_on_decide, selected, use):
+    calls, written = main_run
+    monkeypatch.setattr(ab_terse, "run", fake_model(calls, lambda v, held_out: not held_out and v in wrong_on_decide))
+    assert ab_terse.main(["--backend", "openai", "--model", "m", "--json", "--write"]) == 0
+    assert json.loads(capsys.readouterr().out)["selected"] == selected
+    assert written == [{"alpha": use}]
 
 
 def test_write_refuses_a_run_where_most_requests_went_unanswered(main_run, monkeypatch):
@@ -158,4 +183,30 @@ def test_write_refuses_a_run_where_most_requests_went_unanswered(main_run, monke
 
     monkeypatch.setattr(ab_terse, "run", run)
     assert ab_terse.main(["--backend", "openai", "--model", "m", "--write"]) == 1
-    assert written == [] and len(calls) == 1   # the held-out phase never ran
+    assert written == [] and calls and all("h1" not in c for c in calls)   # the held-out phase never ran
+
+
+@pytest.mark.parametrize("unanswered", ["held-out", "mixed"])
+def test_nothing_is_written_when_a_later_phase_went_unanswered(main_run, monkeypatch, unanswered):
+    calls, written = main_run
+
+    def run(items, variants, *rest):
+        held_out = any(it["prompt"] == "h1" for it in items)
+        gone = held_out if unanswered == "held-out" else not held_out and any(v.startswith("mixed") for v in variants)
+        return {v: ["?" if gone else it.get("expect", "none") for it in items] for v in variants}
+
+    monkeypatch.setattr(ab_terse, "run", run)
+    assert ab_terse.main(["--backend", "openai", "--model", "m", "--write"]) == 1
+    assert written == []
+
+
+def test_repeats_must_be_at_least_one(main_run):
+    with pytest.raises(SystemExit):
+        ab_terse.main(["--backend", "openai", "--model", "m", "--repeats", "0", "--write"])
+
+
+def test_repeated_answers_to_one_request_are_not_more_evidence():
+    items = [{"prompt": "b1", "expect": "beta"}] * 3
+    answers = {"plain": ["beta"] * 3, "terse": ["beta"] * 3}
+    result = ab_terse.score(items, answers, SKILLS, TERSE, evidence=ab_terse.MIN_EVIDENCE * 3)
+    assert {r["skill"]: r["use"] for r in result["per_skill"]}["beta"] == "plain"

@@ -8,10 +8,15 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 - A Claude Code plugin: `/plugin install titrate --marketplace invincible2511/titrate` adds the router hook and the MCP tools, running a released `titrate-ai` through `uvx`, with no skills loaded up front. See [Connect Claude Code](https://invincible2511.github.io/titrate/how-to/connect-claude-code/).
 - `titrate doctor` reports the plugin, and warns when `titrate install` also connects Claude Code, which would give every hint and MCP tool twice.
+- Codex: `titrate install` adds the MCP server through `codex mcp add`, `titrate uninstall` removes it, and `titrate doctor` finds it, following `CODEX_HOME`.
+- An npm launcher, `npx titrate-ai`, which runs the `titrate-ai` release of the same version through uv. It is published from the release workflow once npm trusted publishing is set up.
+- [Supported tools and installs](https://invincible2511.github.io/titrate/reference/support/): which AI tools and install methods work, and how.
 
 ### Changed
 
 - Every GitHub Action is pinned by commit, Dependabot proposes updates weekly, and actionlint checks every workflow.
+- CI runs end-to-end scenarios on Linux and Windows for every built wheel, from install to an uninstall that leaves no trace, and runs the npm launcher against the same wheel.
+- `tools/ab_terse.py` judges whole listings (all plain, all terse, and terse only where each skill won) on trigger and dev requests, asks each one three times and averages, and uses the held-out set only as a pass or fail gate before writing.
 
 ## [0.4.0] - 2026-12-23
 

@@ -7,16 +7,18 @@ The model sees the full skill listing and a batch of numbered requests, and answ
 for each, or `none`. It runs in two phases, so the requests that decide are never the ones that measure:
 
   decide   trigger requests (the first few should_trigger requests and near misses of every skill) and the dev set
-           (evals/dev), each answered once from the plain listing and once from an all-terse listing. Per skill,
-           terse wins (decision D9) only when it costs fewer tokens, the model picks the skill at least as often for
-           requests that need it, and no more often for requests that do not. A skill with fewer than two
-           requests answered under both listings has no evidence, so it stays plain.
-  measure  the held-out set (evals/heldout), never used for any decision, answered once from the plain listing and
-           once from the listing actually chosen: terse where it won, plain elsewhere.
+           (evals/dev), answered from three whole listings: all plain, all terse, and mixed. In the mixed listing a
+           skill is terse only where it won on its own: fewer tokens, picked at least as often for requests that
+           need it and no more often for requests that do not, with at least two answered requests as evidence.
+           The most accurate of all terse and mixed is selected (all terse on a tie, being shorter), if it is at
+           least as accurate as all plain; otherwise plain.
+  measure  the held-out set (evals/heldout), answered from all plain and from the selected listing. It never
+           chooses anything; it is a pass or fail gate: the selected listing must be at least as accurate as plain.
 
-`--write` records each skill's winner in the terse file (`use: terse` or `use: plain`), and refuses when fewer than
-90% of the deciding requests were answered under both listings. Answers are cached per
-backend and model, so an interrupted run resumes and a different model starts fresh.
+Every listing is asked three times (--repeats) and accuracy averaged, because a model's picks vary from run to
+run by a few requests in a hundred. `--write` records the selected listing in the terse file (`use: terse` or `use: plain` per skill). It refuses when
+fewer than 90% of the deciding requests were answered, or when the selected listing fails the held-out gate. Answers
+are cached per backend and model, so an interrupted run resumes and a different model starts fresh.
 
 Backends:
   openai   any OpenAI-compatible chat API: --base-url (default http://localhost:11434/v1, Ollama) and --model;
@@ -174,7 +176,7 @@ def run(items: list[dict], variants: dict[str, str], ask, cache: Path, identity:
     return out
 
 
-def score(items: list[dict], answers: dict[str, list[str]], skills, terse) -> dict:
+def score(items: list[dict], answers: dict[str, list[str]], skills, terse, evidence: int = MIN_EVIDENCE) -> dict:
     """Accuracy per variant and, for a plain/terse pair, each skill's winner under D9.
 
     Only requests every variant answered are compared, so a gap in one variant never counts against it.
@@ -205,7 +207,7 @@ def score(items: list[dict], answers: dict[str, list[str]], skills, terse) -> di
                 if not right and it["avoid"] in per:
                     per[it["avoid"]][f"{variant}_wrong"] += 1
     for row in per.values():
-        row["use"] = "terse" if (row["needed"] >= MIN_EVIDENCE
+        row["use"] = "terse" if (row["needed"] >= evidence
                                  and row["terse_tokens"] is not None and row["terse_tokens"] < row["plain_tokens"]
                                  and row["terse_hits"] >= row["plain_hits"]
                                  and row["terse_wrong"] <= row["plain_wrong"]) else "plain"
@@ -244,9 +246,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-url", default="http://localhost:11434/v1")
     parser.add_argument("--command", help="command line for the command backend")
     parser.add_argument("--cache", type=Path, default=Path(".ab-cache"), help="where answers are kept")
-    parser.add_argument("--write", action="store_true", help="record the per-skill winner in the terse file")
+    parser.add_argument("--repeats", type=int, default=3,
+                        help="ask every listing this many times and average, since a model's picks vary run to run")
+    parser.add_argument("--write", action="store_true", help="record the selected listing in the terse file")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    if args.repeats < 1:
+        parser.error("--repeats must be at least 1")
     root = content_root()
     terse_path = args.terse or root / "terse" / "descriptions.yml"
     skills = discover(root)
@@ -268,34 +274,65 @@ def main(argv: list[str] | None = None) -> int:
         args.cache.mkdir(parents=True, exist_ok=True)
         ask = lambda p: ask_command(p, args.command, args.cache.resolve())  # noqa: E731
 
+    def answers(items: list[dict], named: dict[str, str]) -> tuple[list[dict], dict[str, list[str]]]:
+        """Every listing asked --repeats times, with the requests repeated to match, so accuracy is the mean."""
+        label = lambda name, r: name if r == 0 else f"{name}~{r}"  # noqa: E731
+        runs = [run(items, {label(n, r): text for n, text in named.items()}, ask, args.cache, identity)
+                for r in range(args.repeats)]
+        return items * args.repeats, {n: [a for r, got in enumerate(runs) for a in got[label(n, r)]] for n in named}
+
     decide_items = decision_requests(root, known)
-    decided = score(decide_items, run(decide_items, {"plain": listing(skills, None), "terse": listing(skills, terse)},
-                                      ask, args.cache, identity), skills, terse)
-    if args.write and decided["compared"] < MIN_ANSWERED * decided["requests"]:
+    def answered(scored: dict) -> bool:
+        return scored["requests"] > 0 and scored["compared"] >= MIN_ANSWERED * scored["requests"]
+
+    # Repeats count each request once per run, so the evidence a skill needs scales with them.
+    decided = score(*answers(decide_items, {"plain": listing(skills, None), "terse": listing(skills, terse)}),
+                    skills, terse, MIN_EVIDENCE * args.repeats)
+    if args.write and not answered(decided):
         # Checked before the held-out phase, so a run that cannot be written costs no more calls.
         print(f"error: only {decided['compared']} of {decided['requests']} trigger and dev requests were answered "
               f"under both listings (plain {decided['accuracy']['plain']:.1%}, all terse "
               f"{decided['accuracy']['terse']:.1%} on those); nothing written", file=sys.stderr)
         return 1
-    use = {r["skill"]: r["use"] for r in decided["per_skill"]}
-    chosen = {name: entry for name, entry in terse.items() if use.get(name) == "terse"}
+    per_skill = {r["skill"]: r["use"] for r in decided["per_skill"]}
+    mixed = {name: entry for name, entry in terse.items() if per_skill.get(name) == "terse"}
+    # The listing that ships is judged whole: a short description next to long ones changes which one a model picks.
+    listings = {"plain": listing(skills, None), "terse": listing(skills, terse), "mixed": listing(skills, mixed)}
+    whole_scored = score(*answers(decide_items, listings), skills, {})
+    whole = whole_scored["accuracy"]
+    best = max(("terse", "mixed"), key=whole.get)   # on a tie, all terse: it is the shorter listing
+    selected = best if answered(whole_scored) and whole[best] >= whole["plain"] else "plain"
+    use = {s.name: "terse" if (selected == "terse" and s.name in terse) or (selected == "mixed" and s.name in mixed)
+           else "plain" for s in skills}
     measure_items = measure_requests(root, known)
-    measured = score(measure_items, run(measure_items, {"plain": listing(skills, None), "chosen": listing(skills, chosen)},
-                                        ask, args.cache, identity), skills, {})
+    measured = score(*answers(measure_items, {name: listings[name] for name in ("plain", selected)}), skills, {})
+    passed = answered(measured) and measured["accuracy"][selected] >= measured["accuracy"]["plain"]
+    tokens_of = {"plain": decided["listing_tokens"]["plain"], "terse": decided["listing_tokens"]["all_terse"],
+                 "mixed": decided["listing_tokens"]["chosen"]}
+    result = {"decide": decided, "whole_listings": whole, "selected": selected,
+              "measure": {k: measured[k] for k in ("accuracy", "compared", "requests")}, "held_out_gate": passed,
+              "listing_tokens": tokens_of, "terse_wins": decided["terse_wins"]}
     if args.write:
+        if not answered(whole_scored) or not answered(measured):
+            print("error: too many requests went unanswered to judge the listings; nothing written", file=sys.stderr)
+            return 1
+        if not passed:
+            print(f"error: on the held-out set the {selected} listing scored {measured['accuracy'][selected]:.1%} "
+                  f"against plain {measured['accuracy']['plain']:.1%}; nothing written", file=sys.stderr)
+            return 1
         write_terse(terse_path, use)
-    result = {"decide": decided, "measure": {k: measured[k] for k in ("accuracy", "compared", "requests")},
-              "listing_tokens": decided["listing_tokens"], "terse_wins": decided["terse_wins"]}
     if args.json:
         print(json.dumps(result, indent=2))
         return 0
-    lt, d, m = result["listing_tokens"], decided, result["measure"]
-    print(f"Decide: {d['compared']} of {d['requests']} trigger and dev requests answered under both listings; "
-          f"plain {d['accuracy']['plain']:.1%}, all terse {d['accuracy']['terse']:.1%}")
-    print(f"Terse wins for {d['terse_wins']} of {len(d['per_skill'])} skills")
-    print(f"Measure (held-out, never used to decide): {m['compared']} of {m['requests']} answered; "
-          f"plain {m['accuracy']['plain']:.1%}, chosen {m['accuracy']['chosen']:.1%}")
-    print(f"Listing: plain ~{lt['plain']:,} tokens, all terse ~{lt['all_terse']:,}, chosen ~{lt['chosen']:,}")
+    d, m = decided, result["measure"]
+    print(f"Decide: {d['compared'] // args.repeats} of {d['requests'] // args.repeats} trigger and dev requests "
+          f"answered (each asked {args.repeats} times); "
+          f"plain {whole['plain']:.1%}, all terse {whole['terse']:.1%}, "
+          f"mixed ({d['terse_wins']} skills terse) {whole['mixed']:.1%}; selected: {selected}")
+    print(f"Measure (held-out, a pass or fail gate, never used to choose): {m['compared'] // args.repeats} of "
+          f"{m['requests'] // args.repeats} answered; plain {m['accuracy']['plain']:.1%}, {selected} {m['accuracy'][selected]:.1%}; "
+          f"{'passed' if passed else 'failed'}")
+    print("Listing: " + ", ".join(f"{k} ~{v:,} tokens" for k, v in tokens_of.items()))
     return 0
 
 
