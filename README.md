@@ -4,9 +4,11 @@
 [![Python](https://img.shields.io/pypi/pyversions/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](https://github.com/invincible2511/titrate/blob/main/LICENSE)
 
-**Exactly enough context.** Titrate gives your AI tools tested skills that load only when a task needs them, so every session stays lean.
+**Exactly enough context.** Titrate gives your AI tools 100 tested skills that load only when a task needs them, so every session stays lean.
 
-Most skill collections list every skill in your AI tool's context at the start of every session. Titrate keeps that list out. Its router, Burette, runs on your machine with no model call and points the AI to a skill only when one clearly fits.
+## Why Titrate
+
+Most skill collections list every skill in your AI tool's context at the start of every session, whether you need them or not. Titrate keeps that list out. Its router, Burette, runs on your machine with no model call and points the AI to a skill only when one clearly fits.
 
 | | Standing cost per session (100 skills) |
 |---|---|
@@ -14,9 +16,15 @@ Most skill collections list every skill in your AI tool's context at the start o
 | Titrate's router hook (Claude Code) | 0, plus about 40 per hint |
 | Titrate's MCP tools (any MCP client) | about 300 |
 
-On 293 held-out requests, written from the skill descriptions alone and never used to tune it, Burette's hints are right 97% of the time, and the right skill is among its top three candidates 98% of the time. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
+## Features
 
-## Quick start
+- **100 skills** in 18 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, and researchers. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
+- **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.
+- **Measured accuracy**, guarded by tests that fail if a release gets worse.
+- **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
+- **Private**: no account, no telemetry, nothing leaves your machine.
+
+## Install
 
 One line installs Titrate and starts a guided setup that asks which skills you want and which AI tools to connect. Nothing changes until you confirm.
 
@@ -30,30 +38,49 @@ curl -LsSf https://raw.githubusercontent.com/invincible2511/titrate/main/install
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/invincible2511/titrate/main/install.ps1 | iex"
 ```
 
-Already have [uv](https://docs.astral.sh/uv/) or pip? Any of these works too:
+Or, with [uv](https://docs.astral.sh/uv/) or pip:
 
 ```bash
 uv tool install "titrate-ai[mcp]"     # or: pip install "titrate-ai[mcp]"
 titrate                               # guided setup
-titrate doctor                        # token costs and what is connected
 ```
 
-Try it without installing: `uvx titrate-ai route "help me write a firm email to my landlord"`. Remove it any time with `titrate uninstall`, which asks whether to keep your data.
+Claude Code users with uv can install the plugin instead, inside Claude Code:
 
-Full guide: **[invincible2511.github.io/titrate](https://invincible2511.github.io/titrate/)**
+```text
+/plugin install titrate --marketplace invincible2511/titrate
+```
 
-- [Get started](https://invincible2511.github.io/titrate/get-started/)
-- [Connect Claude Code](https://invincible2511.github.io/titrate/how-to/connect-claude-code/) or [other MCP tools](https://invincible2511.github.io/titrate/how-to/connect-mcp-tools/)
-- [Commands](https://invincible2511.github.io/titrate/reference/cli/)
-- [Privacy and your data](https://invincible2511.github.io/titrate/concepts/privacy-and-data/): no accounts, no telemetry, nothing leaves your machine
+## Usage
 
-## The skills
+```bash
+titrate doctor                                              # token costs and what is connected
+titrate route "help me write a firm email to my landlord"   # which skill a request would load
+titrate list --role teacher                                 # the skills in one pack
+titrate uninstall                                           # remove it; asks whether to keep your data
+```
 
-The 100 skills come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library), included here as the `library/` submodule at a reviewed commit. The library works on its own too: every skill is also a copy-paste prompt for any assistant.
+Try it without installing: `uvx titrate-ai route "plan my week"`. Every command is in the [command reference](https://invincible2511.github.io/titrate/reference/cli/).
+
+## How it works
+
+Burette scores each request against every skill's name, description and at least twelve example requests, using word statistics computed on your machine. It suggests a skill only when the match is strong and clearly ahead of the next one, and each skill at most once per session. When nothing fits, it adds nothing. [How Burette picks a skill](https://invincible2511.github.io/titrate/concepts/how-burette-works/).
+
+## Supported tools
+
+Claude Code (hints and MCP tools), and the MCP tools in Claude Desktop, Codex, Cursor, VS Code (GitHub Copilot), OpenCode, Windsurf and Gemini CLI. `titrate install` connects every one it finds. [Supported tools and installs](https://invincible2511.github.io/titrate/reference/support/).
+
+## Accuracy
+
+On 293 held-out requests, written from the skill descriptions alone and never used to tune it, Burette's hints are right 97% of the time, and the right skill is among its top three candidates 98% of the time. None of the held-out requests that need no skill got a hint. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
+
+## Documentation
+
+**[invincible2511.github.io/titrate](https://invincible2511.github.io/titrate/)**: [get started](https://invincible2511.github.io/titrate/get-started/), [connect Claude Code](https://invincible2511.github.io/titrate/how-to/connect-claude-code/) or [other MCP tools](https://invincible2511.github.io/titrate/how-to/connect-mcp-tools/), [token costs](https://invincible2511.github.io/titrate/concepts/tokens/), and [privacy and your data](https://invincible2511.github.io/titrate/concepts/privacy-and-data/).
 
 ## Contributing
 
-See [Contributing](https://invincible2511.github.io/titrate/project/contributing/). Security problems: [SECURITY.md](https://github.com/invincible2511/titrate/blob/main/SECURITY.md).
+Bug reports, wrong-skill reports and pull requests are welcome: see [Contributing](https://invincible2511.github.io/titrate/project/contributing/). The skills themselves live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library). Report security problems privately, as described in [SECURITY.md](https://github.com/invincible2511/titrate/blob/main/SECURITY.md).
 
 ## Licence
 
