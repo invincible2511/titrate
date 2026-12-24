@@ -45,6 +45,8 @@ uv tool install "titrate-ai[mcp]"     # or: pip install "titrate-ai[mcp]"
 titrate                               # guided setup
 ```
 
+Homebrew and Scoop work too: `brew install invincible2511/titrate/titrate`, or `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate` and then `scoop install titrate`.
+
 Claude Code users with uv can install the plugin instead, inside Claude Code:
 
 ```text
