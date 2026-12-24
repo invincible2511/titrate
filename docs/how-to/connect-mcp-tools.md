@@ -2,6 +2,8 @@
 
 Any tool that supports MCP (the Model Context Protocol) can use Titrate's two tools, `find_skill` and `get_skill`. Together they cost about 300 tokens of context per session, and a skill's text is only added when the AI asks for it.
 
+With [memory](use-memory.md) on, the same server also offers five memory tools, so your notes come along with no extra setup.
+
 ## Automatic setup
 
 ```bash
@@ -85,6 +87,8 @@ If you set things up by hand, or `titrate install` asked you to paste an entry, 
 === "Any other MCP client"
 
     Run `titrate mcp` as a stdio server. Most clients take a `command` of `titrate` and `args` of `["mcp"]`.
+
+    A client that only speaks HTTP can use `titrate mcp --http` at `http://127.0.0.1:8766/mcp`; see [Share one server between Windows and WSL](use-memory.md#share-one-server-between-windows-and-wsl).
 
 ## Check it
 

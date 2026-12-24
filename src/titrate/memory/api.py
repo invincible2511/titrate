@@ -5,22 +5,30 @@ Memory's methods return the same payloads as knowledge-mcp's MCP tools, so a cli
 
 from __future__ import annotations
 
+import contextlib
+import json
 import re
 import sqlite3
+import sys
+import threading
+import time
 from pathlib import Path
 
 from . import namespaces as nsmod
 from . import notes
 from .settings import GLOBAL, Config, is_namespace_folder, shown, source_key, unsafe_name
-from .store import SCHEMA_VERSION, Store, iter_markdown
+from .store import SCHEMA_VERSION, TRANSIENT_ERRORS, LockedError, Store, file_lock, fs_now, iter_markdown
+
+WRITE_WAIT = 3.0     # seconds; another stdio server holds the writer lock only for one write or refresh
+LOOP_SECONDS = 300   # background refresh and backup check, as knowledge-mcp
 
 
 class Memory:
     """One open store. Takes the writer lock unless take_lock is False (then read only, beside a running writer)."""
 
-    def __init__(self, cfg: Config, *, take_lock: bool = True) -> None:
+    def __init__(self, cfg: Config, *, take_lock: bool = True, check: bool = True) -> None:
         self.cfg = cfg
-        self.store = Store(cfg, take_lock=take_lock)
+        self.store = Store(cfg, take_lock=take_lock, check=check)
 
     def close(self) -> None:
         self.store.close()
@@ -63,6 +71,231 @@ class Memory:
         return {"namespace": nsmod.resolve(self.cfg, project_dir), "counts": self.store.counts(vis),
                 "free_gb": round(free, 1), "warnings": warnings, "recovered": recovered,
                 **self.store.health(vis)}
+
+
+def _log(message: str) -> None:
+    try:
+        print(f"titrate: {message}", file=sys.stderr, flush=True)
+    except (OSError, ValueError):  # stderr gone: the background thread must keep going
+        pass
+
+
+def _damage(e: BaseException | None) -> bool:
+    """index.db itself is bad (not busy, full or short of memory), so only the full checks, which rebuild it, help."""
+    if not isinstance(e, sqlite3.DatabaseError):
+        return False
+    return ((getattr(e, "sqlite_errorcode", None) or 0) & 0xFF) not in TRANSIENT_ERRORS
+
+
+class ServerMemory:
+    """Memory behind `titrate mcp`, with Memory's methods.
+
+    hold: keep the writer lock for the server's lifetime, as knowledge-mcp does; for one HTTP server shared by every
+    AI tool. Otherwise each AI tool runs its own stdio server, so a server takes the lock only around a write or a
+    refresh, opening the store for that one call, and several servers (and knowledge-mcp) share one store. Reads
+    always use a read-only view of the index; while another program holds the lock, the holder keeps it current.
+    Backups run outside the writer lock, so a write never waits for one.
+    """
+
+    def __init__(self, cfg: Config, *, hold: bool = False) -> None:
+        self.cfg = cfg
+        self._mu = threading.Lock()  # one writer section at a time in this process
+        self._stop = threading.Event()
+        self._checked = False  # the full integrity checks ran once in this process
+        self._refreshed = float("-inf")
+        self._warnings: list[tuple[str, str]] = []
+        self._recovered: str | None = None
+        self._problems: dict[str, str | None] = {}
+        self._held: Memory | None = None
+        if hold:
+            self._held = self._take(time.monotonic() + WRITE_WAIT)
+            if self._held is None:
+                raise LockedError(f"another program holds {self._lock_file()}, probably knowledge-mcp or another "
+                                  "`titrate mcp --http`; stop it, or run `titrate mcp` without --http")
+
+    def _lock_file(self) -> str:
+        return shown(self.cfg.data_dir / "writer.lock")
+
+    def _report(self, what: str, problem: str | None) -> None:
+        """A lasting problem is logged once, not every round, and its end once too."""
+        if problem and problem != self._problems.get(what):
+            _log(f"memory {what} failed: {problem}")
+        elif not problem and self._problems.get(what):
+            _log(f"memory {what} works again")
+        self._problems[what] = problem
+
+    def _take(self, deadline: float) -> Memory | None:
+        while True:
+            try:
+                mem = Memory(self.cfg, check=not self._checked)
+            except LockedError:
+                if time.monotonic() >= deadline:
+                    return None
+                time.sleep(0.1)
+                continue
+            self._checked = True
+            if mem.store.recovered:
+                self._recovered = mem.store.recovered
+                _log(f"memory {mem.store.recovered}")
+            return mem
+
+    def _note_damage(self, e: BaseException | None) -> bool:
+        """After damage to index.db, the next locked open runs the full checks again, and they rebuild it."""
+        if not _damage(e):
+            return False
+        if self._checked:
+            _log(f"memory index damaged ({type(e).__name__}: {e}); checking and rebuilding it")
+        self._checked = False
+        self._refreshed = float("-inf")
+        return True
+
+    @contextlib.contextmanager
+    def _writer(self, wait: float = 0):
+        """Memory holding the writer lock, or None when the lock stayed busy for `wait` seconds."""
+        deadline = time.monotonic() + wait
+        if not self._mu.acquire(timeout=wait):
+            yield None
+            return
+        try:
+            mem = None
+            try:
+                if self._held is not None and not self._checked:  # damaged: reopen it with the full checks
+                    self._held.close()
+                    self._held = self._take(deadline)
+                    if self._held is None:
+                        _log("memory: another program took the writer lock while the index was reopened; "
+                             "this server now takes it only around writes")
+                mem = self._held or self._take(deadline)
+                yield mem
+            except Exception as e:
+                self._note_damage(e)
+                raise
+            finally:
+                if mem is not None:
+                    self._note_damage(mem.store.refresh_error)
+                    if mem is not self._held:
+                        self._warnings = mem.store.index_warnings
+                        mem.close()
+        finally:
+            self._mu.release()
+
+    def _refresh(self) -> None:
+        """Bring the index in line with the notes when the lock is free; any problem leaves it as it stands."""
+        try:
+            with self._writer() as mem:
+                if mem is None:
+                    return  # another program holds the lock and keeps the index current
+                problem = mem.store._safe_refresh(force=True).get("error")
+        except Exception as e:  # e.g. SQLITE_BUSY, or Windows refusing to move aside an index others have open
+            problem = f"{type(e).__name__}: {e}"
+        if not problem:
+            self._refreshed = time.monotonic()
+        self._report("refresh before a read", problem and f"{problem}; reading the index as it stands")
+
+    def _read(self, name: str, *args, **kw):
+        try:
+            return self._read_once(name, *args, **kw)
+        except sqlite3.DatabaseError as e:
+            if not self._note_damage(e):
+                raise
+        self._refresh()  # the full checks rebuild the index from the notes
+        return self._read_once(name, *args, **kw)
+
+    def _read_once(self, name: str, *args, **kw):
+        if self._held is not None:
+            return getattr(self._held, name)(*args, **kw)  # it refreshes itself every refresh_seconds
+        if time.monotonic() - self._refreshed >= self.cfg.refresh_seconds:
+            self._refresh()
+        mem = Memory(self.cfg, take_lock=False)  # read only, so it never refreshes a second time
+        try:
+            mem.store.index_warnings, mem.store.recovered = self._warnings, self._recovered
+            return getattr(mem, name)(*args, **kw)
+        finally:
+            mem.close()
+
+    def search(self, *args, **kw) -> dict:
+        return self._read("search", *args, **kw)
+
+    def get(self, *args, **kw) -> dict:
+        return self._read("get", *args, **kw)
+
+    def recent(self, *args, **kw) -> dict:
+        return self._read("recent", *args, **kw)
+
+    def status(self, *args, **kw) -> dict:
+        return self._read("status", *args, **kw)
+
+    def write(self, *args, **kw) -> dict:
+        if self._held is not None:
+            return self._held.write(*args, **kw)
+        with self._writer(WRITE_WAIT) as mem:
+            if mem is None:
+                raise LockedError(
+                    f"memory is busy: {self._lock_file()} has been held for over {WRITE_WAIT:g} seconds, probably by "
+                    "knowledge-mcp or a `titrate mcp --http` server using the same notes, by a `titrate memory` "
+                    "command such as rebuild or backup, or by a Titrate server indexing many new notes. The note was "
+                    "not saved; search and read still work.")
+            out = mem.write(*args, **kw)
+            self._refreshed = time.monotonic()
+            return out
+
+    def tick(self) -> None:
+        """One round of knowledge-mcp's background loop: refresh the index, then back up and drill when one is due."""
+        with self._writer() as mem:
+            if mem is None:
+                return  # whoever holds the lock refreshes and backs up
+            try:
+                started = fs_now(self.cfg.data_dir)  # before the refresh the backup below relies on
+                out = mem.store.scheduled_refresh(force=True)
+                problem = out.get("error") or out.get("skipped")
+            except Exception as e:  # keep serving; every read still refreshes on its own
+                out, problem = {}, f"{type(e).__name__}: {e}"
+        self._report("refresh", problem)
+        if problem:
+            return  # a backup now would snapshot an index that may be stale, and its drill could still pass
+        self._refreshed = time.monotonic()
+        if any(out.get(k) for k in ("added", "changed", "removed")):
+            _log(f"memory index: {out['added']} added, {out['changed']} changed, {out['removed']} removed")
+        if self.cfg.backup_every_hours > 0:
+            self._backup(started)
+
+    def _backup(self, started: float) -> None:
+        """Backup and drill when one is due, from a read-only view just refreshed, so writes never wait for it.
+        started (taken before that refresh) keeps the drill as strict as a lock holder's. backup.lock lets one
+        Titrate process back up at a time; the others skip the round."""
+        try:
+            with file_lock(self.cfg.data_dir / "backup.lock") as mine:
+                if not mine:
+                    return
+                reader = Memory(self.cfg, take_lock=False)
+                try:
+                    done = reader.store.maybe_backup(self.cfg.backup_every_hours, started)
+                finally:
+                    reader.close()
+            if done:
+                _log(f"memory backup: {json.dumps(done)}")
+        except Exception as e:  # the next round retries, and status shows the warning
+            _log(f"memory backup failed: {type(e).__name__}: {e}")
+
+    def start(self) -> None:
+        threading.Thread(target=self._loop, name="titrate-memory", daemon=True).start()
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.tick()
+            except Exception as e:  # e.g. the data folder vanished; try again next round
+                _log(f"memory background round failed: {type(e).__name__}: {e}")
+            self._stop.wait(LOOP_SECONDS)
+
+    def close(self) -> None:
+        """Stops the background loop and closes a held store and its lock. A backup in progress uses its own
+        read-only view and is not waited for: one cut short leaves only temp files, swept later, and runs again."""
+        self._stop.set()
+        with self._mu:
+            if self._held is not None:
+                self._held.close()
+                self._held = None
 
 
 def is_store(folder: Path) -> bool:

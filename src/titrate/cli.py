@@ -10,6 +10,8 @@ import titrate
 
 from .skills import CURATED, discover, roles
 
+HTTP_PORT = 8766  # `titrate mcp --http`; knowledge-mcp listens on 8765, so both can run
+
 
 def cmd_list(args: argparse.Namespace) -> int:
     skills = discover()
@@ -69,18 +71,55 @@ def cmd_hook(args: argparse.Namespace) -> int:
     return 0
 
 
+def parse_address(text: str) -> tuple[str, int]:
+    """`--http [HOST:]PORT`, or HOST alone for the default port. Loopback only, since the server has no
+    authentication; localhost becomes 127.0.0.1, so a name lookup can never point it at another address."""
+    import ipaddress
+
+    wrong = ValueError(f"--http takes [HOST:]PORT, HOST or PORT, with a port from 1 to 65535, not {text!r}")
+    if text.startswith("["):
+        host, _, rest = text[1:].partition("]")
+        if rest and not rest.startswith(":"):
+            raise wrong
+        port = rest[1:]
+    elif text.count(":") == 1:
+        host, _, port = text.partition(":")
+    elif text.isascii() and text.isdigit():
+        host, port = "", text
+    else:
+        host, port = text, ""  # a name, an IPv4 address or a bare IPv6 address
+    host = host or "127.0.0.1"
+    if host.lower() == "localhost":
+        host = "127.0.0.1"
+    port = port or str(HTTP_PORT)
+    if not (port.isascii() and port.isdigit() and 0 < int(port) < 65536):
+        raise wrong
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = False
+    if not loopback:
+        raise ValueError(f"refusing to listen on {host}: the HTTP server has no authentication, so it only listens "
+                         "on this machine (127.0.0.1, ::1 or localhost)")
+    return host, int(port)
+
+
 def cmd_mcp(args: argparse.Namespace) -> int:
     from .mcp_server import main as serve
 
     try:
-        serve()
+        address = None if args.http is None else parse_address(args.http)
+    except ValueError as exc:
+        print(f"titrate: {exc}", file=sys.stderr)
+        return 2
+    try:
+        return serve(address)
     except ModuleNotFoundError as exc:
         if not (exc.name == "mcp" or (exc.name or "").startswith("mcp.")):
             raise
         print('titrate: the MCP server needs an extra package. Install it with: pip install "titrate-ai[mcp]"',
               file=sys.stderr)
         return 2
-    return 0
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -348,7 +387,10 @@ def build_parser() -> argparse.ArgumentParser:
     hook = sub.add_parser("hook", help="run as an AI tool hook (reads the event from stdin)")
     hook.add_argument("tool", choices=["claude-code"])
     hook.set_defaults(func=cmd_hook)
-    serve = sub.add_parser("mcp", help="run as an MCP server over stdio (find_skill and get_skill)")
+    serve = sub.add_parser("mcp", help="run as an MCP server over stdio: find_skill, get_skill, and memory when it is on")
+    serve.add_argument("--http", nargs="?", const="", metavar="[HOST:]PORT",
+                       help=f"serve over HTTP at /mcp instead, one server for every AI tool on this machine "
+                            f"(default 127.0.0.1:{HTTP_PORT}; loopback addresses only)")
     serve.set_defaults(func=cmd_mcp)
     doctor = sub.add_parser("doctor", help="show token costs, AI tools found and where Titrate is connected")
     doctor.add_argument("--budget", type=int, help="your own standing token budget; warns and exits 1 when over")

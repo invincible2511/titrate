@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import sys
 
 import pytest
@@ -76,6 +77,50 @@ def test_server_answers_over_stdio_like_an_ai_tool():
     assert names == ["find_skill", "get_skill"]
     assert not found.isError and "creating-assessment-rubrics" in found.content[0].text
     assert not text.isError and "name: creating-assessment-rubrics" in text.content[0].text
+
+
+def test_memory_tools_appear_only_when_memory_is_on(make_cfg, catalog):
+    pytest.importorskip("mcp")
+    from titrate.mcp_server import build_server, open_memory
+
+    def names() -> list[str]:
+        memory = open_memory(hold=False)
+        try:
+            return sorted(t.name for t in asyncio.run(build_server(catalog, memory).list_tools()))
+        finally:
+            if memory:
+                memory.close()
+
+    assert names() == ["find_skill", "get_skill"]  # no settings file at all
+    make_cfg(enabled=False)
+    assert names() == ["find_skill", "get_skill"]
+    make_cfg()
+    assert names() == ["find_skill", "get_skill", "memory_get", "memory_recent", "memory_search", "memory_status",
+                       "memory_write"]
+
+
+def test_unreadable_settings_keep_the_skills_tools_and_say_so_once(tmp_path):
+    pytest.importorskip("mcp")
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    from titrate.config import settings_path
+
+    settings_path().parent.mkdir(parents=True, exist_ok=True)
+    settings_path().write_text("[memory]\nenabled = maybe\n", encoding="utf-8")
+
+    async def talk(errlog):
+        params = StdioServerParameters(command=sys.executable, args=["-m", "titrate.cli", "mcp"], env=dict(os.environ))
+        async with stdio_client(params, errlog=errlog) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            return sorted(t.name for t in (await session.list_tools()).tools)
+
+    with open(tmp_path / "stderr.txt", "w+", encoding="utf-8") as errlog:
+        names = asyncio.run(asyncio.wait_for(talk(errlog), timeout=60))
+        errlog.seek(0)
+        said = [line for line in errlog.read().splitlines() if line.startswith("titrate:")]
+    assert names == ["find_skill", "get_skill"]
+    assert len(said) == 1 and "memory tools left out" in said[0]
 
 
 def test_oversized_files_are_refused(catalog, monkeypatch):

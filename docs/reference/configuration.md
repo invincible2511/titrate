@@ -73,7 +73,7 @@ exclude = ["**/drafts/**", "**/backup-*/**"]
 | `disk_paths` | `data_dir` and `backup_dir` | Where free space is checked. |
 | `snapshot_keep_days` | `30` | How long index snapshots in `backup_dir` are kept. |
 | `refresh_seconds` | `30` | How often reads look for notes added or edited outside Titrate. |
-| `backup_every_hours` | `24` | For a long-running memory server: back up and check the backup when the last one is older than this. `0` turns it off. |
+| `backup_every_hours` | `24` | While `titrate mcp` runs with memory on, it looks every 5 minutes and backs up, then checks the backup, when the last one is older than this. `0` turns it off. |
 
 | Key under `[memory.projects.<name>]` | Meaning |
 |---|---|

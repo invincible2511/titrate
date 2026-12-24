@@ -9,7 +9,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | [`titrate list`](#titrate-list) | list the skills that ship with Titrate |
 | [`titrate route`](#titrate-route) | show which skills a request would load, if any |
 | [`titrate hook`](#titrate-hook) | run as an AI tool hook (reads the event from stdin) |
-| [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio (find_skill and get_skill) |
+| [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio: find_skill, get_skill, and memory when it is on |
 | [`titrate doctor`](#titrate-doctor) | show token costs, AI tools found and where Titrate is connected |
 | [`titrate setup`](#titrate-setup) | guided setup: choose skills and connect your AI tools |
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
@@ -58,11 +58,15 @@ titrate hook [-h] {claude-code}
 
 ## titrate mcp
 
-Run as an mcp server over stdio (find_skill and get_skill).
+Run as an mcp server over stdio: find_skill, get_skill, and memory when it is on.
 
 ```text
-titrate mcp [-h]
+titrate mcp [-h] [--http [[HOST:]PORT]]
 ```
+
+| Option | Meaning |
+|---|---|
+| `--http` | serve over HTTP at /mcp instead, one server for every AI tool on this machine (default 127.0.0.1:8766; loopback addresses only) |
 
 ## titrate doctor
 

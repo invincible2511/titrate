@@ -7,6 +7,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - Memory, off by default: `titrate memory on` keeps notes as Markdown files with a local search index, in folders you control, organised per project. `titrate memory import` brings in notes from knowledge-mcp, whose store format it shares, without changing the originals. `titrate doctor` shows whether memory is on and how many notes it holds. See [Use memory](https://invincible2511.github.io/titrate/how-to/use-memory/).
+- With memory on, `titrate mcp` adds five memory tools (search, get, recent, write, status) for about 650 tokens of standing context; their results mark notes as stored data, not instructions. Several AI tools' servers, and knowledge-mcp, share one store safely, and backups never block a write. `titrate mcp --http` serves skills and memory over HTTP on 127.0.0.1, so the Windows and WSL sides of one machine can share one server.
 - `npx titrate-ai` on npm, which runs the titrate-ai release of the same version through uv. Releases now publish it from GitHub through npm trusted publishing, with no stored token.
 - Homebrew and Scoop: `brew install invincible2511/titrate/titrate`, or `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate` and `scoop install titrate`. Both run the titrate-ai release of the same version through uv, and each repository tests its package on every change.
 

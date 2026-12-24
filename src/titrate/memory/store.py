@@ -87,6 +87,20 @@ def _unlock(fd: int) -> None:
     os.close(fd)
 
 
+@contextlib.contextmanager
+def file_lock(path: Path):
+    """True while this process holds an exclusive lock on path, False when another holder has it. Never waits."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    if not _lock(fd):
+        os.close(fd)
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        _unlock(fd)
+
+
 def iter_markdown(src: Path, errors: list[OSError] | None = None, required: bool = False,
                   exclude: Exclude | None = None):
     """`required`: src is named in the config, so a missing one is an error (unmounted, renamed), not an empty source.
@@ -217,8 +231,11 @@ def _iso_ns(ns: int | None) -> str | None:
 
 
 class Store:
-    def __init__(self, cfg: Config, *, take_lock: bool = True):
+    def __init__(self, cfg: Config, *, take_lock: bool = True, check: bool = True):
+        """check=False: skip the integrity checks and the leftover sweep of a locked open, for a process that already
+        ran them and now reopens the store for each write."""
         self.cfg = cfg
+        self._check = check
         cfg.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)  # index.db holds every note's full text
         self._mu = threading.RLock()
         self._lock_fd = None
@@ -231,9 +248,10 @@ class Store:
                                   f"{shown(cfg.data_dir / 'writer.lock')}")
         self.recovered: str | None = None
         self.index_warnings: list[str] = []
+        self.refresh_error: Exception | None = None  # from the last refresh that failed quietly
         try:
             self.db = self._open()
-            if self.locked:
+            if self.locked and check:
                 self._sweep_leftovers()
         except BaseException:
             if self._lock_fd is not None:
@@ -297,6 +315,15 @@ class Store:
                                  isolation_level=None)
             db.execute("PRAGMA busy_timeout=10000")
             return db
+        if path.exists() and not self._check:
+            db = None
+            with contextlib.suppress(sqlite3.DatabaseError):  # any doubt: run the full checks below
+                db = self._connect(path)
+                if db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION:
+                    return db
+            if db is not None:
+                with contextlib.suppress(Exception):
+                    db.close()
         if path.exists():
             reason = None
             db = None
@@ -460,12 +487,15 @@ class Store:
 
     def _safe_refresh(self, force: bool = False) -> dict:
         try:
-            return self.refresh(force)
+            out = self.refresh(force)
         except Exception as e:  # serve the index as it stands rather than fail every read
+            self.refresh_error = e
             self.index_warnings = [(GLOBAL, f"refresh failed: {type(e).__name__}")]
             return {"error": f"{type(e).__name__}: {e}"}
+        self.refresh_error = None
+        return out
 
-    def scheduled_refresh(self) -> dict:
+    def scheduled_refresh(self, force: bool = False) -> dict:
         """The background tick: the same refresh a read does, so readers of index.db without a tool call stay current.
         Skipped while the index disk is below min_free_gb, like a write or a backup."""
         if not self.locked:
@@ -474,7 +504,7 @@ class Store:
         if free < self.cfg.min_free_gb:
             # no free-space figure: the loop logs a lasting problem once, and the figure moves every round
             return {"skipped": f"below min_free_gb ({self.cfg.min_free_gb} GB) at {self.cfg.data_dir}"}
-        return self._safe_refresh()
+        return self._safe_refresh(force)
 
     # --- reading ----------------------------------------------------------------------------
     @staticmethod
@@ -663,16 +693,22 @@ class Store:
             warnings += [w for n, w in self.index_warnings if n == ns]
         except Exception as e:
             self._last_refresh = 0.0
+            self.refresh_error = e
             warnings.append(f"note saved; index update failed ({type(e).__name__}: {e}), retried on the next read")
         return {"id": nid, "path": str(path), "backup": backup, "warnings": warnings}
 
     # --- backup, restore drill ----------------------------------------------------------------
-    def backup(self) -> dict:
-        """Mirror every source note to backup_dir/notes (never deletes) and snapshot the index."""
+    def backup(self, started: float | None = None) -> dict:
+        """Mirror every source note to backup_dir/notes (never deletes) and snapshot the index.
+
+        started: when the caller, holding the writer lock, began a refresh that succeeded just before this read-only
+        backup. Its snapshot is then as complete as the lock holder's, and the drill checks it as strictly."""
         problem = backup_root_problem(self.cfg)
         if problem:
             raise RuntimeError(problem)
-        started = fs_now(self.cfg.data_dir)  # before the refresh: a note created during it counts as pending
+        from_reader = not self.locked and started is None
+        if started is None:
+            started = fs_now(self.cfg.data_dir)  # before the refresh: a note created during it counts as pending
         if self.locked:
             self._safe_refresh(force=True)  # the snapshot should hold every note the mirror copies
         _, warnings = self.disk_check()
@@ -730,7 +766,7 @@ class Store:
             with contextlib.closing(sqlite3.connect(local)) as out:
                 out.execute("PRAGMA journal_mode=DELETE")  # one self-contained file, no -wal beside it
                 out.execute("CREATE TABLE backup_meta(started REAL NOT NULL, from_reader INTEGER NOT NULL)")
-                out.execute("INSERT INTO backup_meta VALUES (?, ?)", (started, int(not self.locked)))
+                out.execute("INSERT INTO backup_meta VALUES (?, ?)", (started, int(from_reader)))
                 out.commit()
             notes.copy_durable(Path(local), snap, root=root)  # the slow copy to the backup disk, outside the lock
         finally:
@@ -774,8 +810,9 @@ class Store:
                 "index_warnings": [w for ns, w in self.index_warnings
                                    if namespaces is None or ns in namespaces][:20]}
 
-    def maybe_backup(self, every_hours: float) -> dict | None:
-        """Backup + drill when the last one is older than every_hours (catches up after sleep or downtime)."""
+    def maybe_backup(self, every_hours: float, started: float | None = None) -> dict | None:
+        """Backup + drill when the last one is older than every_hours (catches up after sleep or downtime).
+        started: as for backup."""
         stamp = self.cfg.data_dir / "backup.stamp"
         if not self.cfg.backup_dir or every_hours <= 0:
             return None
@@ -786,7 +823,7 @@ class Store:
         if retry.exists() and now - retry.stat().st_mtime < min(3600, every_hours * 3600):
             return None  # a failed run retries hourly, not every check
         retry.touch()
-        out = {"backup": self.backup(), "drill": drill(self.cfg)}
+        out = {"backup": self.backup(started), "drill": drill(self.cfg)}
         if out["backup"]["ok"] and out["drill"]["ok"]:
             stamp.touch()
             retry.unlink(missing_ok=True)

@@ -94,7 +94,7 @@ def test_listing_cost_grows_with_descriptions():
 
 
 def test_report_shows_costs_tools_and_budget(home, monkeypatch):
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda: 300)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False: 300)
     data = doctor.report(home=home, budget=10)
     assert data["skills"] > 0
     assert data["token_costs"]["router hook (standing)"] == 0
@@ -104,7 +104,7 @@ def test_report_shows_costs_tools_and_budget(home, monkeypatch):
 
 
 def test_report_without_the_mcp_extra_says_so(home, monkeypatch):
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False: None)
     data = doctor.report(home=home, budget=10)
     assert data["mcp_extra_installed"] is False
     assert "MCP tools (standing)" not in data["token_costs"]
@@ -113,7 +113,7 @@ def test_report_without_the_mcp_extra_says_so(home, monkeypatch):
 
 
 def test_cli_doctor_json_and_budget_exit_code(home, monkeypatch, capsys):
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda: 300)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False: 300)
     assert cli.main(["doctor", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["token_costs"]["MCP tools (standing)"] == 300
     assert cli.main(["doctor", "--budget", "100"]) == 1

@@ -73,17 +73,18 @@ def listing_tokens(skills, forms: dict[str, str] | None = None) -> int:
     return sum(tokens(f"- {s.name}: {forms.get(s.name, s.description)}") for s in skills)
 
 
-def mcp_tokens() -> int | None:
-    """Standing cost of the two MCP tool definitions, or None when the MCP extra is missing or cannot load.
+def mcp_tokens(memory: bool = False) -> int | None:
+    """Standing cost of the MCP tool definitions, with the memory tools when memory is on, or None when the MCP
+    extra is missing or cannot load.
 
-    The server is built around an empty catalog, so measuring loads no skills and writes no cache.
+    The server is built around an empty catalog and no store, so measuring loads no skills and opens no notes.
     """
     try:
         import asyncio
 
         from .mcp_server import build_server
 
-        tools = asyncio.run(build_server(catalog=object()).list_tools())
+        tools = asyncio.run(build_server(catalog=object(), memory=object() if memory else None).list_tools())
     except Exception:   # the extra is missing or cannot load; doctor reports it rather than failing
         return None
     return tokens(json.dumps([t.model_dump(exclude_none=True) for t in tools]))
@@ -197,7 +198,10 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     home = home or Path.home()
     root = content_root()
     skills = discover(root)
-    mcp = mcp_tokens()
+    memory = memory_report()
+    mcp = mcp_tokens(memory=bool(memory.get("enabled")))
+    if mcp is not None and memory.get("enabled"):
+        memory["mcp_tokens"] = mcp - (mcp_tokens() or 0)
     cache = cache_dir()
     costs = {
         "list every skill up front": listing_tokens(skills),
@@ -222,7 +226,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "cache_folder": display_path(cache),
         "cache_bytes": cache_size(cache),
         "mcp_extra_installed": mcp is not None,
-        "memory": memory_report(),
+        "memory": memory,
     }
     project = project_report(start or Path.cwd())
     if project:
@@ -235,6 +239,11 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
 
 
 def render_memory(m: dict) -> str:
+    line = _memory_state(m)
+    return line + (f"; its MCP tools add ~{m['mcp_tokens']:,} tokens" if m.get("mcp_tokens") else "")
+
+
+def _memory_state(m: dict) -> str:
     if "error" in m:
         return f"Memory: settings not readable ({m['error']})"
     if not m["enabled"]:

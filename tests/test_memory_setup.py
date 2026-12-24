@@ -198,7 +198,7 @@ def test_doctor_shows_notes_folder_and_index_health(make_cfg):
 def test_doctor_reports_bad_memory_settings_without_failing(tmp_path, monkeypatch):
     config.save_settings({"memory": {"enabled": "yes"}})
     assert "settings not readable" in doctor.render_memory(doctor.memory_report())
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False: None)
     data = doctor.report(home=tmp_path)
     assert "memory.enabled" in data["memory"]["error"]
     assert "Memory: settings not readable" in doctor.render(data)
