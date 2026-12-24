@@ -89,7 +89,7 @@ def _backup(path: Path, tool: str) -> str | None:
     if not path.exists():
         return None
     folder = config.backups_dir()
-    folder.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)   # copies of tool settings may hold tokens
     slug = re.sub(r"[^a-z0-9]+", "-", tool.lower()).strip("-")
     stem = f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}-{path.name}"
     target, n = folder / stem, 1

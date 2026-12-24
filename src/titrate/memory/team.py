@@ -123,7 +123,7 @@ def load_registry(data_dir: Path) -> dict[Path, str]:
 
 def save_registry(data_dir: Path, folders: dict[Path, str]) -> None:
     kept = dict(sorted((str(k), v) for k, v in folders.items())[:MAX_FOLDERS])
-    write_atomic(data_dir / REGISTRY, json.dumps(kept, indent=1) + "\n")
+    write_atomic(data_dir / REGISTRY, json.dumps(kept, indent=1) + "\n", private=True)
 
 
 def own_supersedes(t: Team, items: list[str]) -> list[str]:

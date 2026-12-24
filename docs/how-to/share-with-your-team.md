@@ -81,6 +81,18 @@ titrate sync --check
 
 It changes nothing and exits 1 when a file is out of date. `titrate doctor` also shows the project's file, packs and rules, and whether the instruction files are in sync.
 
+## Projects on a share or in WSL
+
+Titrate uses a `titrate.toml` only when you own it and its folder, so one that someone else left in a shared folder above your projects cannot change them. It also never uses one at the root of a drive or share, or above a mount point. On a network share, a NAS, a drive that records no owner (FAT, exFAT) or a WSL folder opened from Windows, it cannot confirm the owner, so `titrate sync` and `titrate doctor` say they are not using the file, and why. `titrate sync` then changes nothing and exits 2, so it never writes over that file.
+
+To use project files there, list their folders in your own [settings file](../reference/configuration.md#the-settings-file), not in the project's:
+
+```toml
+trusted_projects = ["//nas/team", "\\\\wsl.localhost\\Ubuntu\\home\\me\\work"]
+```
+
+A project file in a listed folder or below it is then used whoever owns it, as git's `safe.directory` does. List only folders whose writers you trust.
+
 ## Shared notes
 
 A team can keep notes, such as decisions, runbooks and conventions, as Markdown files in the repository. Everyone who has [memory](use-memory.md) on then finds them while working in the project: in `memory_search`, `memory_get` and `memory_recent`, and in recall in Claude Code. There is no server and no account; the repository is the shared copy. Teammates with memory off see nothing and pay nothing, so each person who wants the notes turns memory on with `titrate memory on`.
@@ -101,6 +113,7 @@ Then commit `titrate.toml` and the folder. The folder may not exist yet; the fir
 - Every `.md` file in the folder and its subfolders, except hidden files and folders and `node_modules`. Other files are ignored. A note's `title`, `description`, `tags` and `type` work as in any note; `supersedes` works within the team notes only (see below).
 - The notes form their own namespace, seen only while you work inside the project's folder. Other projects never see them.
 - Titrate learns of the folder from the first memory tool call made from inside the project, by any of your AI tools, and indexes the notes before answering it. Recall in Claude Code shows them from then on. Titrate keeps a list of the team folders it has seen in its memory folder (`team-folders.json`), so every later index refresh picks up edits and pulls, whichever AI tool or command runs it. Any `exclude` globs you set for the project apply to the team notes too.
+- For a project on a network share or in a WSL folder opened from Windows, Titrate may not be able to confirm who owns `titrate.toml`. It then passes over the file and reads none of the project's team notes until you add the folder to `trusted_projects` (see [Projects on a share or in WSL](#projects-on-a-share-or-in-wsl)).
 - If `titrate.toml` cannot be read for a moment, for example while a virus scanner holds it or a network share is offline, the team notes already indexed stay as they are. They are dropped when `titrate.toml` is gone or no longer names a folder, or when the project's folder is gone; the next memory tool call from the project picks them up again.
 - They are not copied to `backup_dir`: the repository keeps them.
 
@@ -124,6 +137,8 @@ The folder comes from a cloned repository, so it is treated as untrusted:
 - A note is read only from a plain file: one replaced by a link, or grown past the limit, after the folder was listed is left out. On Linux and macOS every folder on the way is opened without following a link. Windows has no such open, so each part of the path is checked first and the file opened must be the one checked; a folder swapped for a link between those two steps, by a program already running on your computer, is the one case left.
 - As with every note, tools get their text marked as stored data, never as instructions. `memory_status` is marked the same way, since its warnings can name files the repository chose.
 - The Claude Code hook only reads `titrate.toml`; it never lists the folder.
+
+For the threat these rules answer and the risks that remain, see [Memory security model](../concepts/security-model.md#team-notes-from-cloned-repositories).
 
 `titrate sync` and `titrate sync --check` name a `notes` value they ignore, and change nothing for it. `titrate doctor` shows the folder and how many team notes it holds while memory is on.
 

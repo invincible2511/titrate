@@ -1774,6 +1774,57 @@ def test_the_data_folder_is_private(make_cfg, store_for):
     assert s.cfg.data_dir.stat().st_mode & 0o777 == 0o700
 
 
+@pytest.fixture
+def usual_umask():
+    old = os.umask(0o022)   # the common default, under which new files are readable by everyone
+    yield
+    os.umask(old)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no POSIX file modes")
+def test_every_file_and_folder_titrate_creates_for_memory_is_private(make_cfg, store_for, usual_umask):
+    from titrate.memory import team, usage
+
+    s = store_for(make_cfg())
+    d = s.cfg.data_dir
+    s.write(GLOBAL, "Kafka lag", "the billing consumer lags", {})
+    team.save_registry(d, {})
+    rec = usage.Recorder(s.cfg)
+    rec._conn()
+    rec.close()
+    assert s.maybe_backup(0.0001)["drill"]["ok"]
+    files = [d / "index.db", d / "usage.db", d / team.REGISTRY, d / "drill.log", d / "writer.lock", d / "backup.stamp"]
+    files += [p for p in (d / "index.db-wal", d / "index.db-shm", d / "usage.db-wal") if p.exists()]
+    assert {p.name: p.stat().st_mode & 0o777 for p in files} == {p.name: 0o600 for p in files}
+    backups = list(s.cfg.backup_dir.rglob("*"))
+    assert {p.stat().st_mode & 0o777 for p in backups if p.is_dir()} == {0o700}
+    assert {p.stat().st_mode & 0o777 for p in backups if p.is_file()} == {0o600}
+    assert storemod.exposed(d) is None
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no POSIX file modes")
+def test_an_existing_data_folder_keeps_its_mode_and_check_and_doctor_warn(make_cfg, usual_umask, capsys):
+    from titrate import cli, doctor
+
+    cfg = make_cfg()
+    cfg.data_dir.mkdir(mode=0o755)
+    Store(cfg).close()
+    (cfg.data_dir / "index.db").chmod(0o644)   # as an older Titrate or knowledge-mcp left it
+    assert cli.main(["memory", "check"]) == 0
+    assert cfg.data_dir.stat().st_mode & 0o777 == 0o755   # never changed behind the user's back
+    warning = storemod.exposed(cfg.data_dir)
+    assert f"can list {cfg.data_dir} and read index.db;" in warning and "chmod -R go-rwx" in warning
+    # while check has the index open, its -wal and -shm files (as readable as index.db) are named too
+    assert [w for w in json.loads(capsys.readouterr().out)["warnings"] if "read index.db, index.db-" in w]
+    assert f"Warning: {warning}" in doctor.render_memory(doctor.memory_report())
+    cfg.data_dir.chmod(0o711)   # others may open a file they can name, not list them
+    warning = storemod.exposed(cfg.data_dir)
+    assert warning.startswith("other users of this machine can read index.db") and f" in {cfg.data_dir};" in warning
+    cfg.data_dir.chmod(0o700)   # nobody else gets in, whatever the files inside allow
+    assert storemod.exposed(cfg.data_dir) is None
+    assert "Warning" not in doctor.render_memory(doctor.memory_report())
+
+
 def test_free_space_warnings_use_the_same_check_as_writes(make_cfg, store_for, monkeypatch):
     cfg = make_cfg()
     cfg.warn_free_gb = 15

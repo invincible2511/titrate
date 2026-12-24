@@ -271,6 +271,14 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     project = project_report(start or Path.cwd(), memory_on=bool(memory.get("enabled")))
     if project:
         data["project"] = project
+    from .config import trusted_projects
+    from .project import skipped_projects
+
+    skipped = skipped_projects(start or Path.cwd())
+    if skipped:
+        data["project_files_not_used"] = [{"file": display_path(p), "reason": why} for p, why in skipped]
+    if trusted_projects()[1]:
+        data["settings_problems"] = trusted_projects()[1]
     if budget is not None:
         standing = mcp or 0
         data["budget"] = {"tokens": budget, "standing_cost": standing, "over": standing > budget,
@@ -281,6 +289,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
 def render_memory(m: dict) -> str:
     line = _memory_state(m)
     line += f"; its MCP tools add ~{m['mcp_tokens']:,} tokens" if m.get("mcp_tokens") else ""
+    line += f"\n  Warning: {m['exposed']}" if m.get("exposed") else ""
     if m.get("ledger", {}).get("pointers"):
         from .memory.review import ledger_line
 
@@ -348,6 +357,10 @@ def render(data: dict) -> str:
                 lines.append(f"  notes  {_team_line(p['notes'])}")
             stale = p["out_of_date"]
             lines.append(f"  out of date: {', '.join(stale)}; run titrate sync" if stale else "  instruction files in sync")
+    if data.get("project_files_not_used"):
+        lines += ["", *(f"Not using {s['file']}: {s['reason']}" for s in data["project_files_not_used"])]
+    if data.get("settings_problems"):
+        lines += ["", *(f"Settings: ignoring {p}" for p in data["settings_problems"])]
     lines += ["", render_memory(data["memory"])]
     lines += [f"Router cache: {data['cache_bytes'] // 1024} KB in {data['cache_folder']}"]
     if "budget" in data:

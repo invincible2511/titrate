@@ -6,6 +6,8 @@ Memory began as [knowledge-mcp](https://github.com/invincible2511/knowledge-mcp)
 
 Your AI tools search, read and save notes through Titrate's MCP server, and you can do the same from the command line.
 
+For what is stored, who can reach it and what Titrate defends against, see [Memory security model](../concepts/security-model.md).
+
 ## Turn it on
 
 ```bash

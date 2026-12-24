@@ -23,6 +23,7 @@ mcp = true
 | `packs` | The packs Burette routes to. Leave it out to use every skill. Names come from `titrate list`. |
 | `hook` | Whether the Claude Code router hook was chosen at install. |
 | `mcp` | Whether MCP server entries were chosen at install. |
+| `trusted_projects` | Folders whose project files Titrate uses without checking who owns them, such as `["//nas/team", "\\\\wsl.localhost\\Ubuntu\\home\\me\\work"]`; see [The project file](#the-project-file). Only this file can set it. |
 | `[memory]` | Your notes, off by default; see [Memory](#memory). |
 
 You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it. `titrate install` writes the whole file again, so comments in it are not kept; `titrate memory on` and `off` change only the `enabled` line, and `titrate memory recall on` and `off` only the `recall` line, keeping everything else.
@@ -46,7 +47,13 @@ notes = "docs/notes"
 | `rules` | The instruction files that carry a short note about Titrate: `agents` (`AGENTS.md`), `cursor` (`.cursor/rules/titrate.mdc`), `gemini` (`GEMINI.md`) and `copilot` (`.github/copilot-instructions.md`). |
 | `memory.notes` | A folder inside the project, relative to its root, holding the team's [shared notes](../how-to/share-with-your-team.md#shared-notes). Everyone with memory on sees them while working in the project. A path that could lead outside the project is ignored. |
 
-Titrate finds the file by looking in the current folder and then in each folder above it; the nearest one wins, and your own settings file never counts. The Claude Code hook looks from the session's folder, and the MCP server from the folder it was started in. Unknown keys and names are ignored, and a file that cannot be read is treated as absent by the router.
+Titrate finds the file by looking in the current folder and then in each folder above it; the nearest one wins, and your own settings file never counts. The search stops at your home folder (a file there counts). It never uses a file at the root of a drive, file system or network share, or one above a mount point; a project folder that is itself a mount point, such as a container's `/workspace`, keeps its own file. A file also counts only when you own it and its folder, as described in the [security model](../concepts/security-model.md#what-titrate-enforces). Where owners cannot be confirmed, such as on a network share, a NAS, a drive that records no owner (FAT, exFAT) or a WSL folder opened from Windows, list the folder under `trusted_projects` in your settings file:
+
+```toml
+trusted_projects = ["//nas/team", "\\\\wsl.localhost\\Ubuntu\\home\\me\\work"]
+```
+
+A project file in a listed folder or below it is used whoever owns it, as git's `safe.directory` does. Each entry must be an absolute folder; a drive or file system root is ignored, and so is the setting in a project's own `titrate.toml`. `titrate sync` and `titrate doctor` name any project file they pass over, and why. `titrate sync` never writes over a `titrate.toml` in the current folder that it does not use. The Claude Code hook looks from the session's folder, and the MCP server from the folder it was started in. Unknown keys and names are ignored, and a file that cannot be read is treated as absent by the router.
 
 ## Memory
 

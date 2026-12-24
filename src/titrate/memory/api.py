@@ -18,7 +18,7 @@ from ..project import ProjectError
 from . import namespaces as nsmod
 from . import notes, team, usage
 from .settings import GLOBAL, Config, is_namespace_folder, shown, source_key, unsafe_name
-from .store import SCHEMA_VERSION, TRANSIENT_ERRORS, LockedError, Store, file_lock, fs_now, iter_markdown
+from .store import SCHEMA_VERSION, TRANSIENT_ERRORS, LockedError, Store, exposed, file_lock, fs_now, iter_markdown
 
 WRITE_WAIT = 3.0     # seconds; another stdio server holds the writer lock only for one write or refresh
 LOOP_SECONDS = 300   # background refresh and backup check, as knowledge-mcp
@@ -471,6 +471,8 @@ def overview(cfg: Config) -> dict:
            "index": "missing"}
     if not cfg.enabled:
         return out
+    if warning := exposed(cfg.data_dir):
+        out["exposed"] = warning
     try:
         if not cfg.db_path.exists():
             return out

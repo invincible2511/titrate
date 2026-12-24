@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import sqlite3
 import stat
@@ -254,6 +255,30 @@ def _err(p: Path | str, e: OSError) -> str:
     return f"{shown(p)}: {e.strerror or type(e).__name__}"
 
 
+def exposed(folder: Path) -> str | None:
+    """POSIX: a warning when other users of this machine can list the memory folder or read a file directly in it.
+    Titrate creates the folder and its files private, but never changes the mode of a folder that already exists.
+    None on Windows, where Titrate leaves the ACLs (by default the user's profile is private) as they are."""
+    if os.name == "nt":
+        return None
+    try:
+        mode = os.stat(folder).st_mode
+        # without search (x) permission nobody else can open a file inside, whatever its own mode says
+        files = sorted(e.name for e in os.scandir(folder)
+                       if e.is_file(follow_symlinks=False) and e.stat(follow_symlinks=False).st_mode & 0o044
+                       ) if mode & 0o011 else []
+    except OSError:
+        return None
+    can = [f"list {shown(folder)}"] if mode & 0o044 else []
+    if files:
+        more = f" and {len(files) - 5} more" if len(files) > 5 else ""
+        can.append(f"read {', '.join(files[:5])}{more}" + ("" if can else f" in {shown(folder)}"))
+    if not can:
+        return None
+    return (f"other users of this machine can {' and '.join(can)}; to keep your notes private, run:"
+            f" chmod -R go-rwx {shlex.quote(shown(folder))}")
+
+
 def backup_root_problem(cfg: Config) -> str | None:
     """Never created here: a missing mount must not quietly put the backups on the main disk."""
     b = cfg.backup_dir
@@ -351,6 +376,10 @@ class Store:
     # --- open, integrity, schema -------------------------------------------------------------
     @staticmethod
     def _connect(path: Path) -> sqlite3.Connection:
+        # a new index is created private before SQLite opens it, so its -wal and -shm files get the same mode; any
+        # problem here is SQLite's to report
+        with contextlib.suppress(OSError):
+            os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
             db.execute("PRAGMA busy_timeout=10000")  # first: switching to WAL needs a lock too
@@ -871,7 +900,7 @@ class Store:
         os.replace(mtmp, root / "notes" / "MANIFEST.json")
 
         snaps = root / "snapshots"
-        snaps.mkdir(exist_ok=True)
+        snaps.mkdir(mode=0o700, exist_ok=True)
         # UTC with microseconds and pid: ordered across DST changes, and two backups never share a name
         snap = snaps / f"index-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}-{os.getpid()}.db"
         fd, local = tempfile.mkstemp(dir=self.cfg.data_dir, prefix=".snapshot-", suffix=".db")
@@ -938,10 +967,10 @@ class Store:
             return None
         if retry.exists() and now - retry.stat().st_mtime < min(3600, every_hours * 3600):
             return None  # a failed run retries hourly, not every check
-        retry.touch()
+        retry.touch(mode=0o600)
         out = {"backup": self.backup(started), "drill": drill(self.cfg)}
         if out["backup"]["ok"] and out["drill"]["ok"]:
-            stamp.touch()
+            stamp.touch(mode=0o600)
             retry.unlink(missing_ok=True)
         return out
 
@@ -1048,7 +1077,9 @@ def drill(cfg: Config) -> dict:
               "snapshot": snaps[-1].name if snaps else None, "snapshot_notes": snap_rows, "problems": problems,
               "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")}
     cfg.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with open(cfg.data_dir / "drill.log", "a", encoding="utf-8", errors="backslashreplace") as f:
+    log = os.open(cfg.data_dir / "drill.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0),
+                  0o600)
+    with open(log, "a", encoding="utf-8", errors="backslashreplace") as f:
         f.write(f"{result['at']} {'PASS' if result['ok'] else 'FAIL'} checked={checked} pending={pending} "
                 f"snapshot_notes={snap_rows} {' '.join('; '.join(problems).split())}\n")  # always one line
     return result

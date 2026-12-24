@@ -146,6 +146,11 @@ class Recorder:
     def _conn(self) -> sqlite3.Connection:
         if self._db is None:
             self.cfg.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # created private before SQLite opens it, so its -wal and -shm files get the same mode
+            try:
+                os.close(os.open(path(self.cfg), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            except OSError:
+                pass   # it exists, or SQLite reports the problem
             db = sqlite3.connect(path(self.cfg), isolation_level=None, check_same_thread=False, timeout=COUNT_WAIT)
             try:
                 db.execute("PRAGMA journal_mode=WAL")

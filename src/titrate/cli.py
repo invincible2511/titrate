@@ -195,11 +195,23 @@ def cmd_install(args: argparse.Namespace) -> int:
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
+    import os
     from pathlib import Path
 
     from . import project
 
     found = project.find_project(Path.cwd())
+    skipped = project.skipped_projects(Path.cwd())
+    for path, why in skipped:
+        print(f"titrate: not using {path}: {why}", file=sys.stderr)
+    here = Path.cwd() / project.PROJECT_FILE
+    if os.path.lexists(here) and not (found and project._same_file(found, here)):
+        # writing here would replace a file someone keeps, with every key the edit does not set lost
+        if not any(project._same_file(p, here) for p, _ in skipped):
+            print(f"titrate: not using {here}: it is your own settings file, not a project file", file=sys.stderr)
+        print(f"titrate: nothing changed; sync never reads or writes a {project.PROJECT_FILE} it does not use",
+              file=sys.stderr)
+        return 2
     root = found.parent if found else Path.cwd()
     changes: dict[str, list[str] | None] = {}
     if args.packs:

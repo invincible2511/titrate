@@ -124,6 +124,32 @@ def save_manifest(manifest: dict) -> None:
     write_atomic(path, json.dumps(manifest, indent=2))
 
 
+def parse_trusted(value) -> tuple[list[Path], list[str]]:
+    """(the folders of trusted_projects, a problem for each entry dropped). An entry must be an absolute folder and
+    not a drive or file system root, which would trust every folder; a network share's root (//nas/team) may be."""
+    if value is None:
+        return [], []
+    if not isinstance(value, list):
+        return [], ["trusted_projects must be a list of folders"]
+    folders, problems = [], []
+    for v in value[:256]:
+        p = Path(os.path.expanduser(v)) if isinstance(v, str) and v and v.isprintable() else None
+        if p is None or not p.is_absolute():
+            problems.append(f"trusted_projects: {v!r} is not an absolute folder")
+        elif p.parent == p and not p.drive.startswith("\\\\"):
+            problems.append(f"trusted_projects: {v!r} is a drive or file system root")
+        else:
+            folders.append(p)
+    return folders, problems
+
+
+def trusted_projects() -> tuple[list[Path], list[str]]:
+    """Folders from the user's own settings whose project files Titrate uses without checking who owns them, as
+    git's safe.directory does: a share or a WSL folder seen from Windows, where the owner cannot be confirmed. A
+    project file can never add one."""
+    return parse_trusted(load_settings().get("trusted_projects"))
+
+
 def chosen_packs() -> list[str] | None:
     """The packs picked at install, or None for every skill."""
     packs = load_settings().get("packs")

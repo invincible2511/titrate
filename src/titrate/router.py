@@ -202,16 +202,19 @@ def _fingerprint(files: list[Path]) -> str:
     return digest.hexdigest()[:16]
 
 
-def write_atomic(path: Path, text: str, newline: str | None = None) -> None:
+def write_atomic(path: Path, text: str, newline: str | None = None, private: bool = False) -> None:
     """Write via a temporary file and a rename, so a concurrent reader never sees half a file.
 
     A symlinked file (dotfile managers) is written through to its target, and the file's permissions are kept.
-    newline="" writes the line endings in text exactly as they are.
+    newline="" writes the line endings in text exactly as they are. private: a new file is readable by this user
+    only (POSIX mode 0600, set as the file is created, before any content is in it); Windows ignores it.
     """
     path = path.resolve() if path.is_symlink() else path
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(text, encoding="utf-8", newline=newline)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+        with open(os.open(tmp, flags, 0o600 if private else 0o666), "w", encoding="utf-8", newline=newline) as f:
+            f.write(text)
         if path.exists():
             os.chmod(tmp, path.stat().st_mode)
         os.replace(tmp, path)
@@ -241,7 +244,7 @@ def load_index(root: Path | None = None, cache: Path | None = None, packs: list[
         chosen = {s.name for s in skills if s.group in packs}
         index["docs"] = [d for d in index["docs"] if d["name"] in chosen]
     try:
-        cache.mkdir(parents=True, exist_ok=True)
+        cache.mkdir(mode=0o700, parents=True, exist_ok=True)   # the hook keeps its seen files here too
         write_atomic(path, json.dumps(index))
         for old in cache.glob("router-*.json"):
             # Indexes for other pack sets of the same skills stay, so projects with different packs never rebuild.

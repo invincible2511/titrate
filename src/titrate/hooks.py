@@ -37,8 +37,8 @@ def _remember(cache: Path, session: str, choose: Callable[[set[str]], list[str]]
     now = time.time()
     try:
         seen.update({n: now for n in chosen})
-        cache.mkdir(parents=True, exist_ok=True)
-        write_atomic(path, json.dumps(seen))
+        cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+        write_atomic(path, json.dumps(seen), private=True)   # with recall on, it names the notes shown
         for old in cache.glob("seen-*.json"):
             if now - old.stat().st_mtime > SEEN_DAYS * 86400:
                 old.unlink(missing_ok=True)

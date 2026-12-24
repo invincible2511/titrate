@@ -14,7 +14,7 @@ from ..config import SettingsError, load_settings, render_settings, settings_pat
 from ..router import display_path, write_atomic
 from . import namespaces as nsmod
 from .settings import Config, MemoryOff, load
-from .store import DiskFullError, LockedError, Store, drill, file_lock
+from .store import DiskFullError, LockedError, Store, drill, exposed, file_lock
 
 OFF = "memory is off; turn it on with: titrate memory on"
 READ_TEXT_LIMIT = 1_000_000
@@ -90,6 +90,7 @@ def _with_store(cfg: Config, action: str) -> dict:
                 return store.backup()
         store.refresh(force=True)
         free, warnings = store.disk_check()
+        warnings += [w for w in [exposed(cfg.data_dir)] if w]
         return {"read_only": not store.locked, "counts": store.counts(), "free_gb": round(free, 1),
                 "warnings": warnings, "recovered": store.recovered, **store.health()}
     finally:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from titrate import cli, config, doctor, hooks
+from titrate import cli, config, doctor, hooks, owner
 from titrate.memory import namespaces as nsmod
 from titrate.memory import recall
 from titrate.memory.api import Memory
@@ -60,7 +60,7 @@ def background(c, n=60):
 @pytest.fixture
 def mine(monkeypatch):
     """Parsing tests must not depend on who runs them: an elevated Windows runner owns files as Administrators."""
-    monkeypatch.setattr(nsmod, "_owner_is_me", lambda p: True)
+    monkeypatch.setattr(owner, "owner_is_me", lambda p: True)
 
 
 def no_git_vars(monkeypatch):
@@ -322,21 +322,37 @@ def test_a_git_folder_planted_at_the_home_folder_or_a_root_is_never_read(tmp_pat
 def test_a_git_folder_another_user_owns_goes_to_git(tmp_path, git_repo, monkeypatch):
     no_git_vars(monkeypatch)
     r = nsmod.project_dir(git_repo(tmp_path / "r", "git@github.com:o/r.git"))
-    monkeypatch.setattr(nsmod, "_owner_is_me", lambda p: True)
+    monkeypatch.setattr(owner, "owner_is_me", lambda p: True)
     assert nsmod.local_key(r) == "github.com/o/r"
-    monkeypatch.setattr(nsmod, "_owner_is_me", lambda p: Path(p) != r)
+    monkeypatch.setattr(owner, "owner_is_me", lambda p: Path(p) != r)
     assert nsmod.local_key(r) is None
-    monkeypatch.setattr(nsmod, "_owner_is_me", lambda p: Path(p) != r / ".git")
+    monkeypatch.setattr(owner, "owner_is_me", lambda p: Path(p) != r / ".git")
     assert nsmod.local_key(r) is None
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no POSIX file modes")
+def test_the_cache_folder_and_seen_files_with_note_ids_are_private(tmp_path):
+    from titrate.router import load_index
+
+    old = os.umask(0o022)   # the common default, under which new files are readable by everyone
+    try:
+        cache = tmp_path / "cache" / "titrate"
+        hooks._remember(cache, "s", lambda seen: [hooks.MEMORY_SEEN + "global/2026-01-01-kafka-lag.md"])
+        assert cache.stat().st_mode & 0o777 == 0o700
+        assert [p.stat().st_mode & 0o777 for p in cache.glob("seen-*.json")] == [0o600]
+        load_index(cache=tmp_path / "router-first")   # whichever creates the folder first, it is private
+        assert (tmp_path / "router-first").stat().st_mode & 0o777 == 0o700
+    finally:
+        os.umask(old)
 
 
 def test_the_owner_check_on_posix(tmp_path, monkeypatch):
     if os.name == "nt":
         pytest.skip("POSIX owners")
-    assert nsmod._owned(tmp_path)
+    assert owner.owned(tmp_path)
     uid = os.getuid()
-    monkeypatch.setattr(nsmod.os, "getuid", lambda: uid + 1)
-    assert not nsmod._owned(tmp_path)
+    monkeypatch.setattr(owner.os, "getuid", lambda: uid + 1)
+    assert not owner.owned(tmp_path)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows owners")
@@ -344,13 +360,13 @@ def test_the_owner_check_on_windows_matches_git_for_windows(tmp_path):
     import ctypes
 
     # a folder this process created: owned by the user, or by Administrators when elevated; both count
-    assert nsmod._windows_owner_is_me(tmp_path)
-    assert not nsmod._windows_owner_is_me(Path(os.environ["SystemRoot"]))   # TrustedInstaller
+    assert owner.windows_owner_is_me(tmp_path)
+    assert not owner.windows_owner_is_me(Path(os.environ["SystemRoot"]))   # TrustedInstaller
     sid = ctypes.create_string_buffer(68)
     for kind, expected in ((26, bool(ctypes.windll.shell32.IsUserAnAdmin())), (22, False)):  # Administrators, SYSTEM
         size = ctypes.c_ulong(len(sid))
         assert ctypes.windll.advapi32.CreateWellKnownSid(kind, None, sid, ctypes.byref(size))
-        assert nsmod._windows_sid_is_me(sid) is expected
+        assert owner.windows_sid_is_me(sid) is expected
 
 
 @pytest.mark.skipif(os.name == "nt", reason="no FIFOs or /dev/zero on Windows")

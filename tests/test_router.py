@@ -263,3 +263,23 @@ def test_hook_fails_open(monkeypatch, tmp_path):
 
     monkeypatch.setattr(hooks, "load_index", boom)
     assert hooks.claude_code(json.dumps({"prompt": "anything", "session_id": "s"}), cache=tmp_path) == ""
+
+
+def test_write_atomic_keeps_line_endings_and_creates_private_files_private(tmp_path):
+    path = tmp_path / "seen.json"
+    router.write_atomic(path, "a\nb\r\n", newline="", private=True)
+    assert path.read_bytes() == b"a\nb\r\n"
+    router.write_atomic(path, "a\n")
+    assert path.read_bytes() == b"a" + os.linesep.encode()
+    if os.name == "nt":
+        return
+    old = os.umask(0o022)
+    try:
+        assert path.stat().st_mode & 0o777 == 0o600   # a later write keeps the mode
+        path.unlink()
+        router.write_atomic(path, "{}")
+        assert path.stat().st_mode & 0o777 == 0o644
+        router.write_atomic(path, "{}", private=True)
+        assert path.stat().st_mode & 0o777 == 0o644   # an existing file's mode is the user's to change
+    finally:
+        os.umask(old)

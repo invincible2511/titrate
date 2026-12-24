@@ -6,6 +6,7 @@ How Titrate works and why it is built this way.
 - [How accuracy is measured](accuracy.md): trigger cases, a held-out set, and the numbers
 - [Token costs](tokens.md): what each way of using skills costs, and why Titrate stays lean
 - [Privacy and your data](privacy-and-data.md): what stays on your machine and what happens to it
+- [Memory security model](security-model.md): what memory stores, who can reach it, and what Titrate defends against
 
 ## Principles
 

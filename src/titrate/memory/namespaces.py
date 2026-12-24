@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import fnmatch
-import functools
 import os
 import re
 import stat
 from pathlib import Path
 
+from .. import owner
 from . import team
 from .settings import GLOBAL, Config
 
@@ -87,81 +87,6 @@ def _small_text(path: Path) -> str | None:
         return None
 
 
-@functools.cache
-def _windows_api():
-    import ctypes
-    from ctypes import wintypes
-
-    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    advapi.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD,
-                                             ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.c_void_p,
-                                             ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
-    advapi.GetNamedSecurityInfoW.restype = wintypes.DWORD
-    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-    advapi.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
-                                           ctypes.POINTER(wintypes.DWORD)]
-    advapi.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    advapi.IsWellKnownSid.argtypes = [ctypes.c_void_p, ctypes.c_int]
-    advapi.CheckTokenMembership.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL)]
-    kernel.GetCurrentProcess.restype = wintypes.HANDLE
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel.LocalFree.argtypes = [ctypes.c_void_p]
-    return ctypes, wintypes, advapi, kernel
-
-
-def _windows_owner_is_me(path: Path) -> bool:
-    ctypes, _, advapi, kernel = _windows_api()
-    owner, sd = ctypes.c_void_p(), ctypes.c_void_p()
-    # SE_FILE_OBJECT = 1, OWNER_SECURITY_INFORMATION = 1
-    if advapi.GetNamedSecurityInfoW(str(path), 1, 1, ctypes.byref(owner), None, None, None, ctypes.byref(sd)):
-        return False
-    try:
-        return bool(owner) and _windows_sid_is_me(owner)   # FAT, exFAT and some network shares record no owner
-    finally:
-        kernel.LocalFree(sd)   # owner points into sd
-
-
-def _windows_sid_is_me(sid) -> bool:
-    """The SID is this user's, or the Administrators group while this process runs elevated, as Git for Windows
-    decides: an elevated session (a CI runner, an admin shell) creates files owned by Administrators."""
-    ctypes, wintypes, advapi, kernel = _windows_api()
-    token = wintypes.HANDLE()
-    try:
-        if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
-            return False
-        size = wintypes.DWORD()
-        advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # TokenUser: asks for the size
-        buf = ctypes.create_string_buffer(size.value)
-        if not advapi.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)):
-            return False
-        me = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]  # TOKEN_USER starts with the user's SID pointer
-        if advapi.EqualSid(sid, me):
-            return True
-    finally:
-        if token:
-            kernel.CloseHandle(token)
-    member = wintypes.BOOL()
-    # WinBuiltinAdministratorsSid = 26; a filtered (not elevated) token holds the group deny-only, so not a member
-    return bool(advapi.IsWellKnownSid(sid, 26) and advapi.CheckTokenMembership(None, sid, ctypes.byref(member))
-                and member.value)
-
-
-def _owner_is_me(path: Path) -> bool:
-    if os.name == "nt":
-        return _windows_owner_is_me(path)
-    return os.stat(path).st_uid == os.getuid()
-
-
-def _owned(*paths: Path) -> bool:
-    """Every path is owned by this user (on Windows also by Administrators while elevated), as git's safe.directory
-    check wants; git itself accepts a few more cases (safe.directory), which then go to git."""
-    try:
-        return all(_owner_is_me(p) for p in paths)
-    except (OSError, AttributeError, ValueError):
-        return False
-
-
 def _gitdir(dot: Path) -> tuple[Path, Path] | None:
     """(gitdir, commondir) of a .git folder or of a worktree's or submodule's .git file; None when unsure."""
     if dot.is_dir():
@@ -232,7 +157,7 @@ def local_key(d: Path) -> str | None:
             if boundary:
                 return None
             dirs = _gitdir(dot)
-            if dirs is None or not _owned(top, dot, *dirs):
+            if dirs is None or not owner.owned(top, dot, *dirs):
                 return None
             text = _small_text(dirs[1] / "config")
             found = _origin(text) if text is not None else None

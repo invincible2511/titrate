@@ -77,6 +77,7 @@ nav:
       - How accuracy is measured: concepts/accuracy.md
       - Token costs: concepts/tokens.md
       - Privacy and your data: concepts/privacy-and-data.md
+      - Memory security model: concepts/security-model.md
   - Project:
       - project/index.md
       - Changelog: project/changelog.md

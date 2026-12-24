@@ -65,3 +65,11 @@ def store_for(make_cfg):
             s.close()
         except Exception:
             pass
+
+
+@pytest.fixture(autouse=True)
+def fresh_project_checks(monkeypatch):
+    # tests change owners, homes and settings between calls; the hook's short memory of checks must not hide that
+    from titrate import project
+
+    monkeypatch.setattr(project, "VERDICT_SECONDS", 0)

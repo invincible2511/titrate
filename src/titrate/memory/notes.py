@@ -138,12 +138,26 @@ def slug(title: str) -> str:
     return s[:60].rstrip("-") or "note"
 
 
+def _private_dirs(directory: Path) -> None:
+    """mkdir -p giving every folder it creates mode 0700 (mkdir's own mode covers only the last); Windows ignores
+    the mode, as folders there take their parent's ACL."""
+    missing = []
+    while not directory.is_dir() and directory.parent != directory:
+        missing.append(directory)
+        directory = directory.parent
+    for d in reversed(missing):
+        d.mkdir(mode=0o700, exist_ok=True)
+
+
 def _durable_tmp(directory: Path, data: bytes | None = None, src: Path | None = None, root: Path | None = None) -> Path:
     """A fully fsynced hidden temp file in `directory`, uniquely named so threads and processes never share one.
     With `root`, folders are created only below it, never the root itself (an unmounted target must fail)."""
     if root is not None and not root.is_dir():
         raise FileNotFoundError(f"{root} does not exist (not mounted?)")
-    directory.mkdir(parents=True, exist_ok=True)
+    if root is None:
+        directory.mkdir(parents=True, exist_ok=True)
+    else:
+        _private_dirs(directory)   # below a backup root: folders of copies of the notes
     fd, name = tempfile.mkstemp(dir=directory, prefix=TMP_PREFIX, suffix=".tmp")
     tmp = Path(name)
     try:
