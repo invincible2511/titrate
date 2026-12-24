@@ -4,7 +4,7 @@ Claude Code can use Titrate in two ways. You can use both.
 
 | | What it does | Standing cost |
 |---|---|---|
-| **Router hook** | On each request, Burette suggests a skill when one clearly fits | 0 tokens, about 40 per suggestion |
+| **Router hook** | On each request, Burette suggests a skill when one clearly fits, and with [memory](use-memory.md) on, points to notes that clearly match | 0 tokens, about 40 per suggestion |
 | **MCP tools** | Claude can search for a skill and read it when it thinks one would help | about 300 tokens |
 
 ## As a Claude Code plugin
@@ -71,6 +71,8 @@ The command runs directly, without a shell, which avoids quoting problems on Win
 ```
 
 At most two skills are suggested for a request, and each skill at most once per session (Claude Code sends a session id with every request). When nothing fits, the hook adds nothing.
+
+With [memory](use-memory.md) on, the same hook also points to up to three of your notes that clearly match the request, each at most once per session; see [Recall in Claude Code](use-memory.md#recall-in-claude-code). `titrate memory recall off` stops that and keeps the skill suggestions.
 
 ## Setting it up by hand
 

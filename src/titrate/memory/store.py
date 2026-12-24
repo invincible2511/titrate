@@ -11,16 +11,15 @@ import errno
 import hashlib
 import json
 import os
-import re
 import shutil
 import sqlite3
 import tempfile
 import threading
 import time
-from collections import defaultdict
 from pathlib import Path
 
 from . import notes
+from .query import fts_query, hidden_rule, in_list
 from .settings import GLOBAL, SKIP_DIRS, Config, Exclude, safe_name, shown, source_key
 
 SCHEMA_VERSION = 4
@@ -39,7 +38,6 @@ INDEX_META_SQL = "CREATE TABLE IF NOT EXISTS index_meta(key TEXT PRIMARY KEY, va
 # CANTOPEN only while the files look usable (see _files_usable); otherwise it is permanent and the index is rebuilt.
 TRANSIENT_ERRORS = {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR,
                     sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_NOMEM}
-CONTRACTION_ENDINGS = frozenset({"s", "re", "ve", "ll", "d", "m"})
 
 
 class DiskFullError(RuntimeError):
@@ -156,35 +154,9 @@ def backup_path(cfg: Config, ns: str, src: Path, rel: str) -> Path:
     return cfg.backup_dir / "notes" / safe_name(ns) / source_key(src) / rel
 
 
-# Filler words in symptom-style questions match almost every note and drown the real terms. Negations, ordering
-# words, SQL/tech keywords and short words that are often names stay searchable.
-STOP = frozenset(
-    "an and are at be but by can could did does for had has have how me my of or our should so that the their them"
-    " there these they this to was we were what which who why would you your".split())
-
 # bm25 is negative (lower is better), so scaling it up lifts notes with a front-matter description: they were
 # curated on purpose. Kept small so a dedicated uncurated note still beats a curated one that only mentions the term.
 CURATED_BOOST = 2.0
-
-
-def query_words(text: str) -> list[str]:
-    words = re.findall(r"\w+(?:['\u2018\u2019]\w+)?", text, re.U)
-
-    def term(w: str) -> str | None:
-        stem, _, tail = w.replace("\u2018", "'").replace("\u2019", "'").partition("'")
-        if tail and tail.lower() not in CONTRACTION_ENDINGS:
-            return w  # a negation (can't) or a name (O'Reilly, l'index): one phrase term, "can't" -> "can" "t"
-        # a possessive or contraction searches as its stem (Kafka's -> Kafka); upper case is an acronym
-        return stem if stem.lower() not in STOP or stem.isupper() else None
-
-    return [t for t in map(term, words) if t] or words
-
-
-def fts_query(text: str, mode: str) -> str | None:
-    words = query_words(text)
-    if not words:
-        return None
-    return (" OR " if mode == "or" else " ").join(f'"{w}"' for w in words)
 
 
 def _sha(p: Path) -> bytes:
@@ -507,33 +479,12 @@ class Store:
         return self._safe_refresh(force)
 
     # --- reading ----------------------------------------------------------------------------
-    @staticmethod
-    def _in(namespaces: list[str]) -> str:
-        return ",".join("?" * len(namespaces))
-
-    def _hidden_rule(self, namespaces: list[str]):
-        """Exact ids are superseded from any visible note; stems and titles only from a note in the same namespace."""
-        by_id: dict[str, set[str]] = defaultdict(set)
-        by_name: dict[tuple[str, str], set[str]] = defaultdict(set)
-        q = f"SELECT id, ns, supersedes FROM notes WHERE supersedes != '' AND ns IN ({self._in(namespaces)})"
-        for sid, sns, sup in self.db.execute(q, namespaces):
-            for t in sup.split("\n"):
-                if t:
-                    by_id[t].add(sid)
-                    by_name[(sns, t)].add(sid)
-
-        def hidden(nid: str, ns: str, stem: str, title: str) -> bool:
-            by = by_id.get(nid, set()) | by_name.get((ns, stem), set()) | by_name.get((ns, title), set())
-            return bool(by - {nid})  # a note never hides itself
-
-        return hidden
-
     def search(self, query: str, namespaces: list[str], limit: int = 10, type_: str | None = None,
                include_superseded: bool = False, with_modified: bool = False) -> list[dict]:
         self._safe_refresh()
         limit = max(1, min(int(limit), 50))
         with self._mu:
-            hidden = (lambda *a: False) if include_superseded else self._hidden_rule(namespaces)
+            hidden = (lambda *a: False) if include_superseded else hidden_rule(self.db, namespaces)
             for mode in ("and", "or"):
                 q = fts_query(query, mode)
                 if not q:
@@ -543,7 +494,7 @@ class Store:
                     " snippet(notes_fts, -1, '[', ']', ' ... ', 16), bm25(notes_fts, 5.0, 3.0, 1.0, 2.0)"
                     f" * (CASE WHEN n.description IS NULL THEN 1.0 ELSE {CURATED_BOOST} END) AS r"
                     " FROM notes_fts JOIN notes n ON n.rowid = notes_fts.rowid"
-                    f" WHERE notes_fts MATCH ? AND n.ns IN ({self._in(namespaces)})"
+                    f" WHERE notes_fts MATCH ? AND n.ns IN ({in_list(namespaces)})"
                     + (" AND COALESCE(n.type, '') = ?" if type_ is not None else "") + " ORDER BY r LIMIT ?"
                 )
                 args = [q, *namespaces] + ([type_] if type_ is not None else []) + [limit * 3]
@@ -566,7 +517,7 @@ class Store:
         with self._mu:
             row = self.db.execute(
                 "SELECT ns, path, title, type, owner, date, supersedes, mtime_ns FROM notes WHERE id=? AND ns IN"
-                f" ({self._in(namespaces)})", (nid, *namespaces)).fetchone()
+                f" ({in_list(namespaces)})", (nid, *namespaces)).fetchone()
         if not row:
             raise LookupError("note not found (unknown id, or not visible from this project)")
         ns, path, title, typ, owner, date, sup, mtime_ns = row
@@ -593,8 +544,8 @@ class Store:
         limit = max(1, min(int(limit), 200))
         offset = max(0, int(offset))
         with self._mu:
-            hidden = (lambda *a: False) if include_superseded else self._hidden_rule(namespaces)
-            sql = (f"SELECT id, ns, title, type, date, stem, mtime_ns FROM notes WHERE ns IN ({self._in(namespaces)})"
+            hidden = (lambda *a: False) if include_superseded else hidden_rule(self.db, namespaces)
+            sql = (f"SELECT id, ns, title, type, date, stem, mtime_ns FROM notes WHERE ns IN ({in_list(namespaces)})"
                    + (" AND COALESCE(type,'') = ?" if type_ is not None else "")
                    + " ORDER BY mtime_ns DESC, id")
             args = [*namespaces] + ([type_] if type_ is not None else [])
@@ -621,14 +572,14 @@ class Store:
             if namespaces is None:
                 return dict(self.db.execute("SELECT ns, count(*) FROM notes GROUP BY ns"))
             return dict(self.db.execute(
-                f"SELECT ns, count(*) FROM notes WHERE ns IN ({self._in(namespaces)}) GROUP BY ns", namespaces))
+                f"SELECT ns, count(*) FROM notes WHERE ns IN ({in_list(namespaces)}) GROUP BY ns", namespaces))
 
     def types(self, namespaces: list[str] | None = None) -> dict[str, int]:
         """Notes without a `type` in front matter have a NULL column; notes.py never defaults it to 'note'."""
         with self._mu:
             sql = "SELECT COALESCE(type, ''), count(*) FROM notes"
             if namespaces is not None:
-                sql += f" WHERE ns IN ({self._in(namespaces)})"
+                sql += f" WHERE ns IN ({in_list(namespaces)})"
             sql += " GROUP BY COALESCE(type, '')"
             return dict(self.db.execute(sql, namespaces or ()).fetchall())
 

@@ -128,11 +128,12 @@ class Project:
 
 class Config:
     def __init__(self, data_dir: Path, backup_dir: Path | None = None, projects: dict[str, Project] | None = None,
-                 enabled: bool = False, min_free_gb: float = 5.0, warn_free_gb: float = 15.0,
+                 enabled: bool = False, recall: bool = True, min_free_gb: float = 5.0, warn_free_gb: float = 15.0,
                  snapshot_keep_days: int = 30, refresh_seconds: float = 30.0, backup_every_hours: float = 24.0,
                  disk_paths: list[Path] | None = None) -> None:
         self.data_dir, self.backup_dir, self.projects = data_dir, backup_dir, projects or {}
         self.enabled = enabled
+        self.recall = recall  # note pointers in the Claude Code hook; only while enabled
         self.min_free_gb, self.warn_free_gb = min_free_gb, warn_free_gb
         self.snapshot_keep_days, self.refresh_seconds = snapshot_keep_days, refresh_seconds
         self.backup_every_hours = backup_every_hours
@@ -357,13 +358,15 @@ def load(settings: dict | None = None) -> Config:
     for key in ("data_dir", "backup_dir"):
         if key in raw and not isinstance(raw[key], str):
             raise ValueError(f"memory.{key} must be a string")
-    if not isinstance(raw.get("enabled", False), bool):
-        raise ValueError("memory.enabled must be true or false")
+    for key, default in (("enabled", False), ("recall", True)):
+        if not isinstance(raw.get(key, default), bool):
+            raise ValueError(f"memory.{key} must be true or false")
     return Config(
         data_dir=_path(raw["data_dir"]) if raw.get("data_dir") else default_data_dir().resolve(),
         backup_dir=_path(raw["backup_dir"]) if raw.get("backup_dir") else None,
         projects=projects,
         enabled=raw.get("enabled", False),
+        recall=raw.get("recall", True),
         min_free_gb=number("min_free_gb", 5),
         warn_free_gb=number("warn_free_gb", 15),
         snapshot_keep_days=number("snapshot_keep_days", 30, int),

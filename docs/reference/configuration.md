@@ -25,7 +25,7 @@ mcp = true
 | `mcp` | Whether MCP server entries were chosen at install. |
 | `[memory]` | Your notes, off by default; see [Memory](#memory). |
 
-You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it. `titrate install` writes the whole file again, so comments in it are not kept; `titrate memory on` and `off` change only the `enabled` line and keep everything else.
+You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it. `titrate install` writes the whole file again, so comments in it are not kept; `titrate memory on` and `off` change only the `enabled` line, and `titrate memory recall on` and `off` only the `recall` line, keeping everything else.
 
 ## The project file
 
@@ -46,7 +46,7 @@ Titrate finds the file by looking in the current folder and then in each folder 
 
 ## Memory
 
-[Memory](../how-to/use-memory.md) is off by default. Its settings live in the same settings file, in a `[memory]` table and one `[memory.projects.<name>]` table per project. `titrate memory on` and `off` change `enabled` for you; everything else is optional.
+[Memory](../how-to/use-memory.md) is off by default. Its settings live in the same settings file, in a `[memory]` table and one `[memory.projects.<name>]` table per project. `titrate memory on` and `off` change `enabled` for you, and `titrate memory recall on` and `off` change `recall`; everything else is optional.
 
 ```toml
 [memory]
@@ -66,6 +66,7 @@ exclude = ["**/drafts/**", "**/backup-*/**"]
 | Key under `[memory]` | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | Whether memory is on. |
+| `recall` | `true` | Whether the Claude Code hook points to notes that clearly match a prompt, while memory is on; see [Recall in Claude Code](../how-to/use-memory.md#recall-in-claude-code). |
 | `data_dir` | `memory` next to `titrate.toml` | Where `notes/` and the search index (`index.db`) live. Use a local disk: SQLite fails on network shares and is fragile on `/mnt/c` from WSL. |
 | `backup_dir` | none | Where `titrate memory backup` copies every note and a snapshot of the index. It must already exist; Titrate never creates it. |
 | `min_free_gb` | `5` | A note is not written below this much free space on its disk, nor a backup on the backup or index disk. |

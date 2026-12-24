@@ -337,9 +337,11 @@ class _Parser(argparse.ArgumentParser):
 def _add_memory(sub) -> None:
     memory = sub.add_parser("memory", help="your own notes, searchable on this machine (off by default)")
     actions = memory.add_subparsers(dest="memory_command", metavar="action", required=True, parser_class=_Parser,
-                                    help="on, off, where, check, rebuild, backup, drill, read or import")
+                                    help="on, off, recall, where, check, rebuild, backup, drill, read or import")
     actions.add_parser("on", help="turn memory on")
     actions.add_parser("off", help="turn memory off; your notes stay where they are")
+    recall = actions.add_parser("recall", help="turn note pointers in the Claude Code hook on or off (on by default)")
+    recall.add_argument("state", choices=["on", "off"], help="on or off")
     where = actions.add_parser("where", help="the namespace a folder's notes belong to")
     where.add_argument("dir", nargs="?", default=".", help="the folder (default: this one)")
     actions.add_parser("check", help="integrity check, note counts and free space")

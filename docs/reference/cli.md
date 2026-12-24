@@ -19,7 +19,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 
 ## titrate list
 
-List the skills that ship with titrate.
+List the skills that ship with Titrate.
 
 ```text
 titrate list [-h] [--role ROLE] [--json]
@@ -46,7 +46,7 @@ titrate route [-h] [--candidates] [--json] prompt [prompt ...]
 
 ## titrate hook
 
-Run as an ai tool hook (reads the event from stdin).
+Run as an AI tool hook (reads the event from stdin).
 
 ```text
 titrate hook [-h] {claude-code}
@@ -58,7 +58,7 @@ titrate hook [-h] {claude-code}
 
 ## titrate mcp
 
-Run as an mcp server over stdio: find_skill, get_skill, and memory when it is on.
+Run as an MCP server over stdio: find_skill, get_skill, and memory when it is on.
 
 ```text
 titrate mcp [-h] [--http [[HOST:]PORT]]
@@ -70,7 +70,7 @@ titrate mcp [-h] [--http [[HOST:]PORT]]
 
 ## titrate doctor
 
-Show token costs, ai tools found and where titrate is connected.
+Show token costs, AI tools found and where Titrate is connected.
 
 ```text
 titrate doctor [-h] [--budget BUDGET] [--json]
@@ -83,7 +83,7 @@ titrate doctor [-h] [--budget BUDGET] [--json]
 
 ## titrate setup
 
-Guided setup: choose skills and connect your ai tools.
+Guided setup: choose skills and connect your AI tools.
 
 ```text
 titrate setup [-h]
@@ -91,7 +91,7 @@ titrate setup [-h]
 
 ## titrate install
 
-Connect titrate to the ai tools found on this machine.
+Connect Titrate to the AI tools found on this machine.
 
 ```text
 titrate install [-h] [--no-hook] [--no-mcp] [--packs PACKS] [--exe EXE] [--dry-run] [--yes]
@@ -123,7 +123,7 @@ titrate sync [-h] [--packs PACKS] [--rules RULES] [--check] [--dry-run]
 
 ## titrate uninstall
 
-Remove titrate from your ai tools; keep or delete your data.
+Remove Titrate from your AI tools; keep or delete your data.
 
 ```text
 titrate uninstall [-h] [--keep-data | --delete-data] [--delete-notes] [--yes]
@@ -146,7 +146,7 @@ titrate memory [-h] action ...
 
 | Option | Meaning |
 |---|---|
-| `action` | on, off, where, check, rebuild, backup, drill, read or import |
+| `action` | on, off, recall, where, check, rebuild, backup, drill, read or import |
 
 ### titrate memory on
 
@@ -163,6 +163,18 @@ Turn memory off; your notes stay where they are.
 ```text
 titrate memory off [-h]
 ```
+
+### titrate memory recall
+
+Turn note pointers in the Claude Code hook on or off (on by default).
+
+```text
+titrate memory recall [-h] {on,off}
+```
+
+| Option | Meaning |
+|---|---|
+| `state` | on or off |
 
 ### titrate memory where
 
@@ -222,7 +234,7 @@ titrate memory import [-h] path
 
 ### titrate memory read
 
-Read-only json view of the notes (works beside a running server).
+Read-only JSON view of the notes (works beside a running server).
 
 ```text
 titrate memory read [-h] {meta,list,search,get} ...

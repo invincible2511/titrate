@@ -18,6 +18,9 @@ from .skills import content_root, discover, terse_forms
 
 CHARS_PER_TOKEN = 4
 HOOK_POINTER_TOKENS = 40   # one "[skills] name: summary. Read <path>" line, only on requests that need a skill
+# a typical note pointer: a project note (their ids are the longest) with a 24-character title
+MEMORY_SAMPLE = ("github%2Ecom%2Fyou%2Fapp:github2Ecom2Fyou2Fapp-227701d59d/kafka-client-version.md",
+                 "Pin Kafka clients to 3.7", "2026-01-01")
 MAX_CONFIG_BYTES = 5 * 1024 * 1024
 
 
@@ -214,6 +217,11 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "router hook (standing)": 0,
         "router hook (per hint)": HOOK_POINTER_TOKENS,
     }
+    if memory.get("recall"):
+        from .hooks import MEMORY_NOTICE, memory_line
+
+        costs["memory recall (per note)"] = tokens(memory_line(*MEMORY_SAMPLE))
+        costs["memory recall (notice)"] = tokens(MEMORY_NOTICE)
     if mcp is not None:
         costs["MCP tools (standing)"] = mcp
     data = {
@@ -250,10 +258,15 @@ def _memory_state(m: dict) -> str:
         return "Memory: off (turn it on with: titrate memory on)"
     where = display_path(m["data_dir"])
     if m["index"] == "ok":
-        return f"Memory: on, {m['notes']:,} note{'s' * (m['notes'] != 1)} in {where}, index ok"
+        return f"Memory: on, {m['notes']:,} note{'s' * (m['notes'] != 1)} in {where}, index ok, {_recall(m)}"
     if m["index"] == "missing":
-        return f"Memory: on, in {where}, index not built yet (titrate memory rebuild)"
-    return f"Memory: on, in {where}, index {m['index']}; it is rebuilt from the notes when memory next opens"
+        return f"Memory: on, in {where}, index not built yet (titrate memory rebuild), {_recall(m)}"
+    return (f"Memory: on, in {where}, index {m['index']}; it is rebuilt from the notes when memory next opens,"
+            f" {_recall(m)}")
+
+
+def _recall(m: dict) -> str:
+    return "recall on" if m.get("recall") else "recall off (titrate memory recall on)"
 
 
 def render(data: dict) -> str:

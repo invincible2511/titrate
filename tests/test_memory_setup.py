@@ -187,7 +187,7 @@ def test_doctor_shows_notes_folder_and_index_health(make_cfg):
     s.write(GLOBAL, "Two", "wombat", {})
     s.close()
     line = doctor.render_memory(doctor.memory_report())
-    assert line.startswith("Memory: on, 2 notes in ") and line.endswith(", index ok")
+    assert line.startswith("Memory: on, 2 notes in ") and line.endswith(", index ok, recall on")
     cfg.db_path.write_bytes(b"not a database" * 100)
     for suffix in ("-wal", "-shm"):
         (cfg.data_dir / f"index.db{suffix}").unlink(missing_ok=True)
@@ -204,8 +204,9 @@ def test_doctor_reports_bad_memory_settings_without_failing(tmp_path, monkeypatc
     assert "Memory: settings not readable" in doctor.render(data)
 
 
-def test_the_hook_never_loads_memory_or_sqlite(make_cfg):
-    make_cfg()  # memory on: the hook must still not touch it until it is wired in on purpose
+@pytest.mark.parametrize("extra, enabled", [("", False), ("recall = false\n", True)])
+def test_the_hook_never_loads_memory_or_sqlite_when_memory_or_recall_is_off(make_cfg, extra, enabled):
+    make_cfg(extra, enabled=enabled)
     event = json.dumps({"prompt": "write unit tests for my parser", "session_id": "s", "cwd": os.getcwd()})
     code = ("import io, sys\nfrom titrate import cli\nsys.stdin = io.StringIO(sys.argv[1])\n"
             "cli.main(['hook', 'claude-code'])\n"

@@ -391,8 +391,9 @@ def import_notes(cfg: Config, source: str | Path) -> dict:
 
 
 def overview(cfg: Config) -> dict:
-    """On or off, note count and index health, for doctor. Opens the index read only; never fails."""
-    out = {"enabled": cfg.enabled, "data_dir": str(cfg.data_dir), "notes": None, "index": "missing"}
+    """On or off, recall, note count and index health, for doctor. Opens the index read only; never fails."""
+    out = {"enabled": cfg.enabled, "recall": cfg.enabled and cfg.recall, "data_dir": str(cfg.data_dir), "notes": None,
+           "index": "missing"}
     if not cfg.enabled:
         return out
     try:

@@ -43,6 +43,8 @@ def run(args: argparse.Namespace) -> int:
     action = args.memory_command
     if action in ("on", "off"):
         return turn(action == "on")
+    if action == "recall":
+        return recall(args.state == "on")
     if action == "read":
         return read(args)
     try:
@@ -93,40 +95,41 @@ def _with_store(cfg: Config, action: str) -> dict:
 
 
 _TABLE = re.compile(r"\s*\[\s*memory\s*\]\s*(#.*)?")
-_ENABLED = re.compile(r"(\s*enabled\s*=\s*)(true|false)(\s*(?:#.*)?)")
 
 
-def set_enabled(text: str | None, on: bool) -> str:
-    """titrate.toml with memory.enabled set and every other byte kept, comments and line endings included.
-    Raises ValueError when that cannot be done safely, such as memory set with dotted keys or an inline table."""
+def set_flag(text: str | None, key: str, on: bool) -> str:
+    """titrate.toml with memory.<key> set to true or false and every other byte kept, comments and line endings
+    included. Raises ValueError when that cannot be done safely, such as memory set with dotted keys or an inline
+    table."""
     value = "true" if on else "false"
     if not text:
-        return render_settings({"memory": {"enabled": on}})
+        return render_settings({"memory": {key: on}})
+    line_re = re.compile(rf"(\s*{key}\s*=\s*)(true|false)(\s*(?:#.*)?)")
     nl = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines(keepends=True)
     start = next((i for i, line in enumerate(lines) if _TABLE.fullmatch(line.rstrip("\r\n"))), None)
     if start is None:
-        new = text + ("" if text.endswith("\n") else nl) + f"{nl}[memory]{nl}enabled = {value}{nl}"
+        new = text + ("" if text.endswith("\n") else nl) + f"{nl}[memory]{nl}{key} = {value}{nl}"
     else:
         end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
-        hit = next((i for i in range(start + 1, end) if _ENABLED.fullmatch(lines[i].rstrip("\r\n"))), None)
+        hit = next((i for i in range(start + 1, end) if line_re.fullmatch(lines[i].rstrip("\r\n"))), None)
         if hit is None:
             if not lines[start].endswith("\n"):
                 lines[start] += nl
-            lines.insert(start + 1, f"enabled = {value}{nl}")
+            lines.insert(start + 1, f"{key} = {value}{nl}")
         else:
             body = lines[hit].rstrip("\r\n")
-            m = _ENABLED.fullmatch(body)
+            m = line_re.fullmatch(body)
             lines[hit] = m[1] + value + m[3] + lines[hit][len(body):]
         new = "".join(lines)
     old = tomllib.loads(text)
-    expected = {**old, "memory": {**old.get("memory", {}), "enabled": on}}
+    expected = {**old, "memory": {**old.get("memory", {}), key: on}}
     try:
         same = tomllib.loads(new) == expected
     except tomllib.TOMLDecodeError:
         same = False
     if not same:
-        raise ValueError(f"could not change only the enabled line; edit it by hand: enabled = {value} under [memory]")
+        raise ValueError(f"could not change only the {key} line; edit it by hand: {key} = {value} under [memory]")
     return new
 
 
@@ -142,7 +145,7 @@ def turn(on: bool) -> int:
         if memory.get("enabled", False) is not on:
             text = path.read_bytes().decode("utf-8") if path.exists() else None
             try:
-                new = set_enabled(text, on)
+                new = set_flag(text, "enabled", on)
             except ValueError as exc:
                 return _fail(f"{path}: {exc}", 2)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -173,6 +176,34 @@ def turn(on: bool) -> int:
     print(f"Memory is on: {'' if count is None else f'{count} notes '}in {display_path(cfg.data_dir)}.")
     print("Notes are Markdown files on this machine; nothing is sent anywhere.")
     print("To bring notes from knowledge-mcp: titrate memory import <its data folder>")
+    if cfg.recall:
+        print("The Claude Code hook now points to notes that match a prompt; to stop it: titrate memory recall off")
+    return 0
+
+
+def recall(on: bool) -> int:
+    """Note pointers in the Claude Code hook, changing only the recall line like turn does with enabled."""
+    path = settings_path()
+    try:
+        memory = load_settings(strict=True).get("memory", {})
+        if not isinstance(memory, dict):
+            raise ValueError("memory must be a table: [memory]")
+        if memory.get("recall", True) is not on:
+            text = path.read_bytes().decode("utf-8") if path.exists() else None
+            try:
+                new = set_flag(text, "recall", on)
+            except ValueError as exc:
+                return _fail(f"{path}: {exc}", 2)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(path, new, newline="")
+    except (SettingsError, ValueError, OSError) as exc:
+        return _fail(_bad_settings(exc), 2)
+    if not on:
+        print("Recall is off: the Claude Code hook no longer points to your notes. Back on with: titrate memory recall on")
+    elif memory.get("enabled") is not True:
+        print("Recall is on; it starts when memory does: titrate memory on")
+    else:
+        print("Recall is on: the Claude Code hook points to at most 3 notes that clearly match a prompt.")
     return 0
 
 

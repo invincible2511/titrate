@@ -5,7 +5,7 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
-import subprocess
+import stat
 from pathlib import Path
 
 from .settings import GLOBAL, Config
@@ -27,6 +27,8 @@ def remote_key(url: str) -> str:
 
 
 def _git(cwd: Path, *args: str) -> str | None:
+    import subprocess  # here, so the hook's local_key path never loads it
+
     try:
         # no stdin: under a stdio MCP server it is the protocol pipe, and on Windows a child that inherits a pipe
         # another thread is reading from blocks until that read ends
@@ -48,22 +50,179 @@ def project_dir(directory: str | Path) -> Path:
     return p
 
 
-def project_key(directory: str | Path) -> str:
-    d = project_dir(directory)
-    url = _git(d, "config", "--get", "remote.origin.url")
+def _key(url: str | None, top: str | Path | None, d: Path) -> str:
     key = remote_key(url) if url else ""
     # a usable remote names host and repo; anything else (".", "..", "global", a bare host) falls back to the path
     if re.fullmatch(r"[\w.-]*\w[\w.-]*(/[\w.-]*\w[\w.-]*)+", key):
         return key
-    top = _git(d, "rev-parse", "--show-toplevel")
     return "path:" + str(Path(top).resolve() if top else d)
+
+
+def project_key(directory: str | Path) -> str:
+    d = project_dir(directory)
+    key = _key(_git(d, "config", "--get", "remote.origin.url"), None, d)
+    return key if not key.startswith("path:") else _key(None, _git(d, "rev-parse", "--show-toplevel"), d)
+
+
+_SECTION = re.compile(r'\[\s*([A-Za-z0-9-]+)(?:\s+"([^"\\]*)")?\s*\]\s*(?:[#;].*)?')
+_ENTRY = re.compile(r'([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*([^\s"\\#;]*)\s*)?(?:[#;].*)?')
+# variables that move the repository or add config; others, such as GIT_EDITOR, change nothing here
+_GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+             "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM")
+MAX_GIT_FILE = 64 * 1024
+
+
+def _small_text(path: Path) -> str | None:
+    """A regular file of at most 64 KB as text; None for anything else (a FIFO, a device, a huge file)."""
+    try:
+        st = os.stat(path)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_GIT_FILE:
+            return None
+        with open(path, "rb") as f:
+            data = f.read(MAX_GIT_FILE + 1)
+        return data.decode("utf-8") if len(data) <= MAX_GIT_FILE else None
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _windows_owner_is_me(path: Path) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD,
+                                             ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.c_void_p,
+                                             ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    advapi.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                           ctypes.POINTER(wintypes.DWORD)]
+    advapi.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    owner, sd = ctypes.c_void_p(), ctypes.c_void_p()
+    # SE_FILE_OBJECT = 1, OWNER_SECURITY_INFORMATION = 1
+    if advapi.GetNamedSecurityInfoW(str(path), 1, 1, ctypes.byref(owner), None, None, None, ctypes.byref(sd)):
+        return False
+    token = wintypes.HANDLE()
+    try:
+        if not owner:   # FAT, exFAT and some network shares record no owner
+            return False
+        if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+            return False
+        size = wintypes.DWORD()
+        advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # TokenUser: asks for the size
+        buf = ctypes.create_string_buffer(size.value)
+        if not advapi.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)):
+            return False
+        me = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]  # TOKEN_USER starts with the user's SID pointer
+        return bool(advapi.EqualSid(owner, me))
+    finally:
+        if token:
+            kernel.CloseHandle(token)
+        kernel.LocalFree(sd)
+
+
+def _owned(*paths: Path) -> bool:
+    """Every path is owned by this user, as git's safe.directory check wants; git itself accepts a few more cases
+    (Administrators on Windows, safe.directory), which then go to git."""
+    try:
+        if os.name == "nt":
+            return all(_windows_owner_is_me(p) for p in paths)
+        return all(os.stat(p).st_uid == os.getuid() for p in paths)
+    except (OSError, AttributeError, ValueError):
+        return False
+
+
+def _gitdir(dot: Path) -> tuple[Path, Path] | None:
+    """(gitdir, commondir) of a .git folder or of a worktree's or submodule's .git file; None when unsure."""
+    if dot.is_dir():
+        gitdir = dot
+    else:
+        text = _small_text(dot)
+        m = re.fullmatch(r"gitdir: *(\S[^\r\n]*?) *\r?\n?", text or "")
+        if not m:
+            return None
+        gitdir = (dot.parent / m[1]).resolve()
+    if not (gitdir / "HEAD").is_file() or (gitdir / "config.worktree").exists():
+        return None
+    common = gitdir
+    if (gitdir / "commondir").exists():
+        text = _small_text(gitdir / "commondir")
+        if not text or not text.strip():
+            return None
+        common = (gitdir / text.strip()).resolve()
+    return gitdir, common
+
+
+def _origin(text: str) -> tuple[str | None, str | None] | None:
+    """(remote.origin.url, core.worktree) from a config file; None when it holds includes, a continued line, a bare
+    setting, or a [core] or [remote "origin"] line this small reader cannot parse."""
+    url = worktree = section = None
+    for line in map(str.strip, text.splitlines()):
+        if not line or line[0] in "#;":
+            continue
+        if line.endswith("\\"):
+            return None
+        if line.startswith("["):
+            m = _SECTION.fullmatch(line)
+            if not m or m[1].lower() in ("include", "includeif"):
+                return None
+            section = (m[1].lower(), m[2])
+            continue
+        if section not in (("core", None), ("remote", "origin")):
+            continue  # other values (user names with spaces, quoted aliases) cannot change the answer
+        m = _ENTRY.fullmatch(line)
+        if not m:
+            return None
+        key = m[1].lower()
+        if section == ("core", None) and key == "bare" and m[2] != "false":
+            return None
+        if section == ("core", None) and key == "worktree":
+            worktree = m[2]  # a submodule's points back at its folder
+        if section == ("remote", "origin") and key == "url":
+            if not m[2]:
+                return None
+            url = m[2]  # git config --get gives the last one
+    return url, worktree
+
+
+def local_key(d: Path) -> str | None:
+    """project_key read from the repository's own files, without running git (about 80 ms a call on Windows); None
+    whenever git could answer differently (git variables, includes, quoting, a folder another user owns, a .git
+    at the home folder or a drive root), so the caller asks git instead.
+
+    The walk up stops at the home folder, a drive or file system root, where git stops too or where anyone may
+    have planted a .git folder; with no .git found by then, git would not use one above either."""
+    if any(os.environ.get(k) for k in _GIT_VARS):
+        return None
+    home = Path.home().resolve()
+    for top in (d, *d.parents):
+        dot = top / ".git"
+        boundary = top == home or top.parent == top or os.path.ismount(top)
+        if os.path.lexists(dot):
+            if boundary:
+                return None
+            dirs = _gitdir(dot)
+            if dirs is None or not _owned(top, dot, *dirs):
+                return None
+            text = _small_text(dirs[1] / "config")
+            found = _origin(text) if text is not None else None
+            if found is None or (found[1] is not None and (dirs[1] / found[1]).resolve() != top):
+                return None
+            return _key(found[0], top, d)
+        if boundary:
+            break
+    return "path:" + str(d)
 
 
 def _literal_len(pattern: str) -> int:
     return len(re.sub(r"[*?\[\]]", "", pattern))
 
 
-def resolve(cfg: Config, directory: str | Path | None) -> str:
+def resolve(cfg: Config, directory: str | Path | None, key: str | None = None) -> str:
     """Namespace for a session's working directory; None means global only.
 
     The most specific configured match wins: exact remote key, then the longest `path:` prefix, then the glob with
@@ -72,7 +231,7 @@ def resolve(cfg: Config, directory: str | Path | None) -> str:
     if not directory:
         return GLOBAL
     d = project_dir(directory)
-    key = project_key(d)
+    key = key or project_key(d)
     scored: dict[str, tuple[int, int]] = {}
     for p in cfg.projects.values():
         if p.name == GLOBAL:
@@ -101,8 +260,9 @@ def resolve(cfg: Config, directory: str | Path | None) -> str:
     return winners[0]
 
 
-def visible(cfg: Config, directory: str | Path | None, extra: list[str] | None = None) -> list[str]:
-    ns = resolve(cfg, directory)
+def visible(cfg: Config, directory: str | Path | None, extra: list[str] | None = None,
+            key: str | None = None) -> list[str]:
+    ns = resolve(cfg, directory, key)
     out = [GLOBAL] if ns == GLOBAL else [ns, GLOBAL]
     for e in extra or []:
         if e not in out:

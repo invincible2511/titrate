@@ -33,7 +33,7 @@ def render() -> str:
 
 def section(lines: list[str], prog: str, parser: argparse.ArgumentParser, about: str, depth: int) -> None:
     """One command's heading, usage and options, then a section for each of its own subcommands."""
-    lines += ["", f"{'#' * depth} {prog}", "", f"{about.capitalize()}.", ""]
+    lines += ["", f"{'#' * depth} {prog}", "", f"{about[:1].upper()}{about[1:]}.", ""]
     parser.prog = prog
     lines += ["```text", parser.format_usage().strip().removeprefix("usage: "), "```"]
     rows, nested = [], None
