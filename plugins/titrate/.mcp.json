@@ -2,7 +2,7 @@
   "mcpServers": {
     "titrate": {
       "command": "uvx",
-      "args": ["--from", "titrate-ai[mcp]==0.5.0", "titrate", "mcp"]
+      "args": ["--from", "titrate-ai[mcp]==0.6.0", "titrate", "mcp"]
     }
   }
 }
