@@ -8,7 +8,7 @@ All three sets live in [ai-skills-library](https://github.com/invincible2511/ai-
 
 - **Trigger cases** (`evals/triggers/`): for every skill, at least twelve requests that should load it (half of them short) and six or more near misses that should not, many aimed at the skills it is most often confused with. A near miss sounds related but needs a different skill, or no skill. Burette learns from the requests that should load a skill.
 - **Dev set** (`evals/dev/`): 264 requests written by a different model that never saw the trigger cases, two per skill (four for two skills) plus 60 everyday requests that need no skill. Burette never learns from them, but they may inform decisions, such as which skills to sharpen, so over time they can flatter the router.
-- **Held-out set** (`evals/heldout/`): 302 requests written from the skill descriptions alone, by a writer that never saw any example request. One to three per skill, plus 34 everyday requests that need no skill. Requests too close to a trigger case or dev request were removed, as were a few whose expected skill a review found debatable; none were rewritten. This set is only ever used to measure, never to decide anything. The nine requests for the three skills added in 0.7.0 were written the same way, by a different model, from their descriptions alone.
+- **Held-out set** (`evals/heldout/`): 343 requests written from the skill descriptions alone, by a writer that never saw any example request. One to three per skill, plus 34 everyday requests that need no skill. Requests too close to a trigger case or dev request were removed, as were a few whose expected skill a review found debatable; none were rewritten. This set is only ever used to measure, never to decide anything. The 50 requests for the 20 skills added in 0.7.0 were written the same way, by a different model, from their descriptions alone.
 
 ## The measures
 
@@ -25,25 +25,25 @@ On the held-out set, the fairest test:
 
 | Measure | Now | In 0.3.0 |
 |---|---|---|
-| Precision | 97.0% | 97.9% |
-| Recall | 73.5% | 71.4% |
-| Top-3 | 97.8% | 97.7% |
+| Precision | 96.7% | 97.9% |
+| Recall | 75.4% | 71.4% |
+| Top-3 | 97.7% | 97.7% |
 | Fires on everyday requests that need no skill | 0% (0 of 34) | 0% |
 
-Since 0.4.0 (precision 97.5%, recall 74.5%, top-3 98.5% on 293 requests), three skills and nine held-out requests for them were added. Two older requests that used to get the right hint now get none; of the nine new ones, six get the right hint, one a wrong one and two none.
+Since 0.4.0 (precision 97.5%, recall 74.5%, top-3 98.5% on 293 requests), 20 skills and 50 held-out requests for them were added. On the 41 requests for the 17 skills added last: precision 97.2%, recall 85.4%, top-3 100%. On the 302 older ones: precision 96.6%, recall 73.9%, top-3 97.4%, so a few older requests now meet a new skill that shares their words, such as a cover letter to a hiring manager and the new job description skill.
 
 On the dev set:
 
 | Measure | Now | In 0.3.0 |
 |---|---|---|
-| Precision | 91.4% | 85.8% |
-| Recall | 62.3% | 53.4% |
-| Top-3 | 89.2% | 84.8% |
+| Precision | 91.8% | 85.8% |
+| Recall | 66.1% | 53.4% |
+| Top-3 | 91.3% | 84.8% |
 | Fires on everyday requests that need no skill | 6.7% (4 of 60) | 6.7% |
 
 The gain comes from more example requests per skill, clearer descriptions and removing two overlapping skills. The held-out requests are plainer than the dev requests, which is why every figure is higher there; the comparison that matters is now against 0.3.0 on the same set.
 
-On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 90.1%, recall 46.0%, top-3 83.8%, and 1.3% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
+On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 88.0%, recall 43.6%, top-3 82.4%, and 1.0% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
 
 Before example requests were added, Burette matched only rare words from skill names, and recall on the trigger cases was about 11%.
 
