@@ -3,7 +3,8 @@
 # repository titrate, workflow release.yml, environment pypi. No stored passwords or tokens are used.
 # npm trusted publishing is set up on npmjs.com for project titrate-ai: owner invincible2511, repository titrate,
 # workflow release.yml, environment npm. The job runs only while the repository variable NPM_TRUSTED_PUBLISHING is
-# true. Both environments, pypi and npm, accept v* tags only and need a maintainer's approval.
+# true. The publisher there must allow direct publish, not only stage publish. Both environments, pypi and npm, accept
+# v* tags only and need a maintainer's approval; both jobs wait at the same time, so one review covers both.
 name: Release
 
 on:
@@ -30,7 +31,7 @@ jobs:
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
-          # Checked here, before anything is published, as the npm job runs only after PyPI.
+          # Checked here, before either registry is approved.
           npm_version=$(python3 -c "import json; print(json.load(open('npm/package.json'))['version'])")
           test "$npm_version" = "$version" || { echo "npm/package.json has $npm_version, not $version"; exit 1; }
       - run: uv build
@@ -63,8 +64,9 @@ jobs:
           skip-existing: true   # a re-run after a later step failed must not fail here
 
   npm:
-    # The launcher runs titrate-ai of its own version, so it is published only after PyPI has that version.
-    needs: pypi
+    # Approved alongside pypi, but the launcher runs titrate-ai of its own version, so it is published only once
+    # PyPI serves that version. If PyPI is rejected or fails, this job fails without publishing.
+    needs: build
     if: vars.NPM_TRUSTED_PUBLISHING == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -80,6 +82,15 @@ jobs:
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
+      - name: Wait until PyPI serves this version
+        run: |
+          wheel="titrate_ai-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+          for _ in $(seq 60); do
+            curl -fsS https://pypi.org/simple/titrate-ai/ | grep -qF "$wheel" && exit 0
+            sleep 10
+          done
+          echo "PyPI does not serve $wheel after 10 minutes; re-run this job once it does."
+          exit 1
       - name: Publish the npm launcher
         working-directory: npm
         run: |
