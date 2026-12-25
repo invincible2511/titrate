@@ -4,6 +4,8 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
 ### Added
 
 - Memory, off by default: `titrate memory on` keeps notes as Markdown files with a local search index, in folders you control, organised per project. `titrate memory import` brings in notes from knowledge-mcp, whose store format it shares, without changing the originals. `titrate doctor` shows whether memory is on and how many notes it holds. See [Use memory](https://invincible2511.github.io/titrate/how-to/use-memory/).
