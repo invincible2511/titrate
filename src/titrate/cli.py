@@ -61,6 +61,19 @@ def cmd_route(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_chore(args: argparse.Namespace) -> int:
+    from .ladder import LadderError, chore
+
+    try:
+        result = chore(args.task, files=args.file or [])
+    except LadderError as exc:
+        print(f"titrate: {exc}", file=sys.stderr)
+        return 2
+    print(result["answer"])
+    print(f"({result['model']}: {result['prompt_tokens']} tokens in, {result['completion_tokens']} out)", file=sys.stderr)
+    return 0
+
+
 def cmd_new(args: argparse.Namespace) -> int:
     from .new import NewError, create
     from .router import display_path
@@ -464,6 +477,10 @@ def build_parser() -> argparse.ArgumentParser:
                          help="show the best few skills by score instead of only confident suggestions")
     routing.add_argument("--json", action="store_true", help="print JSON")
     routing.set_defaults(func=cmd_route)
+    chore = sub.add_parser("chore", help="hand a simple task about files to your cheaper model (the [ladder] in your settings)")
+    chore.add_argument("task", help="what to do, such as: list the failing tests and why")
+    chore.add_argument("--file", action="append", metavar="PATH", help="a text file it reads; repeat for more")
+    chore.set_defaults(func=cmd_chore)
     new = sub.add_parser("new", help="start your own skill or agent from a template")
     new.add_argument("kind", choices=["skill", "agent"], help="skill or agent")
     new.add_argument("name", help="lowercase words joined by hyphens, such as writing-release-notes")
@@ -473,7 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
     hook.add_argument("tool", choices=["claude-code"])
     hook.add_argument("event", nargs="?", help="the Claude Code event: precompact or guard (default: a prompt)")
     hook.set_defaults(func=cmd_hook)
-    serve = sub.add_parser("mcp", help="run as an MCP server over stdio: find_skill, get_skill, and memory when it is on")
+    serve = sub.add_parser("mcp", help="run as an MCP server over stdio: find_skill, get_skill, memory when it is on, and chore with a model ladder")
     serve.add_argument("--http", nargs="?", const="", metavar="[HOST:]PORT",
                        help=f"serve over HTTP at /mcp instead, one server for every AI tool on this machine "
                             f"(default 127.0.0.1:{HTTP_PORT}; loopback addresses only)")

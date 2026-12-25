@@ -8,9 +8,10 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 |---|---|
 | [`titrate list`](#titrate-list) | list the skills that ship with Titrate |
 | [`titrate route`](#titrate-route) | show which skills a request would load, if any |
+| [`titrate chore`](#titrate-chore) | hand a simple task about files to your cheaper model (the [ladder] in your settings) |
 | [`titrate new`](#titrate-new) | start your own skill or agent from a template |
 | [`titrate hook`](#titrate-hook) | run as an AI tool hook (reads the event from stdin) |
-| [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio: find_skill, get_skill, and memory when it is on |
+| [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio: find_skill, get_skill, memory when it is on, and chore with a model ladder |
 | [`titrate doctor`](#titrate-doctor) | show token costs, AI tools found and where Titrate is connected |
 | [`titrate setup`](#titrate-setup) | guided setup: choose skills and connect your AI tools |
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
@@ -45,6 +46,19 @@ titrate route [-h] [--candidates] [--json] prompt [prompt ...]
 | `--candidates` | show the best few skills by score instead of only confident suggestions |
 | `--json` | print JSON |
 
+## titrate chore
+
+Hand a simple task about files to your cheaper model (the [ladder] in your settings).
+
+```text
+titrate chore [-h] [--file PATH] task
+```
+
+| Option | Meaning |
+|---|---|
+| `task` | what to do, such as: list the failing tests and why |
+| `--file` | a text file it reads; repeat for more |
+
 ## titrate new
 
 Start your own skill or agent from a template.
@@ -74,7 +88,7 @@ titrate hook [-h] {claude-code} [event]
 
 ## titrate mcp
 
-Run as an MCP server over stdio: find_skill, get_skill, and memory when it is on.
+Run as an MCP server over stdio: find_skill, get_skill, memory when it is on, and chore with a model ladder.
 
 ```text
 titrate mcp [-h] [--http [[HOST:]PORT]]

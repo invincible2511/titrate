@@ -65,6 +65,7 @@ nav:
       - Use memory: how-to/use-memory.md
       - Use agents: how-to/use-agents.md
       - Write your own skills and agents: how-to/write-your-own.md
+      - Use the model ladder: how-to/use-the-model-ladder.md
       - Uninstall: how-to/uninstall.md
       - Report a wrong skill: how-to/report-a-wrong-skill.md
   - Reference:

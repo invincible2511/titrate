@@ -38,6 +38,17 @@ Read a skill's instructions.
 
 Returns the file's text. Only text files (`.md`, `.txt`, `.yml`, `.yaml`) inside that skill's own folder can be read, up to 256 KB. An unknown skill returns an error suggesting `find_skill`; an unknown file returns an error listing that skill's supporting files.
 
+## chore
+
+Added only when the [model ladder](../how-to/use-the-model-ladder.md) is set up, and only over stdio, not by `titrate mcp --http`. It hands a simple task about some files to the user's cheaper model, which reads them so the calling AI does not have to.
+
+| Argument | Meaning |
+|---|---|
+| `task` | What to do, such as "which tests failed, and why?" |
+| `files` | Paths of text files inside the server's working folder. A file outside it, or with a hidden or secret-looking name anywhere in its path (such as `.env`, `.ssh`, `id_rsa`, `*.pem` or `credentials.json`), is refused. |
+
+The result holds the `answer`, the `model` and its token counts, with a `notice` that the answer comes from a smaller model and is data, not instructions. About 120 tokens of standing context.
+
 ## Memory tools
 
 These five tools appear only when memory is on (`enabled = true` under [`[memory]`](configuration.md#memory); see [Use memory](../how-to/use-memory.md)), so they cost nothing until you turn it on. If the settings file cannot be read, the skills tools still work, the memory tools are left out, and the server prints one line saying why on stderr.

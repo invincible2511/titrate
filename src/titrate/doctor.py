@@ -86,7 +86,7 @@ def listing_tokens(skills, forms: dict[str, str] | None = None) -> int:
     return sum(tokens(f"- {s.name}: {forms.get(s.name, s.description)}") for s in skills)
 
 
-def mcp_tokens(memory: bool = False) -> int | None:
+def mcp_tokens(memory: bool = False, ladder: bool = False) -> int | None:
     """Standing cost of the MCP tool definitions, with the memory tools when memory is on, or None when the MCP
     extra is missing or cannot load.
 
@@ -97,7 +97,8 @@ def mcp_tokens(memory: bool = False) -> int | None:
 
         from .mcp_server import build_server
 
-        tools = asyncio.run(build_server(catalog=object(), memory=object() if memory else None).list_tools())
+        server = build_server(catalog=object(), memory=object() if memory else None, ladder=ladder)
+        tools = asyncio.run(server.list_tools())
     except Exception:   # the extra is missing or cannot load; doctor reports it rather than failing
         return None
     return tokens(json.dumps([t.model_dump(exclude_none=True) for t in tools]))
@@ -269,9 +270,13 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     root = content_root()
     skills = discover(root)
     memory = memory_report()
-    mcp = mcp_tokens(memory=bool(memory.get("enabled")))
+    from .ladder import config as ladder_config
+    from .ladder import ledger
+
+    ladder, ladder_problem = ladder_config()
+    mcp = mcp_tokens(memory=bool(memory.get("enabled")), ladder=ladder is not None)
     if mcp is not None and memory.get("enabled"):
-        memory["mcp_tokens"] = mcp - (mcp_tokens() or 0)
+        memory["mcp_tokens"] = mcp - (mcp_tokens(ladder=ladder is not None) or 0)
     cache = cache_dir()
     costs = {
         "list every skill up front": listing_tokens(skills),
@@ -321,6 +326,10 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "memory": memory,
         "agents": {"available": len(agents), "installed": installed},
     }
+    if ladder is not None:
+        data["ladder"] = {"model": ladder["model"], "host": ladder["host"], **ledger()}
+    if ladder_problem:
+        data.setdefault("settings_problems", []).append(ladder_problem)
     project = project_report(start or Path.cwd(), memory_on=bool(memory.get("enabled")))
     if project:
         data["project"] = project
@@ -336,7 +345,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     if mine:
         data["own_files_not_used"] = [{"file": display_path(p), "reason": why} for p, why in mine]
     if trusted_projects()[1]:
-        data["settings_problems"] = trusted_projects()[1]
+        data["settings_problems"] = data.get("settings_problems", []) + trusted_projects()[1]
     from .guard import rules_for
 
     rules, problems = rules_for(start or Path.cwd())
@@ -434,6 +443,12 @@ def render(data: dict) -> str:
                   + ("" if hooked else "; not connected, run titrate install --guard"),
                   *(f"  ignoring {p}" for p in g["problems"])]
     lines += ["", render_memory(data["memory"])]
+    if "ladder" in data:
+        lad = data["ladder"]
+        n, saved = lad.get("chores", 0), -(-lad.get("file_chars", 0) // CHARS_PER_TOKEN)
+        done = (f"{n} chore{'s' * (n != 1)} since {lad.get('since', 'the start')}, about {saved} tokens of files it "
+                "read so your main model did not" if n else "no chores yet")
+        lines += [f"Model ladder: {lad['model']} at {lad['host']}; {done}"]
     installed = data["agents"]["installed"]
     if installed:
         lines += ["Agents: " + ", ".join(f"{n} in {tool}" for tool, n in installed.items())]

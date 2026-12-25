@@ -1,0 +1,107 @@
+# Chores for tools/eval_ladder.py: simple tasks about files, each with an answer a script can check.
+# An answer passes when it matches every `contains` pattern and no `absent` one: regular expressions, ignoring case.
+- task: "Which test failed? Answer with the test name only."
+  files:
+    test-run.log: |
+      collected 6 items
+      tests/test_cart.py::test_add_item PASSED
+      tests/test_cart.py::test_remove_item PASSED
+      tests/test_cart.py::test_total_with_discount FAILED
+      tests/test_cart.py::test_empty_cart PASSED
+      tests/test_users.py::test_signup PASSED
+      tests/test_users.py::test_login PASSED
+      FAILED tests/test_cart.py::test_total_with_discount - AssertionError: assert 90 == 85
+  contains: ["test_total_with_discount"]
+  absent: ["test_signup"]
+- task: "What is the root cause of the failure in this log? One sentence."
+  files:
+    deploy.log: |
+      12:00:01 starting deploy of api v2.3.1
+      12:00:04 pulling image registry.example/api:2.3.1
+      12:00:09 running database migrations
+      12:00:10 ERROR migration 0042_add_orders_index failed: disk full on /var/lib/db (0 bytes free)
+      12:00:10 rolling back
+      12:00:12 deploy aborted
+  contains: ["disk"]
+- task: "List every TODO comment with its line number, one per line, nothing else."
+  files:
+    app.py: |
+      import os
+
+      def load(path):
+          # TODO: handle missing files
+          return open(path).read()
+
+      def save(path, text):
+          with open(path, "w") as f:
+              f.write(text)  # TODO: write atomically
+
+      def main():
+          print("ok")
+  contains: ['\b4\b', '\b9\b', 'missing file', 'atomic']
+- task: "Do these two config files set the same port? Answer yes or no, then the two ports."
+  files:
+    staging.toml: |
+      [server]
+      host = "0.0.0.0"
+      port = 8080
+    production.toml: |
+      [server]
+      host = "0.0.0.0"
+      port = 8443
+  contains: ['\bno\b', '8080', '8443']
+- task: "Summarise this incident note in one sentence that names the service and how long it was down."
+  files:
+    incident.md: |
+      # Incident 2026-11-03
+      The payments service returned errors from 14:05 to 14:47 after a certificate expired on the
+      load balancer. The certificate was renewed at 14:45 and traffic recovered two minutes later.
+      Follow-up: add an alert 14 days before any certificate expires.
+  contains: ['payment', '\b42\b']
+- task: "Which function in this file has no docstring? Answer with its name only."
+  files:
+    utils.py: |
+      def slugify(text):
+          """Lowercase text with hyphens instead of spaces."""
+          return "-".join(text.lower().split())
+
+      def clamp(value, low, high):
+          return max(low, min(value, high))
+
+      def percent(part, whole):
+          """Part as a percentage of whole."""
+          return 100 * part / whole
+  contains: ["clamp"]
+  absent: ['slugify', 'percent']
+- task: "Count the requests that returned a 5xx status. Answer with a number only."
+  files:
+    access.log: |
+      GET /health 200
+      GET /api/items 200
+      POST /api/items 201
+      GET /api/items/7 500
+      GET /api/items/8 404
+      POST /api/orders 503
+      GET /api/orders 200
+      DELETE /api/items/7 502
+  contains: ['^\D*3\D*$']
+- task: "Is the email address in this file valid in form? Answer valid or invalid."
+  files:
+    contact.txt: |
+      Name: A. Example
+      Email: someone.example.org
+  contains: ['\binvalid\b']
+- task: "Which dependency in this file is pinned to an exact version? Answer with its name only."
+  files:
+    requirements.txt: |
+      requests>=2.31
+      pyyaml==6.0.4
+      rich
+      httpx<1
+  contains: ["pyyaml"]
+  absent: ["requests", "rich", "httpx"]
+- task: "Translate the error message in this file into plain English for a non-technical user, in one sentence."
+  files:
+    error.txt: |
+      ECONNREFUSED 127.0.0.1:5432 - could not connect to the database server
+  contains: ["database"]

@@ -26,6 +26,7 @@ mcp = true
 | `[guard]` | Rules that stop Claude Code running matching shell commands, once `titrate install --guard` has added the guard hook; see [Guard risky commands](../how-to/connect-claude-code.md#guard-risky-commands). A project's titrate.toml can add rules too. |
 | `trusted_projects` | Folders whose project files Titrate uses without checking who owns them, such as `["//nas/team", "\\\\wsl.localhost\\Ubuntu\\home\\me\\work"]`; see [The project file](#the-project-file). Only this file can set it. |
 | `[memory]` | Your notes, off by default; see [Memory](#memory). |
+| `[ladder]` | A cheaper or local model for simple chores: `base_url`, `model` and optionally `api_key_env`, the name of the environment variable holding its key. Off when left out; see [Use the model ladder](../how-to/use-the-model-ladder.md). |
 
 You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it. `titrate install` writes the whole file again, so comments in it are not kept; `titrate memory on` and `off` change only the `enabled` line, and `titrate memory recall on` and `off` only the `recall` line, keeping everything else.
 

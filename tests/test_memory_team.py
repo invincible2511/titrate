@@ -365,7 +365,7 @@ def test_sync_reports_a_linked_notes_folder(tmp_path, monkeypatch, capsys):
 
 
 def test_doctor_shows_the_team_folder_and_its_count(make_cfg, tmp_path, monkeypatch):
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False, ladder=False: None)
     repo = make_repo(tmp_path, files={"docs/notes/a.md": DECISION, "docs/notes/b.md": DECISION, "docs/x.md": ""})
     make_cfg()
     text = doctor.render(doctor.report(home=tmp_path, start=repo))

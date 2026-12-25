@@ -422,7 +422,7 @@ def test_a_bad_recall_value_is_reported(make_cfg):
 
 
 def test_doctor_shows_recall_and_its_cost(cfg, make_cfg, monkeypatch, tmp_path):
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False, ladder=False: None)
     data = doctor.report(home=tmp_path)
     assert doctor.render_memory(data["memory"]).endswith(", recall on")
     per_note = data["token_costs"]["memory recall (per note)"]

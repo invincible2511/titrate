@@ -331,7 +331,7 @@ def test_ledger_suggests_turning_recall_off_when_it_does_not_pay(make_cfg, tmp_p
     c = make_cfg()
     now = time.time()
     seen(cache_dir(), "many", {f"global:x/n{i}.md": now - i * 60 for i in range(25)})
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False, ladder=False: None)
     line = doctor.render_memory(doctor.report(home=tmp_path)["memory"])
     assert "recall in the last 30 days: 25 pointers" in line and "0 later opened" in line
     assert "titrate memory recall off" in line
@@ -344,7 +344,7 @@ def test_ledger_suggests_turning_recall_off_when_it_does_not_pay(make_cfg, tmp_p
 
 def test_nothing_here_touches_a_note(crafted, tmp_path, monkeypatch, capsys):
     c, ids = crafted
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False, ladder=False: None)
     notes = c.data_dir / "notes"
     before = snapshot(notes)
     mem = ServerMemory(c)

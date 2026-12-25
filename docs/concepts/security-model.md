@@ -150,6 +150,16 @@ A repository's remote is what its `.git/config` says. `git clone` writes the add
 - **Local disk only.** Keep the data folder on a local disk. The index is a SQLite database, which fails on network shares and is fragile on a Windows drive seen from WSL (`/mnt/c`), and the writer lock does not cross between Windows and WSL. To use one store from both, run [one HTTP server](../how-to/use-memory.md#share-one-server-between-windows-and-wsl).
 - **Uninstall keeps notes.** `titrate uninstall` removes the cache, including the seen files, and keeps your notes, even when you delete your settings. Notes are deleted only with `--delete-notes` or a yes to their own question, and only inside Titrate's own folder. A `data_dir`, `backup_dir` or `write_dir` you set elsewhere, and team notes in repositories, are never deleted. See [Uninstall](../how-to/uninstall.md).
 
+## The model ladder
+
+The [model ladder](../how-to/use-the-model-ladder.md) is the only part of Titrate that sends text off your machine, and only once you add a `[ladder]` table naming a model. Only your own settings file can set it, so a cloned repository cannot point it anywhere.
+
+- What goes: the task and the files named for that chore, nothing else. The key stays in the environment variable you name; it is never written to a file or shown.
+- Where it goes: exactly the address you set. Plain http is accepted only to this machine and never through a proxy; anything else must be https. Redirects are refused, so a response cannot send your text, or your key, elsewhere.
+- What an AI tool can send: through the MCP `chore` tool, only regular text files inside the server's working folder (never when that folder is a whole drive or your home folder, and never system folders such as `/proc`), and never one with a hidden or secret-looking name in its path, such as `.env`, `.ssh`, `id_rsa`, `*.pem`, `*.key` or `credentials.json`. These rules are a safety net against a prompt injection asking the AI to send your secrets, not a guarantee: a secret in an ordinary file in your project is still a file in your project. With `titrate chore` you name the files yourself, and they are not restricted.
+- The shared HTTP server never offers the `chore` tool: it has no login, so any process on the machine could otherwise spend your key and read your files.
+- The answer comes back marked as written by a smaller model, and as data, not instructions.
+
 ## Non-goals
 
 Titrate does not try to provide:
