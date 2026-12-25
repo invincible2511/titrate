@@ -4,6 +4,10 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Changed
+
+- One review approves a release on both PyPI and npm: the two publishing jobs wait together, and npm publishes only once PyPI serves the version.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
