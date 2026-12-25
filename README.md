@@ -1,6 +1,7 @@
 # Titrate
 
 [![PyPI](https://img.shields.io/pypi/v/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
+[![npm](https://img.shields.io/npm/v/titrate-ai.svg)](https://www.npmjs.com/package/titrate-ai)
 [![Python](https://img.shields.io/pypi/pyversions/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](https://github.com/invincible2511/titrate/blob/main/LICENSE)
 
@@ -20,6 +21,7 @@ Most skill collections list every skill in your AI tool's context at the start o
 
 - **100 skills** in 18 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, and researchers. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
 - **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.
+- **Memory, if you want it**: `titrate memory on` keeps notes as plain Markdown files on your machine. Claude Code gets a short pointer when a note clearly matches a request, and any MCP client can search the notes.
 - **Measured accuracy**, guarded by tests that fail if a release gets worse.
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
 - **Private**: no account, no telemetry, nothing leaves your machine.
@@ -59,6 +61,7 @@ Claude Code users with uv can install the plugin instead, inside Claude Code:
 titrate doctor                                              # token costs and what is connected
 titrate route "help me write a firm email to my landlord"   # which skill a request would load
 titrate list --role teacher                                 # the skills in one pack
+titrate memory on                                           # keep notes your AI tools can find
 titrate uninstall                                           # remove it; asks whether to keep your data
 ```
 
@@ -74,11 +77,11 @@ Claude Code (hints and MCP tools), and the MCP tools in Claude Desktop, Codex, C
 
 ## Accuracy
 
-On 293 held-out requests, written from the skill descriptions alone and never used to tune it, Burette's hints are right 97% of the time, and the right skill is among its top three candidates 98% of the time. None of the held-out requests that need no skill got a hint. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
+On 293 held-out requests, written from the skill descriptions alone and never used to tune it, Burette's hints are right 97% of the time, and the right skill is among its top three candidates 98% of the time. None of the held-out requests that need no skill got a hint. Memory recall is measured the same way, on its own blind set. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
 
 ## Documentation
 
-**[invincible2511.github.io/titrate](https://invincible2511.github.io/titrate/)**: [get started](https://invincible2511.github.io/titrate/get-started/), [connect Claude Code](https://invincible2511.github.io/titrate/how-to/connect-claude-code/) or [other MCP tools](https://invincible2511.github.io/titrate/how-to/connect-mcp-tools/), [token costs](https://invincible2511.github.io/titrate/concepts/tokens/), and [privacy and your data](https://invincible2511.github.io/titrate/concepts/privacy-and-data/).
+**[invincible2511.github.io/titrate](https://invincible2511.github.io/titrate/)**: [get started](https://invincible2511.github.io/titrate/get-started/), [connect Claude Code](https://invincible2511.github.io/titrate/how-to/connect-claude-code/) or [other MCP tools](https://invincible2511.github.io/titrate/how-to/connect-mcp-tools/), [use memory](https://invincible2511.github.io/titrate/how-to/use-memory/), [token costs](https://invincible2511.github.io/titrate/concepts/tokens/), and [privacy and your data](https://invincible2511.github.io/titrate/concepts/privacy-and-data/).
 
 ## Contributing
 
