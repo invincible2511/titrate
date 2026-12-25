@@ -285,6 +285,22 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "router hook (per hint)": HOOK_POINTER_TOKENS,
         "compaction hook (each)": compact_tokens(),
     }
+    from .agents import discover as discover_agents
+    from .agents import listing_tokens as agent_tokens
+    from .config import load_manifest
+
+    agents = discover_agents(root)
+    if agents:
+        costs["agents, all (standing)"] = agent_tokens(agents)
+    installed: dict[str, int] = {}
+    installed_tokens: dict[str, int] = {}
+    by_name = {a.name: a for a in agents}
+    for change in load_manifest()["changes"]:
+        file, tool = change.get("file"), change.get("tool")
+        if change.get("kind") == "agent" and isinstance(file, str) and file and isinstance(tool, str) and Path(file).is_file():
+            installed[tool] = installed.get(tool, 0) + 1
+            agent = by_name.get(Path(file).stem)
+            installed_tokens[tool] = installed_tokens.get(tool, 0) + (agent_tokens([agent]) if agent else 0)
     if memory.get("recall"):
         from .hooks import MEMORY_NOTICE, memory_line
 
@@ -303,6 +319,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "cache_bytes": cache_size(cache),
         "mcp_extra_installed": mcp is not None,
         "memory": memory,
+        "agents": {"available": len(agents), "installed": installed},
     }
     project = project_report(start or Path.cwd(), memory_on=bool(memory.get("enabled")))
     if project:
@@ -321,7 +338,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     if rules or problems:
         data["guard"] = {"rules": [name for name, _, _ in rules], "problems": problems}
     if budget is not None:
-        standing = mcp or 0
+        standing = (mcp or 0) + max(installed_tokens.values(), default=0)   # the busiest tool's agent list
         data["budget"] = {"tokens": budget, "standing_cost": standing, "over": standing > budget,
                           "mcp_measured": mcp is not None}
     return data
@@ -410,6 +427,9 @@ def render(data: dict) -> str:
                   + ("" if hooked else "; not connected, run titrate install --guard"),
                   *(f"  ignoring {p}" for p in g["problems"])]
     lines += ["", render_memory(data["memory"])]
+    installed = data["agents"]["installed"]
+    if installed:
+        lines += ["Agents: " + ", ".join(f"{n} in {tool}" for tool, n in installed.items())]
     lines += [f"Router cache: {data['cache_bytes'] // 1024} KB in {data['cache_folder']}"]
     if "budget" in data:
         b = data["budget"]

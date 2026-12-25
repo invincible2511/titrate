@@ -12,7 +12,7 @@ What about your settings and data (chosen packs, connections)?
   2) Delete my settings and data
 ```
 
-**Keep my data** removes Titrate's hook and MCP entries from every tool it changed, deletes its cache, and leaves your settings in place. If you install Titrate again, it picks them up.
+**Keep my data** removes Titrate's hook and MCP entries and the agent files it added from every tool it changed, deletes its cache, and leaves your settings in place. An agent file you edited after Titrate added it is kept. If you install Titrate again, it picks them up.
 
 **Delete my settings and data** also removes your Titrate settings. It asks you to confirm, because there is no copy anywhere else to recover from.
 

@@ -60,6 +60,8 @@ def test_near_misses_rarely_load_a_skill(result):
 # of 34 and the floor allows one. On dev, no-skill fires stay at or below 0.3.0's 4 of 60.
 #   dev      0.3.0: precision 0.858, recall 0.534, top-3 0.848   0.4.0: 0.906, 0.618, 0.892, fires on 4 of 60 none
 #   held-out 0.3.0: precision 0.979, recall 0.714, top-3 0.977   0.4.0: 0.975, 0.745, 0.985, fires on 0 of 34 none
+#   0.7.0, with three new skills and nine held-out requests for them (302 in all): dev 0.914, 0.623, 0.892;
+#   held-out 0.970, 0.735, 0.978. The floors stay at 0.3.0's figures.
 EVALS = Path(__file__).resolve().parent.parent / "library" / "evals"
 FLOORS = {
     "dev": {"precision": 0.858, "recall": 0.534, "top3": 0.848, "max_no_skill_fire": 0.067},

@@ -157,17 +157,37 @@ def _parse_packs(text: str) -> tuple[list[str] | str, str]:
     return packs, ""
 
 
+def _parse_agents(text: str) -> tuple[list, str]:
+    """(the library agents named in a comma-separated list, or all of them for "all"; a problem, if any)."""
+    from .agents import discover
+
+    every = discover()
+    if not every:
+        return [], "no agents found in the library that came with this titrate"
+    if text == "all":
+        return every, ""
+    wanted = [n.strip() for n in text.split(",") if n.strip()]
+    unknown = sorted(set(wanted) - {a.name for a in every})
+    if unknown or not wanted:
+        return [], f"unknown agents: {', '.join(unknown) or 'none named'}; see `titrate install --agents` or the agents/ folder of ai-skills-library"
+    return [a for a in every if a.name in wanted], ""
+
+
 def cmd_install(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from .config import SettingsError, settings_path
-    from .install import ALL_SKILLS, find_executable, install, plan
+    from .install import ALL_SKILLS, find_executable, install, plan, report_lines
 
     home = Path.home()
     exe = args.exe
     features = tuple(f for f in ("compact", "guard") if getattr(args, f))
-    connect = args.hook or args.mcp or features   # with none, install only saves the pack choice: no lasting command
-    if not exe and connect:
+    agents, error = _parse_agents(args.agents) if args.agents is not None else ([], "")
+    if error:
+        print(f"titrate: {error}", file=sys.stderr)
+        return 2
+    connect = args.hook or args.mcp or features or agents   # with none, install only saves the pack choice
+    if not exe and (args.hook or args.mcp or features):   # agents are plain files and need no lasting command
         exe, reason = find_executable()
         if not exe:
             print(f"titrate: {reason}", file=sys.stderr)
@@ -178,7 +198,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         return 2
     if packs == "all":
         packs = ALL_SKILLS
-    steps = plan(home, hook=args.hook, mcp=args.mcp, features=features)
+    steps = plan(home, hook=args.hook, mcp=args.mcp, features=features, agents=agents)
     print("Titrate will:" if steps or not connect else "No supported AI tools found to connect.")
     for step in steps:
         print(f"  - {step}")
@@ -189,17 +209,12 @@ def cmd_install(args: argparse.Namespace) -> int:
         print("Nothing changed.")
         return 1
     try:
-        changes = install(home, exe, hook=args.hook, mcp=args.mcp, packs=packs, features=features)
+        changes = install(home, exe, hook=args.hook, mcp=args.mcp, packs=packs, features=features, agents=agents)
     except SettingsError as exc:
         print(f"titrate: {exc}", file=sys.stderr)
         return 2
-    for change in changes:
-        line = f"{change['tool']} ({' '.join(filter(None, (change['kind'], change.get('event'))))}): {change['status']}"
-        if change.get("reason"):
-            line += f", {change['reason']}"
+    for line in report_lines(changes):
         print(line)
-        if change.get("paste"):
-            print(f"  Add this to {change['file']} yourself: {change['paste']}")
     return 0
 
 
@@ -447,6 +462,8 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument("--no-mcp", dest="mcp", action="store_false", help="skip MCP server entries")
     inst.add_argument("--compact", action="store_true", help="Claude Code: keep decisions and the next step when a "
                       "session is compacted")
+    inst.add_argument("--agents", nargs="?", const="all", metavar="NAMES",
+                      help="Claude Code and OpenCode: add the library's agents, or only these comma-separated ones")
     inst.add_argument("--guard", action="store_true", help="Claude Code: stop shell commands that match your [guard] rules")
     inst.add_argument("--packs", help="comma-separated packs to route to, or 'all' (default: keep the saved choice)")
     inst.add_argument("--exe", help="path of the titrate command for hooks and MCP (default: found on PATH)")

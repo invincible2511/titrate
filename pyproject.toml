@@ -50,11 +50,14 @@ packages = ["src/titrate"]
 "library/skills" = "titrate/_content/skills"
 "library/curated" = "titrate/_content/curated"
 "library/evals/triggers" = "titrate/_content/evals/triggers"
+"library/agents" = "titrate/_content/agents"
+"library/evals/agents" = "titrate/_content/evals/agents"
 "library/terse" = "titrate/_content/terse"
 
 [tool.hatch.build.targets.sdist]
 include = [
     "src", "tests", "tools", "library/skills", "library/curated", "library/evals/triggers", "library/terse",
+    "library/agents", "library/evals/agents",
     "LICENSE", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md", "README.md", "CHANGELOG.md",
     "requirements-dev.txt", "ruff.toml",
 ]

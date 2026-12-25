@@ -4,9 +4,9 @@ Every word in an AI tool's context costs tokens: money on paid plans, speed and 
 
 ## Three ways to give an AI tool skills
 
-| Way | What the AI sees every session | Cost with 100 skills |
+| Way | What the AI sees every session | Cost with 103 skills |
 |---|---|---|
-| **List every skill up front** (how most collections work) | each skill's name and description | about 11,500 tokens |
+| **List every skill up front** (how most collections work) | each skill's name and description | about 11,800 tokens |
 | **Titrate's router hook** | nothing, until a request clearly needs a skill; then one short line | 0, plus about 40 per hint |
 | **Titrate's MCP tools** | two small tool definitions; skills only when the AI asks | about 300 |
 
@@ -18,7 +18,7 @@ When a skill is actually used, its full instructions are read: a median of about
 
 Some tools can only work by listing skills: a plugin or a skills folder, for example. For them, every skill also has a terse description of at most 30 words, kept in ai-skills-library's `terse/descriptions.yml`.
 
-Listing every terse form would cost about 4,700 tokens instead of about 11,500. But a shorter description only helps if the AI still picks the right skill, so terse forms are used only after they pass an A/B test, `tools/ab_terse.py`:
+In 0.4.0, listing every terse form would have cost about 4,700 tokens instead of about 11,500. But a shorter description only helps if the AI still picks the right skill, so terse forms are used only after they pass an A/B test, `tools/ab_terse.py`:
 
 - A model chooses skills for the trigger and dev requests from three whole listings: all plain, all terse, and terse only for the skills whose short form did at least as well on its own. Each listing is asked three times and the results averaged, since a model's picks vary a little from run to run.
 - The most accurate of the two shorter listings is selected, if it is at least as accurate as all plain.

@@ -6,11 +6,14 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- Three skills: delivering-a-change (takes a ticket or bug to tested code and stops before committing), shipping-a-pull-request (turns a finished change into focused commits and a pull request, only when asked) and editing-out-ai-writing-patterns (a last pass so AI-assisted text reads as the writer's own). The library now has 103 skills; listing all of them up front would cost about 11,800 tokens, while Titrate's standing cost is unchanged. See [the skills](https://invincible2511.github.io/ai-skills-library/).
+- 21 agents for Claude Code and OpenCode, opt-in with `titrate install --agents` or in the guided setup: specialists such as a code reviewer, a codebase scout and a debugger that work in their own context and return a short report. Each gets only the tools it needs, and a test checks every agent's description picks it for its own example requests. Titrate never overwrites or deletes an agent file you wrote or changed. All 21 cost about 1,400 tokens a session; install only some with `--agents code-reviewer,debugger`. See [Use agents](https://invincible2511.github.io/titrate/how-to/use-agents/).
 - A compaction hook for Claude Code, opt-in with `titrate install --compact` or in the guided setup: when a session is compacted, the summary keeps your decisions, open questions, the next step, files changed and test results, plus the folder and git branch. About 200 tokens per compaction and nothing otherwise; it never blocks a compaction. See [Keep what matters when a session is compacted](https://invincible2511.github.io/titrate/how-to/connect-claude-code/#keep-what-matters-when-a-session-is-compacted).
 - A guard for Claude Code, opt-in with `titrate install --guard`: shell commands that contain every phrase of a rule in the `[guard]` table of your settings, or of a project's titrate.toml, are stopped and Claude is told why. A safety net for mistakes, not a security boundary. See [Guard risky commands](https://invincible2511.github.io/titrate/how-to/connect-claude-code/#guard-risky-commands).
 
 ### Changed
 
+- Held-out accuracy, now on 302 requests including nine for the three new skills: precision 97.0% (was 97.5%), recall 73.5% (was 74.5%), top-3 97.8% (was 98.5%). Two older requests lost their hint to the new skills, and of the nine new requests six get the right hint, one a wrong one and two none. 99 of 103 skills pass the audit, up from 96 of 100.
 - One review approves a release on both PyPI and npm: the two publishing jobs wait together, and npm publishes only once PyPI serves the version.
 - The npm package page is built from the README's opening line and Features list, so it always matches the PyPI page, and `tools/release.py` sets every version file for a release.
 

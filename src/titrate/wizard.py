@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 from . import install as installer
+from .agents import discover as discover_agents
+from .agents import listing_tokens as agent_tokens
 from .doctor import compact_tokens, detect_tools, mcp_tokens
 from .skills import CURATED, discover, roles
 
@@ -95,15 +97,20 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
         connect.append(("Automatic hints in Claude Code (router hook, 0 tokens until a skill fits)", "hook", True))
         connect.append((f"Keep decisions and the next step when Claude Code compacts a session (about {compact_tokens()}"
                         " tokens per compaction)", "compact", False))
+    every = discover_agents() if installer.agent_targets(home) else []
+    if every:
+        connect.append((f"{len(every)} specialist agents for Claude Code and OpenCode, such as a code reviewer and a "
+                        f"debugger (about {agent_tokens(every)} tokens per session)", "agents", False))
     if mcp_ready:
         connect.append((f"MCP server for your MCP tools (about {mcp_tokens() or 300} tokens per session)", "mcp", True))
     chosen = ask.checkbox("How should Titrate connect?", connect) if connect else []
     hook, mcp = "hook" in chosen, "mcp" in chosen
     features = tuple(f for f in installer.FEATURES if f in chosen)
+    agents = every if "agents" in chosen else []
 
     exe, reason = installer.find_executable() if (hook or mcp or features) else ("titrate", "")
     needs_command = exe is None
-    steps = installer.plan(home, hook=hook, mcp=mcp, features=features)
+    steps = installer.plan(home, hook=hook, mcp=mcp, features=features, agents=agents)
     out("")
     out("Titrate will:")
     if needs_command:
@@ -120,11 +127,9 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
             installer.install(home, "titrate", hook=False, mcp=False, packs=packs)
             out("Saved your choice of skills; your AI tools are not connected yet.")
             return 2
-    for change in installer.install(home, exe, hook=hook, mcp=mcp, packs=packs, features=features):
-        line = f"  {change['tool']} ({' '.join(filter(None, (change['kind'], change.get('event'))))}): {change['status']}"
-        out(line + (f", {change['reason']}" if change.get("reason") else ""))
-        if change.get("paste"):
-            out(f"    Add this to {change['file']} yourself: {change['paste']}")
+    for line in installer.report_lines(installer.install(home, exe, hook=hook, mcp=mcp, packs=packs, features=features,
+                                                          agents=agents)):
+        out(f"  {line}")
     out("")
     out("Done. Check any time with: titrate doctor")
     return 0

@@ -95,8 +95,8 @@ titrate setup [-h]
 Connect Titrate to the AI tools found on this machine.
 
 ```text
-titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--guard] [--packs PACKS]
-                       [--exe EXE] [--dry-run] [--yes]
+titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--guard]
+                       [--packs PACKS] [--exe EXE] [--dry-run] [--yes]
 ```
 
 | Option | Meaning |
@@ -104,6 +104,7 @@ titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--guard] [--packs PACKS
 | `--no-hook` | skip the Claude Code router hook |
 | `--no-mcp` | skip MCP server entries |
 | `--compact` | Claude Code: keep decisions and the next step when a session is compacted |
+| `--agents` | Claude Code and OpenCode: add the library's agents, or only these comma-separated ones |
 | `--guard` | Claude Code: stop shell commands that match your [guard] rules |
 | `--packs` | comma-separated packs to route to, or 'all' (default: keep the saved choice) |
 | `--exe` | path of the titrate command for hooks and MCP (default: found on PATH) |

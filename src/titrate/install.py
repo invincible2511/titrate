@@ -42,7 +42,8 @@ FEATURES = {
     "compact": ("PreCompact", "keep decisions, open questions and the next step when a session is compacted"),
     "guard": ("PreToolUse", "stop shell commands that match your guard rules"),
 }
-DONE = {"removed", "nothing to remove", "file is gone"}
+KEPT = "kept, because it changed after Titrate added it"
+DONE = {"removed", "nothing to remove", "file is gone", KEPT}
 ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
 
 
@@ -332,17 +333,93 @@ def _uses_claude_mcp(home: Path) -> bool:
     return claude_dir(home).exists() and bool(shutil.which("claude"))
 
 
+def agent_targets(home: Path) -> list[tuple[str, Path]]:
+    """Installed tools that support subagents, each with the folder its agent files go in."""
+    opencode = home / ".config" / "opencode"
+    return [(tool, folder / "agents") for tool, folder in (("Claude Code", claude_dir(home)), ("OpenCode", opencode))
+            if folder.exists()]
+
+
+def _recorded_digest(path: Path) -> str | None:
+    return next((c.get("sha256") for c in config.load_manifest()["changes"]
+                 if c.get("kind") == "agent" and c.get("file") == str(path)), None)
+
+
+def add_agent(tool: str, folder: Path, agent) -> dict:
+    """Write one agent file; one the user wrote, or changed since Titrate wrote it, is left alone."""
+    from .agents import digest, render
+
+    path = folder / f"{agent.name}.md"
+    text = render(agent, tool)
+    record = {"tool": tool, "kind": "agent", "file": str(path)}
+    taken = {"tool": tool, "kind": "agent", "file": str(path), "status": "skipped",
+             "reason": "you already have an agent with this name"}
+    status = "added"
+    if path.exists() or path.is_symlink():
+        try:
+            current = digest(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            current = None
+        recorded = _recorded_digest(path)
+        if current == digest(text):   # Titrate's own text: (re)adopt it, so a lost record cannot orphan it
+            return {**record, "status": "already there" if recorded == current else "updated", "sha256": current}
+        if recorded is None:
+            return taken
+        if current != recorded:
+            return {**record, "status": "skipped", "reason": KEPT}
+        status = "updated"
+    elif _name_taken(tool, folder, agent.name):
+        return taken
+    folder.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, text)
+    return {**record, "status": status, "sha256": digest(text)}
+
+
+def _name_taken(tool: str, folder: Path, name: str) -> bool:
+    """Another file already defines an agent with this name: Claude Code goes by the name inside the file, and OpenCode
+    also reads a folder called agent."""
+    from .skills import split_front_matter
+
+    if tool == "OpenCode":
+        return (folder.parent / "agent" / f"{name}.md").exists()
+    for other in folder.glob("*.md") if folder.is_dir() else []:
+        try:
+            if split_front_matter(other.read_text(encoding="utf-8"))[0].get("name") == name:
+                return True
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+    return False
+
+
+def remove_agent(path: Path, recorded: str | None) -> str:
+    from .agents import digest
+
+    if not path.exists():
+        return "file is gone"
+    try:
+        current = digest(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return KEPT
+    if current != recorded:
+        return KEPT
+    path.unlink()
+    return "removed"
+
+
 def _uses_codex_mcp(home: Path) -> bool:
     return codex_dir(home).exists() and bool(shutil.which("codex"))
 
 
-def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = ()) -> list[str]:
+def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = (), agents: list | None = None) -> list[str]:
     """What install would do, in plain words, without changing anything."""
     steps = []
     if hook and claude_dir(home).exists():
         steps.append(f"Claude Code: add the router hook to {claude_dir(home) / 'settings.json'}")
     if claude_dir(home).exists():
         steps += [f"Claude Code: {FEATURES[f][1]} (a {FEATURES[f][0]} hook)" for f in features]
+    if agents:
+        steps += [f"{tool}: add {len(agents)} agent{'s' * (len(agents) != 1)} to {folder}"
+                  for tool, folder in agent_targets(home)]
     if mcp and not mcp_available():
         steps.append('MCP servers: skipped, the MCP extra is not installed (reinstall with "titrate-ai[mcp]")')
     elif mcp:
@@ -356,29 +433,35 @@ def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = ()) -> l
 
 
 def _record(change: dict) -> None:
-    """Save an added change straight away, so a later failure can never leave it untracked."""
-    if change.get("status") != "added":
+    """Save an added or updated change straight away, so a later failure can never leave it untracked."""
+    if change.get("status") not in ("added", "updated"):
         return
     manifest = config.load_manifest()
+    entry = {k: v for k, v in change.items() if k != "status"}
     key = (change["tool"], change["kind"], change.get("file"), change.get("event"))
-    if key not in {(c.get("tool"), c.get("kind"), c.get("file"), c.get("event")) for c in manifest["changes"]}:
-        manifest["changes"].append({k: v for k, v in change.items() if k != "status"})
-        config.save_manifest(manifest)
+    for i, c in enumerate(manifest["changes"]):
+        if (c.get("tool"), c.get("kind"), c.get("file"), c.get("event")) == key:
+            manifest["changes"][i] = {**c, **entry}
+            break
+    else:
+        manifest["changes"].append(entry)
+    config.save_manifest(manifest)
 
 
 def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str | None,
-            features: tuple[str, ...] = ()) -> list[dict]:
+            features: tuple[str, ...] = (), agents: list | None = None) -> list[dict]:
     """Connect the installed tools. Raises config.SettingsError, before changing anything, if titrate.toml is broken.
 
     packs: a list limits routing to those packs, ALL_SKILLS clears any earlier limit, None keeps what was saved.
     features: optional Claude Code features from FEATURES to add.
+    agents: library agents to write into Claude Code and OpenCode.
     """
     settings = config.load_settings(strict=True)
     if packs == ALL_SKILLS:
         settings.pop("packs", None)
     elif packs is not None:
         settings["packs"] = packs
-    if hook or mcp or features:   # saving packs alone leaves the recorded connections as they are
+    if hook or mcp or features or agents:   # saving packs alone leaves the recorded connections as they are
         settings.update({"hook": hook, "mcp": mcp})
     config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched
     steps = []
@@ -386,6 +469,8 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
         steps.append(("Claude Code", lambda: add_claude_hook(home, exe)))
     if claude_dir(home).exists():
         steps += [("Claude Code", lambda f=f: add_claude_hook(home, exe, FEATURES[f][0])) for f in features]
+    steps += [(tool, lambda t=tool, d=folder, a=agent: add_agent(t, d, a))
+              for tool, folder in agent_targets(home) for agent in agents or []]
     if mcp and mcp_available():
         if _uses_claude_mcp(home):
             steps.append(("Claude Code", lambda: claude_mcp("add", exe)))
@@ -402,6 +487,22 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
         changes.append(change)
     config.save_settings(settings)
     return changes
+
+
+def report_lines(changes: list[dict]) -> list[str]:
+    """What install did, one line per change; agents written without trouble are counted, not listed one by one."""
+    lines, counted = [], {}
+    for change in changes:
+        if change.get("kind") == "agent" and not change.get("reason"):
+            counted[(change["tool"], change["status"])] = counted.get((change["tool"], change["status"]), 0) + 1
+            continue
+        what = change.get("event") or (Path(change["file"]).stem if change.get("kind") == "agent" else None)
+        line = f"{change['tool']} ({' '.join(filter(None, (change['kind'], what)))}): {change['status']}"
+        lines.append(line + (f", {change['reason']}" if change.get("reason") else ""))
+        if change.get("paste"):
+            lines.append(f"  Add this to {change['file']} yourself: {change['paste']}")
+    lines += [f"{tool} ({n} agent{'s' * (n != 1)}): {status}" for (tool, status), n in counted.items()]
+    return lines
 
 
 def memory_folders() -> list[tuple[Path, int, bool]]:
@@ -490,6 +591,8 @@ def uninstall(delete_data: bool, delete_notes: bool = False) -> list[str]:
                 event = change.get("event", PROMPT)
                 outcome = (remove_claude_hook(Path(change["file"]), event) if event in CLAUDE_HOOKS
                            else f"this version cannot remove a {event} hook")
+            elif change.get("kind") == "agent":
+                outcome = remove_agent(Path(change["file"]), change.get("sha256"))
             elif change.get("kind") == "mcp":
                 outcome = remove_json_mcp(Path(change["file"]), change["keys"], change.get("entry"))
             elif change.get("kind") == "mcp-cli":

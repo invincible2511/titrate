@@ -5,21 +5,21 @@
 [![Python](https://img.shields.io/pypi/pyversions/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](https://github.com/invincible2511/titrate/blob/main/LICENSE)
 
-**Exactly enough context.** Titrate gives your AI tools 100 tested skills that load only when a task needs them, so every session stays lean.
+**Exactly enough context.** Titrate gives your AI tools 103 tested skills that load only when a task needs them, so every session stays lean.
 
 ## Why Titrate
 
 Most skill collections list every skill in your AI tool's context at the start of every session, whether you need them or not. Titrate keeps that list out. Its router, Burette, runs on your machine with no model call and points the AI to a skill only when one clearly fits.
 
-| | Standing cost per session (100 skills) |
+| | Standing cost per session (103 skills) |
 |---|---|
-| Listing every skill up front | about 11,500 tokens |
+| Listing every skill up front | about 11,800 tokens |
 | Titrate's router hook (Claude Code) | 0, plus about 40 per hint |
 | Titrate's MCP tools (any MCP client) | about 300 |
 
 ## Features
 
-- **100 skills** in 18 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, and researchers. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
+- **103 skills** in 18 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, and researchers. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
 - **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.
 - **Memory, if you want it**: `titrate memory on` keeps notes as plain Markdown files on your machine. Claude Code gets a short pointer when a note clearly matches a request, and any MCP client can search the notes.
 - **Measured accuracy**, guarded by tests that fail if a release gets worse.
@@ -77,7 +77,7 @@ Claude Code (hints and MCP tools), and the MCP tools in Claude Desktop, Codex, C
 
 ## Accuracy
 
-On 293 held-out requests, written from the skill descriptions alone and never used to tune it, Burette's hints are right 97% of the time, and the right skill is among its top three candidates 98% of the time. None of the held-out requests that need no skill got a hint. Memory recall is measured the same way, on its own blind set. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
+On 302 held-out requests, written from the skill descriptions alone and never used to tune it, Burette's hints are right 97% of the time, and the right skill is among its top three candidates 98% of the time. None of the held-out requests that need no skill got a hint. Memory recall is measured the same way, on its own blind set. [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
 
 ## Documentation
 

@@ -33,7 +33,7 @@ It only reads; it never changes anything. Token figures are estimates at about f
 titrate doctor --budget 500
 ```
 
-`doctor` compares your budget with Titrate's standing cost per session, which is the MCP tools' definitions (the router hook has no standing cost). If that is over your budget, it says so and exits with code 1, so you can use it in scripts. When the MCP extra is not installed there is nothing to count, and it says so. Nothing is enforced on you; the budget is yours to choose.
+`doctor` compares your budget with Titrate's standing cost per session, which is the MCP tools' definitions plus the list of [agents](use-agents.md) you installed, for the tool with the most (the router hook has no standing cost). If that is over your budget, it says so and exits with code 1, so you can use it in scripts. When the MCP extra is not installed there is nothing to count, and it says so. Nothing is enforced on you; the budget is yours to choose.
 
 ## For scripts
 

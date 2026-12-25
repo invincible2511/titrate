@@ -24,3 +24,14 @@ def test_the_support_page_lists_every_tool_titrate_install_connects(tmp_path):
     page = (Path(__file__).resolve().parent.parent / "docs" / "reference" / "support.md").read_text(encoding="utf-8")
     tools = {t["tool"] for t in mcp_targets(tmp_path, "titrate")} | {"Claude Code", "Codex"}
     assert all(f"| {tool.replace('(Copilot)', '(GitHub Copilot)')} |" in page for tool in tools)
+
+
+def test_pages_give_the_real_number_of_skills():
+    import re
+
+    from titrate.skills import discover
+
+    count = len(discover())
+    for page in (ROOT / "README.md", ROOT / "docs" / "index.md", ROOT / "docs" / "concepts" / "tokens.md"):
+        said = {int(n) for n in re.findall(r"\b(\d+) (?:tested )?skills\b", page.read_text(encoding="utf-8"))}
+        assert said == {count}, f"{page.name} says {sorted(said)} skills; the library has {count}"
