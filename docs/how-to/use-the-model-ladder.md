@@ -46,6 +46,8 @@ Titrate keeps a running count of chores, the tokens the cheaper model used, and 
 
 To see how well your model does before relying on it, run `python tools/eval_ladder.py` from a checkout of Titrate: it hands your model ten chores with checkable answers, such as finding the failing test in a log or counting server errors, and reports how many it got right and how many tokens of file text it read in place of your main model.
 
+Measured in December 2026 with `nvidia/nemotron-3.5-lightning:free` on OpenRouter: 10 of 10 chores right. The ten chores are deliberately small, so they show whether a model can be trusted with a chore, not how much it saves; the saving grows with the size of the files you hand over. Free models are often rate limited: if every chore fails with `429 Too Many Requests`, try another model or a local one.
+
 ## What is sent
 
 Only the task and the files named for that chore go to the model, along with a short instruction that the text is material to work on, never instructions. Files must be text, up to 200,000 characters in all. A hosted service handles what you send under its own terms; use a local model for anything you would not paste into that service yourself.

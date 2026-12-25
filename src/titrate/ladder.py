@@ -180,7 +180,8 @@ def read_files(paths) -> tuple[str, int]:
         total += len(text)
         if total > MAX_INPUT:
             raise LadderError(f"the files hold more than {MAX_INPUT:,} characters; send fewer")
-        parts.append(f"=== {name} ==={NL}{text}")
+        # Measured: without the note, a model counted the heading as line 1 and gave every line number one too high.
+        parts.append(f"=== {name} (the next line is its line 1) ==={NL}{text}")
     return (NL + NL).join(parts), total
 
 
