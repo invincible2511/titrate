@@ -409,3 +409,49 @@ def test_codex_follows_codex_home(home, codex, tmp_path, monkeypatch):
     assert change["status"] == "added" and change["file"] == str(custom / "config.toml")
     assert "[mcp_servers.titrate]" in (custom / "config.toml").read_text(encoding="utf-8")
     assert not (home / ".codex").exists()
+
+
+# Hooks on other Claude Code events
+
+
+def test_hooks_on_several_events_live_side_by_side_and_leave_one_at_a_time(home):
+    (home / ".claude").mkdir()
+    settings = home / ".claude" / "settings.json"
+    user = {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-guard"}]}
+    settings.write_text(json.dumps({"hooks": {"PreToolUse": [user]}}), encoding="utf-8")
+    for event in install.CLAUDE_HOOKS:
+        change = install.add_claude_hook(home, EXE, event)
+        assert change["status"] == "added" and change.get("event", install.PROMPT) == event
+        assert install.add_claude_hook(home, EXE, event)["status"] == "already there"
+    hooks = read(settings)["hooks"]
+    assert hooks["PreToolUse"][0] == user
+    assert hooks["PreToolUse"][1] == {"matcher": "Bash", "hooks": [
+        {"type": "command", "command": EXE, "args": ["hook", "claude-code", "guard"], "timeout": install.HOOK_TIMEOUT}]}
+    assert hooks["SessionStart"][0]["matcher"] == "compact|resume" and "matcher" not in hooks["PreCompact"][0]
+    assert len(our_hooks(read(settings))) == 1
+    assert install.remove_claude_hook(settings, "PreCompact") == "removed"
+    assert install.remove_claude_hook(settings, "PreCompact") == "nothing to remove"
+    hooks = read(settings)["hooks"]
+    assert "PreCompact" not in hooks and len(our_hooks(read(settings))) == 1 and hooks["PreToolUse"][0] == user
+
+
+def test_uninstall_removes_each_recorded_event_and_older_records(home):
+    (home / ".claude").mkdir()
+    settings = home / ".claude" / "settings.json"
+    for event in (install.PROMPT, "PreToolUse"):
+        install._record(install.add_claude_hook(home, EXE, event))
+    changes = config.load_manifest()["changes"]
+    assert [c.get("event") for c in changes] == [None, "PreToolUse"]   # the router's record is as older releases wrote it
+    install.uninstall(delete_data=False)
+    assert read(settings) == {}
+
+
+def test_a_hook_event_this_version_does_not_know_stays_recorded(home):
+    (home / ".claude").mkdir()
+    settings = home / ".claude" / "settings.json"
+    settings.write_text("{}", encoding="utf-8")
+    future = {"tool": "Claude Code", "kind": "hook", "file": str(settings), "event": "Stop"}
+    config.save_manifest({"changes": [future]})
+    report = install.uninstall(delete_data=False)
+    assert any("cannot remove a Stop hook" in line for line in report)
+    assert config.load_manifest()["changes"] == [future]

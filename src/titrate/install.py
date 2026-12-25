@@ -29,6 +29,15 @@ from .router import write_atomic
 
 HOOK_ARGS = ["hook", "claude-code"]
 HOOK_TIMEOUT = 10   # seconds; the router answers in well under one
+PROMPT = "UserPromptSubmit"
+# Claude Code events Titrate can handle: the matcher, if any, and the arguments after `titrate`. Each event has its own
+# arguments, so one handler is never mistaken for another, and the router's stay as earlier releases wrote them.
+CLAUDE_HOOKS = {
+    PROMPT: (None, HOOK_ARGS),
+    "PreCompact": (None, [*HOOK_ARGS, "precompact"]),
+    "SessionStart": ("compact|resume", [*HOOK_ARGS, "sessionstart"]),
+    "PreToolUse": ("Bash", [*HOOK_ARGS, "guard"]),
+}
 DONE = {"removed", "nothing to remove", "file is gone"}
 ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
 
@@ -105,56 +114,58 @@ def _write_json(path: Path, data: dict) -> None:
     write_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
-def _is_our_hook(handler) -> bool:
-    if not isinstance(handler, dict) or handler.get("args") != HOOK_ARGS:
+def _is_our_hook(handler, event: str = PROMPT) -> bool:
+    if not isinstance(handler, dict) or handler.get("args") != CLAUDE_HOOKS[event][1]:
         return False
     return Path(str(handler.get("command", ""))).stem.lower().startswith("titrate")
 
 
-def _prompt_groups(data: dict) -> list | None:
-    """The UserPromptSubmit list, created if absent; None when the file is shaped in a way Titrate will not touch."""
+def _event_groups(data: dict, event: str) -> list | None:
+    """The event's list of handler groups, created if absent; None when the file is shaped in a way Titrate will not touch."""
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         return None
-    groups = hooks.setdefault("UserPromptSubmit", [])
+    groups = hooks.setdefault(event, [])
     if not isinstance(groups, list) or not all(isinstance(g, dict) and isinstance(g.get("hooks", []), list) for g in groups):
         return None
     return groups
 
 
-def add_claude_hook(home: Path, exe: str) -> dict:
+def add_claude_hook(home: Path, exe: str, event: str = PROMPT) -> dict:
     path = claude_dir(home) / "settings.json"
-    record = {"tool": "Claude Code", "kind": "hook", "file": str(path)}
+    record = {"tool": "Claude Code", "kind": "hook", "file": str(path), **({} if event == PROMPT else {"event": event})}
     data, problem = _read_json(path)
-    groups = _prompt_groups(data) if data is not None else None
+    groups = _event_groups(data, event) if data is not None else None
     if groups is None:
         return {**record, "status": "skipped", "reason": problem or "has hooks in an unexpected shape"}
-    if any(_is_our_hook(h) for g in groups for h in g.get("hooks", [])):
+    if any(_is_our_hook(h, event) for g in groups for h in g.get("hooks", [])):
         return {**record, "status": "already there"}
     backup = _backup(path, "Claude Code")
-    groups.append({"hooks": [{"type": "command", "command": exe, "args": HOOK_ARGS, "timeout": HOOK_TIMEOUT}]})
+    matcher, args = CLAUDE_HOOKS[event]
+    handler = {"type": "command", "command": exe, "args": args, "timeout": HOOK_TIMEOUT}
+    groups.append({**({"matcher": matcher} if matcher else {}), "hooks": [handler]})
     _write_json(path, data)
     return {**record, "status": "added", "backup": backup}
 
 
-def remove_claude_hook(path: Path) -> str:
+def remove_claude_hook(path: Path, event: str = PROMPT) -> str:
     if not path.exists():
         return "file is gone"
     data, problem = _read_json(path)
     if data is None:
         return problem
     hooks = data.get("hooks")
-    groups = hooks.get("UserPromptSubmit") if isinstance(hooks, dict) else None
+    groups = hooks.get(event) if isinstance(hooks, dict) else None
     if not isinstance(groups, list):
         return "nothing to remove"
     kept, changed = [], False
     for group in groups:
         handlers = group.get("hooks") if isinstance(group, dict) else None
         if isinstance(handlers, list):
-            mine = [h for h in handlers if _is_our_hook(h)]
+            mine = [h for h in handlers if _is_our_hook(h, event)]
             if mine:
                 changed = True
-                rest = [h for h in handlers if not _is_our_hook(h)]
+                rest = [h for h in handlers if not _is_our_hook(h, event)]
                 if not rest:
                     continue
                 group = {**group, "hooks": rest}
@@ -162,9 +173,9 @@ def remove_claude_hook(path: Path) -> str:
     if not changed:
         return "nothing to remove"
     if kept:
-        hooks["UserPromptSubmit"] = kept
+        hooks[event] = kept
     else:
-        del hooks["UserPromptSubmit"]
+        del hooks[event]
         if not hooks:
             del data["hooks"]
     _write_json(path, data)
@@ -343,8 +354,8 @@ def _record(change: dict) -> None:
     if change.get("status") != "added":
         return
     manifest = config.load_manifest()
-    key = (change["tool"], change["kind"], change.get("file"))
-    if key not in {(c.get("tool"), c.get("kind"), c.get("file")) for c in manifest["changes"]}:
+    key = (change["tool"], change["kind"], change.get("file"), change.get("event"))
+    if key not in {(c.get("tool"), c.get("kind"), c.get("file"), c.get("event")) for c in manifest["changes"]}:
         manifest["changes"].append({k: v for k, v in change.items() if k != "status"})
         config.save_manifest(manifest)
 
@@ -466,7 +477,9 @@ def uninstall(delete_data: bool, delete_notes: bool = False) -> list[str]:
     for change in config.load_manifest().get("changes", []):
         try:
             if change.get("kind") == "hook":
-                outcome = remove_claude_hook(Path(change["file"]))
+                event = change.get("event", PROMPT)
+                outcome = (remove_claude_hook(Path(change["file"]), event) if event in CLAUDE_HOOKS
+                           else f"this version cannot remove a {event} hook")
             elif change.get("kind") == "mcp":
                 outcome = remove_json_mcp(Path(change["file"]), change["keys"], change.get("entry"))
             elif change.get("kind") == "mcp-cli":
