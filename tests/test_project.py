@@ -227,7 +227,8 @@ def test_the_two_walks_of_one_prompt_share_one_check(repo, monkeypatch):
     monkeypatch.setattr(project, "_check", lambda *a: calls.append(a) or real(*a))
     assert project.effective_packs(repo) == ["teacher"] and project.find_project(repo)
     assert len(calls) == 1
-    write(repo / "titrate.toml", 'packs = ["student"]\n')   # an edited or replaced file is checked again at once
+    write(repo / "new.toml", 'packs = ["student"]\n')
+    os.replace(repo / "new.toml", repo / "titrate.toml")   # a replaced file is checked again at once
     assert project.effective_packs(repo) == ["student"] and len(calls) == 2
 
 

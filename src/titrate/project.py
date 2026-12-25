@@ -93,7 +93,8 @@ def _check(start: Path, folder: Path, path: Path) -> str | None:
 
 
 def _verdict(start: Path, folder: Path, path: Path, st: os.stat_result) -> str | None:
-    """_check, remembered for a moment: a replaced or edited file is checked again at once."""
+    """_check, remembered for a moment: a replaced file is checked again at once. An edit in place, which can keep
+    the same size and time stamp within one clock tick, keeps the owner the check is about."""
     key = (start, path, st.st_ino, st.st_mtime_ns, st.st_size)
     now = time.monotonic()
     hit = _verdicts.get(key)
