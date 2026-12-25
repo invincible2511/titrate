@@ -49,12 +49,13 @@ titrate route [-h] [--candidates] [--json] prompt [prompt ...]
 Run as an AI tool hook (reads the event from stdin).
 
 ```text
-titrate hook [-h] {claude-code}
+titrate hook [-h] {claude-code} [event]
 ```
 
 | Option | Meaning |
 |---|---|
 | `tool` |  |
+| `event` | the Claude Code event: precompact (default: a prompt) |
 
 ## titrate mcp
 
@@ -94,13 +95,15 @@ titrate setup [-h]
 Connect Titrate to the AI tools found on this machine.
 
 ```text
-titrate install [-h] [--no-hook] [--no-mcp] [--packs PACKS] [--exe EXE] [--dry-run] [--yes]
+titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--packs PACKS] [--exe EXE]
+                       [--dry-run] [--yes]
 ```
 
 | Option | Meaning |
 |---|---|
 | `--no-hook` | skip the Claude Code router hook |
 | `--no-mcp` | skip MCP server entries |
+| `--compact` | Claude Code: keep decisions and the next step when a session is compacted |
 | `--packs` | comma-separated packs to route to, or 'all' (default: keep the saved choice) |
 | `--exe` | path of the titrate command for hooks and MCP (default: found on PATH) |
 | `--dry-run` | show what would change and stop |

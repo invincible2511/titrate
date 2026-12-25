@@ -141,3 +141,19 @@ def test_uninstall_choice(answers, expected):
 def test_pack_choices_cover_every_group():
     groups = {value for _, value in wizard.pack_choices()}
     assert "curated" in groups and "teacher" in groups
+
+
+def test_compaction_is_offered_unticked_and_added_when_chosen(home):
+    (home / ".claude").mkdir()
+    defaults = {}
+
+    class Recording(ScriptedAsker):
+        def checkbox(self, message, choices):
+            defaults.update({value: on for _, value, on in choices})
+            return super().checkbox(message, choices)
+
+    assert wizard.run(Recording([wizard.ALL], ["hook", "compact"], True), out=lambda _: None, home=home) == 0
+    assert defaults["compact"] is False and defaults["hook"] is True
+    settings = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert set(settings["hooks"]) == {"UserPromptSubmit", "PreCompact"}
+    assert config.load_settings()["compact"] is True

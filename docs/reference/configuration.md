@@ -23,6 +23,7 @@ mcp = true
 | `packs` | The packs Burette routes to. Leave it out to use every skill. Names come from `titrate list`. |
 | `hook` | Whether the Claude Code router hook was chosen at install. |
 | `mcp` | Whether MCP server entries were chosen at install. |
+| `compact` | `true` once the Claude Code compaction hook was added at install; see [Keep what matters when a session is compacted](../how-to/connect-claude-code.md#keep-what-matters-when-a-session-is-compacted). |
 | `trusted_projects` | Folders whose project files Titrate uses without checking who owns them, such as `["//nas/team", "\\\\wsl.localhost\\Ubuntu\\home\\me\\work"]`; see [The project file](#the-project-file). Only this file can set it. |
 | `[memory]` | Your notes, off by default; see [Memory](#memory). |
 

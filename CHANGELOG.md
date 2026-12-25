@@ -4,6 +4,10 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- A compaction hook for Claude Code, opt-in with `titrate install --compact` or in the guided setup: when a session is compacted, the summary keeps your decisions, open questions, the next step, files changed and test results, plus the folder and git branch. About 200 tokens per compaction and nothing otherwise; it never blocks a compaction. See [Keep what matters when a session is compacted](https://invincible2511.github.io/titrate/how-to/connect-claude-code/#keep-what-matters-when-a-session-is-compacted).
+
 ### Changed
 
 - One review approves a release on both PyPI and npm: the two publishing jobs wait together, and npm publishes only once PyPI serves the version.

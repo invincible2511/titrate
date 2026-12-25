@@ -60,10 +60,13 @@ def cmd_route(args: argparse.Namespace) -> int:
 
 
 def cmd_hook(args: argparse.Namespace) -> int:
-    from .hooks import claude_code
+    from .hooks import claude_code, precompact
 
+    handler = {None: claude_code, "precompact": precompact}.get(args.event)
+    if handler is None:
+        return 0   # an event from a newer release: doing nothing beats blocking it
     try:
-        out = claude_code(sys.stdin.read())
+        out = handler(sys.stdin.read())
         if out:
             print(out)
     except Exception:
@@ -157,7 +160,8 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     home = Path.home()
     exe = args.exe
-    connect = args.hook or args.mcp   # with neither, install only saves the pack choice and needs no lasting command
+    features = ("compact",) if args.compact else ()
+    connect = args.hook or args.mcp or features   # with none, install only saves the pack choice: no lasting command
     if not exe and connect:
         exe, reason = find_executable()
         if not exe:
@@ -169,7 +173,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         return 2
     if packs == "all":
         packs = ALL_SKILLS
-    steps = plan(home, hook=args.hook, mcp=args.mcp)
+    steps = plan(home, hook=args.hook, mcp=args.mcp, features=features)
     print("Titrate will:" if steps or not connect else "No supported AI tools found to connect.")
     for step in steps:
         print(f"  - {step}")
@@ -180,12 +184,12 @@ def cmd_install(args: argparse.Namespace) -> int:
         print("Nothing changed.")
         return 1
     try:
-        changes = install(home, exe, hook=args.hook, mcp=args.mcp, packs=packs)
+        changes = install(home, exe, hook=args.hook, mcp=args.mcp, packs=packs, features=features)
     except SettingsError as exc:
         print(f"titrate: {exc}", file=sys.stderr)
         return 2
     for change in changes:
-        line = f"{change['tool']} ({change['kind']}): {change['status']}"
+        line = f"{change['tool']} ({' '.join(filter(None, (change['kind'], change.get('event'))))}): {change['status']}"
         if change.get("reason"):
             line += f", {change['reason']}"
         print(line)
@@ -420,6 +424,7 @@ def build_parser() -> argparse.ArgumentParser:
     routing.set_defaults(func=cmd_route)
     hook = sub.add_parser("hook", help="run as an AI tool hook (reads the event from stdin)")
     hook.add_argument("tool", choices=["claude-code"])
+    hook.add_argument("event", nargs="?", help="the Claude Code event: precompact (default: a prompt)")
     hook.set_defaults(func=cmd_hook)
     serve = sub.add_parser("mcp", help="run as an MCP server over stdio: find_skill, get_skill, and memory when it is on")
     serve.add_argument("--http", nargs="?", const="", metavar="[HOST:]PORT",
@@ -435,6 +440,8 @@ def build_parser() -> argparse.ArgumentParser:
     inst = sub.add_parser("install", help="connect Titrate to the AI tools found on this machine")
     inst.add_argument("--no-hook", dest="hook", action="store_false", help="skip the Claude Code router hook")
     inst.add_argument("--no-mcp", dest="mcp", action="store_false", help="skip MCP server entries")
+    inst.add_argument("--compact", action="store_true", help="Claude Code: keep decisions and the next step when a "
+                      "session is compacted")
     inst.add_argument("--packs", help="comma-separated packs to route to, or 'all' (default: keep the saved choice)")
     inst.add_argument("--exe", help="path of the titrate command for hooks and MCP (default: found on PATH)")
     inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")

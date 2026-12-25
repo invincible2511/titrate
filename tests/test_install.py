@@ -417,31 +417,29 @@ def test_codex_follows_codex_home(home, codex, tmp_path, monkeypatch):
 def test_hooks_on_several_events_live_side_by_side_and_leave_one_at_a_time(home):
     (home / ".claude").mkdir()
     settings = home / ".claude" / "settings.json"
-    user = {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-guard"}]}
-    settings.write_text(json.dumps({"hooks": {"PreToolUse": [user]}}), encoding="utf-8")
+    user = {"matcher": "manual", "hooks": [{"type": "command", "command": "my-notes"}]}
+    settings.write_text(json.dumps({"hooks": {"PreCompact": [user]}}), encoding="utf-8")
     for event in install.CLAUDE_HOOKS:
         change = install.add_claude_hook(home, EXE, event)
         assert change["status"] == "added" and change.get("event", install.PROMPT) == event
         assert install.add_claude_hook(home, EXE, event)["status"] == "already there"
     hooks = read(settings)["hooks"]
-    assert hooks["PreToolUse"][0] == user
-    assert hooks["PreToolUse"][1] == {"matcher": "Bash", "hooks": [
-        {"type": "command", "command": EXE, "args": ["hook", "claude-code", "guard"], "timeout": install.HOOK_TIMEOUT}]}
-    assert hooks["SessionStart"][0]["matcher"] == "compact|resume" and "matcher" not in hooks["PreCompact"][0]
+    assert hooks["PreCompact"] == [user, {"hooks": [
+        {"type": "command", "command": EXE, "args": ["hook", "claude-code", "precompact"], "timeout": install.HOOK_TIMEOUT}]}]
     assert len(our_hooks(read(settings))) == 1
     assert install.remove_claude_hook(settings, "PreCompact") == "removed"
     assert install.remove_claude_hook(settings, "PreCompact") == "nothing to remove"
     hooks = read(settings)["hooks"]
-    assert "PreCompact" not in hooks and len(our_hooks(read(settings))) == 1 and hooks["PreToolUse"][0] == user
+    assert hooks["PreCompact"] == [user] and len(our_hooks(read(settings))) == 1
 
 
 def test_uninstall_removes_each_recorded_event_and_older_records(home):
     (home / ".claude").mkdir()
     settings = home / ".claude" / "settings.json"
-    for event in (install.PROMPT, "PreToolUse"):
+    for event in (install.PROMPT, "PreCompact"):
         install._record(install.add_claude_hook(home, EXE, event))
     changes = config.load_manifest()["changes"]
-    assert [c.get("event") for c in changes] == [None, "PreToolUse"]   # the router's record is as older releases wrote it
+    assert [c.get("event") for c in changes] == [None, "PreCompact"]   # the router's record is as older releases wrote it
     install.uninstall(delete_data=False)
     assert read(settings) == {}
 
@@ -455,3 +453,24 @@ def test_a_hook_event_this_version_does_not_know_stays_recorded(home):
     report = install.uninstall(delete_data=False)
     assert any("cannot remove a Stop hook" in line for line in report)
     assert config.load_manifest()["changes"] == [future]
+
+
+def test_install_adds_the_compaction_hook_only_when_asked(home):
+    (home / ".claude").mkdir()
+    assert not any("compacted" in step for step in install.plan(home, hook=True, mcp=False))
+    assert any("compacted" in step for step in install.plan(home, hook=True, mcp=False, features=("compact",)))
+    install.install(home, EXE, hook=False, mcp=False, packs=None, features=("compact",))
+    hooks = read(home / ".claude" / "settings.json")["hooks"]
+    assert list(hooks) == ["PreCompact"]
+    assert hooks["PreCompact"][0]["hooks"][0]["args"] == ["hook", "claude-code", "precompact"]
+    assert config.load_settings() == {"hook": False, "mcp": False, "compact": True}
+    assert [c.get("event") for c in config.load_manifest()["changes"]] == ["PreCompact"]
+
+
+def test_install_command_takes_compact_and_a_later_install_keeps_it(home, capsys):
+    (home / ".claude").mkdir()
+    assert cli.main(["install", "--exe", EXE, "--yes", "--no-mcp", "--compact"]) == 0
+    assert "Claude Code (hook PreCompact): added" in capsys.readouterr().out
+    assert cli.main(["install", "--exe", EXE, "--yes", "--no-mcp"]) == 0
+    assert set(read(home / ".claude" / "settings.json")["hooks"]) == {"UserPromptSubmit", "PreCompact"}
+    assert config.load_settings()["compact"] is True

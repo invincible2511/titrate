@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tomllib
@@ -54,7 +55,8 @@ def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
     """Where a Titrate hook or MCP entry may be configured: the same places `titrate install` writes to."""
     from .install import claude_dir, codex_dir, mcp_targets
 
-    found = {"Claude Code hook": ("hook", [claude_dir(home) / "settings.json", claude_dir(home) / "settings.local.json"]),
+    claude = [claude_dir(home) / "settings.json", claude_dir(home) / "settings.local.json"]
+    found = {"Claude Code hook": ("hook", claude), "Claude Code compaction hook": ("hook:precompact", claude),
              "Claude Code MCP": ("mcp", [home / ".claude.json"]),
              "Claude Code plugin": ("plugin", [claude_dir(home) / "settings.json"])}
     for target in mcp_targets(home, "titrate"):
@@ -65,6 +67,13 @@ def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
 
 def tokens(text: str) -> int:
     return -(-len(text) // CHARS_PER_TOKEN)
+
+
+def compact_tokens() -> int:
+    """What the compaction hook adds to each compaction: its instructions and a few facts."""
+    from .hooks import KEEP
+
+    return tokens(KEEP) + 20
 
 
 def listing_tokens(skills, forms: dict[str, str] | None = None) -> int:
@@ -103,6 +112,23 @@ def detect_tools(home: Path) -> list[dict]:
     return found
 
 
+HOOK_EVENTS = ("precompact",)   # what may follow `titrate hook claude-code`; nothing means the router
+
+
+def _hook_event(kind: str) -> list[str]:
+    return kind.split(":")[1:]   # "hook" is the router, "hook:precompact" the compaction hook
+
+
+def _command_runs(text: str, kind: str) -> bool:
+    """A shell command string such as `titrate hook claude-code precompact` that runs this kind of hook."""
+    words = [w.strip("\"',[]{}") for w in text.split()]   # also inside a JSON value
+    for i in range(len(words) - 2):
+        if Path(words[i]).stem.lower().startswith("titrate") and words[i + 1:i + 3] == ["hook", "claude-code"]:
+            event = words[i + 3:i + 4]
+            return (event if event and event[0] in HOOK_EVENTS else []) == _hook_event(kind)
+    return False
+
+
 def _mentions_titrate(data, kind: str) -> bool:
     """Walk parsed settings: an MCP server named titrate, a hook command that runs `titrate hook`, or the plugin."""
     if kind == "plugin":
@@ -116,7 +142,8 @@ def _mentions_titrate(data, kind: str) -> bool:
         item = stack.pop()
         if isinstance(item, dict):
             command = Path(str(item.get("command", ""))).stem.lower()
-            if kind == "hook" and item.get("args") == ["hook", "claude-code"] and command.startswith("titrate"):
+            args = ["hook", "claude-code", *_hook_event(kind)]
+            if kind.startswith("hook") and item.get("args") == args and command.startswith("titrate"):
                 return True   # the exec form `titrate install` writes
             for key, value in item.items():
                 if kind == "mcp" and key in ("mcpServers", "servers") and isinstance(value, dict) and "titrate" in value:
@@ -124,7 +151,7 @@ def _mentions_titrate(data, kind: str) -> bool:
                 stack.append(value)
         elif isinstance(item, list):
             stack.extend(item)
-        elif kind == "hook" and isinstance(item, str) and "titrate hook" in item:
+        elif kind.startswith("hook") and isinstance(item, str) and _command_runs(item, kind):
             return True
     return False
 
@@ -133,6 +160,14 @@ def doubled(connections: dict[str, bool]) -> bool:
     """True when the Claude Code plugin and a `titrate install` hook or MCP entry are both connected."""
     return connections.get("Claude Code plugin", False) and (
         connections.get("Claude Code hook", False) or connections.get("Claude Code MCP", False))
+
+
+def _text_mentions(text: str, kind: str) -> bool:
+    if kind.startswith("hook"):
+        event = "".join(rf',\s*"{e}"' for e in _hook_event(kind))
+        exec_form = re.search(rf'"hook",\s*"claude-code"{event}\s*\]', text)
+        return bool(exec_form) or any(_command_runs(line, kind) for line in text.splitlines())
+    return {"mcp": '"titrate"', "plugin": '"titrate@', "mcp-toml": "[mcp_servers.titrate]"}[kind] in text
 
 
 def detect_connections(home: Path) -> dict[str, bool]:
@@ -149,8 +184,7 @@ def detect_connections(home: Path) -> dict[str, bool]:
             try:
                 found = _mentions_titrate(tomllib.loads(text) if kind == "mcp-toml" else json.loads(text), kind)
             except ValueError:   # not plain JSON (comments, for example) or not TOML: fall back to a text search
-                found = {"hook": "titrate hook", "mcp": '"titrate"', "plugin": '"titrate@',
-                         "mcp-toml": "[mcp_servers.titrate]"}[kind] in text
+                found = _text_mentions(text, kind)
             if found:
                 result[label] = True
                 break
@@ -248,6 +282,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     costs |= {
         "router hook (standing)": 0,
         "router hook (per hint)": HOOK_POINTER_TOKENS,
+        "compaction hook (each)": compact_tokens(),
     }
     if memory.get("recall"):
         from .hooks import MEMORY_NOTICE, memory_line

@@ -35,8 +35,10 @@ PROMPT = "UserPromptSubmit"
 CLAUDE_HOOKS = {
     PROMPT: (None, HOOK_ARGS),
     "PreCompact": (None, [*HOOK_ARGS, "precompact"]),
-    "SessionStart": ("compact|resume", [*HOOK_ARGS, "sessionstart"]),
-    "PreToolUse": ("Bash", [*HOOK_ARGS, "guard"]),
+}
+# Optional Claude Code features: the settings key, the event its hook runs on, and what install says it adds.
+FEATURES = {
+    "compact": ("PreCompact", "keep decisions, open questions and the next step when a session is compacted"),
 }
 DONE = {"removed", "nothing to remove", "file is gone"}
 ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
@@ -332,11 +334,13 @@ def _uses_codex_mcp(home: Path) -> bool:
     return codex_dir(home).exists() and bool(shutil.which("codex"))
 
 
-def plan(home: Path, hook: bool, mcp: bool) -> list[str]:
+def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = ()) -> list[str]:
     """What install would do, in plain words, without changing anything."""
     steps = []
     if hook and claude_dir(home).exists():
         steps.append(f"Claude Code: add the router hook to {claude_dir(home) / 'settings.json'}")
+    if claude_dir(home).exists():
+        steps += [f"Claude Code: {FEATURES[f][1]} (a {FEATURES[f][0]} hook)" for f in features]
     if mcp and not mcp_available():
         steps.append('MCP servers: skipped, the MCP extra is not installed (reinstall with "titrate-ai[mcp]")')
     elif mcp:
@@ -360,22 +364,28 @@ def _record(change: dict) -> None:
         config.save_manifest(manifest)
 
 
-def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str | None) -> list[dict]:
+def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str | None,
+            features: tuple[str, ...] = ()) -> list[dict]:
     """Connect the installed tools. Raises config.SettingsError, before changing anything, if titrate.toml is broken.
 
     packs: a list limits routing to those packs, ALL_SKILLS clears any earlier limit, None keeps what was saved.
+    features: optional Claude Code features from FEATURES to add.
     """
     settings = config.load_settings(strict=True)
     if packs == ALL_SKILLS:
         settings.pop("packs", None)
     elif packs is not None:
         settings["packs"] = packs
-    if hook or mcp:   # saving packs alone leaves the recorded connections as they are
+    if hook or mcp or features:   # saving packs alone leaves the recorded connections as they are
         settings.update({"hook": hook, "mcp": mcp})
+        # A feature stays recorded once added: install adds hooks and never removes them, uninstall does.
+        settings.update({feature: True for feature in features})
     config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched
     steps = []
     if hook and claude_dir(home).exists():
         steps.append(("Claude Code", lambda: add_claude_hook(home, exe)))
+    if claude_dir(home).exists():
+        steps += [("Claude Code", lambda f=f: add_claude_hook(home, exe, FEATURES[f][0])) for f in features]
     if mcp and mcp_available():
         if _uses_claude_mcp(home):
             steps.append(("Claude Code", lambda: claude_mcp("add", exe)))

@@ -74,9 +74,27 @@ At most two skills are suggested for a request, and each skill at most once per 
 
 With [memory](use-memory.md) on, the same hook also points to up to three of your notes that clearly match the request, each at most once per session; see [Recall in Claude Code](use-memory.md#recall-in-claude-code). `titrate memory recall off` stops that and keeps the skill suggestions.
 
+## Keep what matters when a session is compacted
+
+When a long session fills its context, Claude Code compacts it into a summary, and details such as your decisions or the next step can get lost. Titrate can add a compaction hook that tells the summary what to keep: every decision and constraint you gave (quoted), open questions, the current task and next step, files changed, background jobs, test and review results, and why each choice was made. It also adds the folder and git branch.
+
+```bash
+titrate install --compact
+```
+
+The guided setup offers it too. It costs nothing until a session is compacted, then about 200 tokens for that compaction, which `titrate doctor` shows. It never stops a compaction, even if something goes wrong. It adds this beside the router hook:
+
+```json
+"PreCompact": [
+  { "hooks": [ { "type": "command", "command": "/full/path/to/titrate", "args": ["hook", "claude-code", "precompact"], "timeout": 10 } ] }
+]
+```
+
+`titrate uninstall` removes it with everything else; running `titrate install` again without `--compact` keeps it. If you go back to Titrate 0.6 or earlier, run `titrate uninstall` first: older versions do not know this hook and would stop compactions.
+
 ## Setting it up by hand
 
-If you prefer, add the hook above yourself, and add the MCP server with Claude Code's own command:
+If you prefer, add the router hook from [What the hook looks like](#what-the-hook-looks-like) yourself, and add the MCP server with Claude Code's own command:
 
 ```bash
 claude mcp add --transport stdio --scope user titrate -- titrate mcp
