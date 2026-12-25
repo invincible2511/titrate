@@ -463,7 +463,7 @@ def test_install_adds_the_compaction_hook_only_when_asked(home):
     hooks = read(home / ".claude" / "settings.json")["hooks"]
     assert list(hooks) == ["PreCompact"]
     assert hooks["PreCompact"][0]["hooks"][0]["args"] == ["hook", "claude-code", "precompact"]
-    assert config.load_settings() == {"hook": False, "mcp": False, "compact": True}
+    assert config.load_settings() == {"hook": False, "mcp": False}
     assert [c.get("event") for c in config.load_manifest()["changes"]] == ["PreCompact"]
 
 
@@ -473,4 +473,3 @@ def test_install_command_takes_compact_and_a_later_install_keeps_it(home, capsys
     assert "Claude Code (hook PreCompact): added" in capsys.readouterr().out
     assert cli.main(["install", "--exe", EXE, "--yes", "--no-mcp"]) == 0
     assert set(read(home / ".claude" / "settings.json")["hooks"]) == {"UserPromptSubmit", "PreCompact"}
-    assert config.load_settings()["compact"] is True

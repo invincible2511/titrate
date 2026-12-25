@@ -57,6 +57,7 @@ def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
 
     claude = [claude_dir(home) / "settings.json", claude_dir(home) / "settings.local.json"]
     found = {"Claude Code hook": ("hook", claude), "Claude Code compaction hook": ("hook:precompact", claude),
+             "Claude Code guard hook": ("hook:guard", claude),
              "Claude Code MCP": ("mcp", [home / ".claude.json"]),
              "Claude Code plugin": ("plugin", [claude_dir(home) / "settings.json"])}
     for target in mcp_targets(home, "titrate"):
@@ -112,7 +113,7 @@ def detect_tools(home: Path) -> list[dict]:
     return found
 
 
-HOOK_EVENTS = ("precompact",)   # what may follow `titrate hook claude-code`; nothing means the router
+HOOK_EVENTS = ("precompact", "guard")   # what may follow `titrate hook claude-code`; nothing means the router
 
 
 def _hook_event(kind: str) -> list[str]:
@@ -314,6 +315,11 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         data["project_files_not_used"] = [{"file": display_path(p), "reason": why} for p, why in skipped]
     if trusted_projects()[1]:
         data["settings_problems"] = trusted_projects()[1]
+    from .guard import rules_for
+
+    rules, problems = rules_for(start or Path.cwd())
+    if rules or problems:
+        data["guard"] = {"rules": [name for name, _, _ in rules], "problems": problems}
     if budget is not None:
         standing = mcp or 0
         data["budget"] = {"tokens": budget, "standing_cost": standing, "over": standing > budget,
@@ -396,6 +402,13 @@ def render(data: dict) -> str:
         lines += ["", *(f"Not using {s['file']}: {s['reason']}" for s in data["project_files_not_used"])]
     if data.get("settings_problems"):
         lines += ["", *(f"Settings: ignoring {p}" for p in data["settings_problems"])]
+    hooked = data["connections"].get("Claude Code guard hook")
+    if "guard" in data or hooked:
+        g = data.get("guard", {"rules": [], "problems": []})
+        count = f"{len(g['rules'])} rule{'s' * (len(g['rules']) != 1)}"
+        lines += ["", f"Guard: {count} ({', '.join(g['rules']) or 'add some in the [guard] table of your settings'})"
+                  + ("" if hooked else "; not connected, run titrate install --guard"),
+                  *(f"  ignoring {p}" for p in g["problems"])]
     lines += ["", render_memory(data["memory"])]
     lines += [f"Router cache: {data['cache_bytes'] // 1024} KB in {data['cache_folder']}"]
     if "budget" in data:

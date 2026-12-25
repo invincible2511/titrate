@@ -62,7 +62,12 @@ def cmd_route(args: argparse.Namespace) -> int:
 def cmd_hook(args: argparse.Namespace) -> int:
     from .hooks import claude_code, precompact
 
-    handler = {None: claude_code, "precompact": precompact}.get(args.event)
+    def guard(text: str) -> str:
+        from .guard import claude_code as check
+
+        return check(text)
+
+    handler = {None: claude_code, "precompact": precompact, "guard": guard}.get(args.event)
     if handler is None:
         return 0   # an event from a newer release: doing nothing beats blocking it
     try:
@@ -160,7 +165,7 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     home = Path.home()
     exe = args.exe
-    features = ("compact",) if args.compact else ()
+    features = tuple(f for f in ("compact", "guard") if getattr(args, f))
     connect = args.hook or args.mcp or features   # with none, install only saves the pack choice: no lasting command
     if not exe and connect:
         exe, reason = find_executable()
@@ -424,7 +429,7 @@ def build_parser() -> argparse.ArgumentParser:
     routing.set_defaults(func=cmd_route)
     hook = sub.add_parser("hook", help="run as an AI tool hook (reads the event from stdin)")
     hook.add_argument("tool", choices=["claude-code"])
-    hook.add_argument("event", nargs="?", help="the Claude Code event: precompact (default: a prompt)")
+    hook.add_argument("event", nargs="?", help="the Claude Code event: precompact or guard (default: a prompt)")
     hook.set_defaults(func=cmd_hook)
     serve = sub.add_parser("mcp", help="run as an MCP server over stdio: find_skill, get_skill, and memory when it is on")
     serve.add_argument("--http", nargs="?", const="", metavar="[HOST:]PORT",
@@ -442,6 +447,7 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument("--no-mcp", dest="mcp", action="store_false", help="skip MCP server entries")
     inst.add_argument("--compact", action="store_true", help="Claude Code: keep decisions and the next step when a "
                       "session is compacted")
+    inst.add_argument("--guard", action="store_true", help="Claude Code: stop shell commands that match your [guard] rules")
     inst.add_argument("--packs", help="comma-separated packs to route to, or 'all' (default: keep the saved choice)")
     inst.add_argument("--exe", help="path of the titrate command for hooks and MCP (default: found on PATH)")
     inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")

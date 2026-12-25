@@ -156,4 +156,3 @@ def test_compaction_is_offered_unticked_and_added_when_chosen(home):
     assert defaults["compact"] is False and defaults["hook"] is True
     settings = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert set(settings["hooks"]) == {"UserPromptSubmit", "PreCompact"}
-    assert config.load_settings()["compact"] is True

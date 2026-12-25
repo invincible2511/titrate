@@ -7,6 +7,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - A compaction hook for Claude Code, opt-in with `titrate install --compact` or in the guided setup: when a session is compacted, the summary keeps your decisions, open questions, the next step, files changed and test results, plus the folder and git branch. About 200 tokens per compaction and nothing otherwise; it never blocks a compaction. See [Keep what matters when a session is compacted](https://invincible2511.github.io/titrate/how-to/connect-claude-code/#keep-what-matters-when-a-session-is-compacted).
+- A guard for Claude Code, opt-in with `titrate install --guard`: shell commands that contain every phrase of a rule in the `[guard]` table of your settings, or of a project's titrate.toml, are stopped and Claude is told why. A safety net for mistakes, not a security boundary. See [Guard risky commands](https://invincible2511.github.io/titrate/how-to/connect-claude-code/#guard-risky-commands).
 
 ### Changed
 

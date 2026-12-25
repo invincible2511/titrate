@@ -35,10 +35,12 @@ PROMPT = "UserPromptSubmit"
 CLAUDE_HOOKS = {
     PROMPT: (None, HOOK_ARGS),
     "PreCompact": (None, [*HOOK_ARGS, "precompact"]),
+    "PreToolUse": ("Bash|PowerShell", [*HOOK_ARGS, "guard"]),
 }
 # Optional Claude Code features: the settings key, the event its hook runs on, and what install says it adds.
 FEATURES = {
     "compact": ("PreCompact", "keep decisions, open questions and the next step when a session is compacted"),
+    "guard": ("PreToolUse", "stop shell commands that match your guard rules"),
 }
 DONE = {"removed", "nothing to remove", "file is gone"}
 ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
@@ -378,8 +380,6 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
         settings["packs"] = packs
     if hook or mcp or features:   # saving packs alone leaves the recorded connections as they are
         settings.update({"hook": hook, "mcp": mcp})
-        # A feature stays recorded once added: install adds hooks and never removes them, uninstall does.
-        settings.update({feature: True for feature in features})
     config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched
     steps = []
     if hook and claude_dir(home).exists():

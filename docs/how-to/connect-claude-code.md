@@ -92,6 +92,25 @@ The guided setup offers it too. It costs nothing until a session is compacted, t
 
 `titrate uninstall` removes it with everything else; running `titrate install` again without `--compact` keeps it. If you go back to Titrate 0.6 or earlier, run `titrate uninstall` first: older versions do not know this hook and would stop compactions.
 
+## Guard risky commands
+
+The guard stops Claude Code running a shell command that matches one of your rules, such as a deploy to production or a force-push, and tells Claude why so it can ask you instead. Write the rules in the `[guard]` table of your [settings](../reference/configuration.md), then add the hook:
+
+```toml
+[guard]
+terraform-in-prod = ["terraform apply", "prod"]
+no-force-push = ["git push", "--force"]
+no-root-delete = "rm -rf /"
+```
+
+```bash
+titrate install --guard
+```
+
+Each key names a rule. Its value is a phrase, or a list of phrases that must all appear in the command for the rule to stop it. Matching ignores upper and lower case and extra spaces, and a phrase matches anywhere, even inside a longer word: `--force` also stops `--force-with-lease`, and `prod` also matches `product`. Each phrase needs at least three characters. A project's `titrate.toml` can add rules in its own `[guard]` table, for everyone who works on it; they add to yours and never remove them, and Claude is told which file a rule came from. `titrate doctor` lists the rules in use and any it had to ignore.
+
+The guard checks commands Claude runs with its Bash and PowerShell tools, and lets a command through whenever it cannot decide, for example when a project file is broken. It is a safety net for mistakes, not a security boundary: a command can always be written in a way a phrase does not catch. It adds no tokens unless it stops a command. If you go back to Titrate 0.6 or earlier, run `titrate uninstall` first: older versions do not know this hook and would stop every shell command.
+
 ## Setting it up by hand
 
 If you prefer, add the router hook from [What the hook looks like](#what-the-hook-looks-like) yourself, and add the MCP server with Claude Code's own command:

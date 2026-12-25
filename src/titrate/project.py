@@ -212,6 +212,11 @@ def clean(data: dict, root: Path | None = None) -> tuple[dict, list[str]]:
     dropped += extra
     if notes:
         settings["notes"] = notes
+    guard = data.get("guard")
+    if isinstance(guard, dict):
+        settings["guard"] = guard   # checked rule by rule where it is used, so one bad rule drops only itself
+    elif "guard" in data:
+        dropped.append("guard (not a table)")
     return settings, dropped
 
 
