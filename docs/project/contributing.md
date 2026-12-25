@@ -38,11 +38,14 @@ If Burette suggested the wrong skill, or none when one clearly fits, open an iss
 
 ## Releasing (maintainers)
 
-1. Move the `Unreleased` notes in `CHANGELOG.md` under the new version with today's date, and set the same version in `pyproject.toml` and `npm/package.json`.
-2. Commit, then push a tag such as `v0.5.0`.
+1. Run `python tools/release.py cut`. It turns the dev version (`0.7.0.dev0`) into the release in `pyproject.toml`, moves the `Unreleased` notes in `CHANGELOG.md` under the version with today's date, and rebuilds the npm package page from `README.md`. It refuses if there are no notes, the versions disagree, or an `Added` entry has no link to its docs page.
+2. Commit, push, wait for CI to pass, then push a tag such as `v0.7.0`.
 3. The release workflow checks the tag matches both versions, builds and tests the package, publishes it to PyPI through trusted publishing (no stored tokens), publishes the npm launcher the same way, and creates a GitHub release with build provenance and the changelog notes.
-4. Approve the two deployments when the release run asks: PyPI first, then npm.
+4. Approve both deployments, PyPI and npm, in the one review the release run asks for. npm publishes once PyPI serves the version, because the launcher runs it.
 5. Merge the pull request the run opens to point the Claude Code plugin at the new version. It waits until PyPI has the version, because the plugin is read from `main` and runs that release; the plugin tests have already passed in the run.
 6. Nothing else: [homebrew-titrate](https://github.com/invincible2511/homebrew-titrate) and [scoop-titrate](https://github.com/invincible2511/scoop-titrate) check PyPI every day, and each updates and tests its own package when a new version appears. To update them at once, run their **Update** workflow from the Actions tab.
+7. Open the next version with `python tools/release.py start 0.8.0`.
+
+The npm package page is built from the opening line and Features list of `README.md`, which PyPI shows, so the two cannot drift apart. After editing either, run `python tools/release.py readme`; a test fails until you do.
 
 Every run of CI also puts the router's accuracy, the skill audit and Titrate's token costs on the run's summary page, and audits the dependencies for known vulnerabilities.

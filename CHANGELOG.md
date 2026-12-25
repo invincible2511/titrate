@@ -7,6 +7,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Changed
 
 - One review approves a release on both PyPI and npm: the two publishing jobs wait together, and npm publishes only once PyPI serves the version.
+- The npm package page is built from the README's opening line and Features list, so it always matches the PyPI page, and `tools/release.py` sets every version file for a release.
 
 ## [0.6.0] - 2026-12-25
 

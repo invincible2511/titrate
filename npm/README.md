@@ -2,8 +2,10 @@
 
 **Exactly enough context.** Titrate gives your AI tools 100 tested skills that load only when a task needs them, so every session stays lean.
 
-- **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for Claude Desktop, Codex, Cursor, VS Code, OpenCode, Windsurf and Gemini CLI.
-- **Memory, if you want it**: notes as plain Markdown files on your machine, which your AI tools can find.
+- **100 skills** in 18 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, and researchers. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
+- **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.
+- **Memory, if you want it**: `titrate memory on` keeps notes as plain Markdown files on your machine. Claude Code gets a short pointer when a note clearly matches a request, and any MCP client can search the notes.
+- **Measured accuracy**, guarded by tests that fail if a release gets worse.
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
 - **Private**: no account, no telemetry, nothing leaves your machine.
 

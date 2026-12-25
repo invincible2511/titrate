@@ -28,12 +28,11 @@ jobs:
         # A PyPI release cannot be undone, so a tag pushed on any other branch stops here.
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$GITHUB_REF_NAME is not on main"; exit 1; }
       - name: The tag must match the package version
+        # Checked here, before either registry is approved; release.py also checks npm/package.json and its README.
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
-          # Checked here, before either registry is approved.
-          npm_version=$(python3 -c "import json; print(json.load(open('npm/package.json'))['version'])")
-          test "$npm_version" = "$version" || { echo "npm/package.json has $npm_version, not $version"; exit 1; }
+          python3 tools/release.py check
       - run: uv build
       - name: The wheel installs and works
         run: |
