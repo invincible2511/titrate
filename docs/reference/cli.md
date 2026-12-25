@@ -8,6 +8,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 |---|---|
 | [`titrate list`](#titrate-list) | list the skills that ship with Titrate |
 | [`titrate route`](#titrate-route) | show which skills a request would load, if any |
+| [`titrate new`](#titrate-new) | start your own skill or agent from a template |
 | [`titrate hook`](#titrate-hook) | run as an AI tool hook (reads the event from stdin) |
 | [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio: find_skill, get_skill, and memory when it is on |
 | [`titrate doctor`](#titrate-doctor) | show token costs, AI tools found and where Titrate is connected |
@@ -43,6 +44,20 @@ titrate route [-h] [--candidates] [--json] prompt [prompt ...]
 | `prompt` | the request, as you would type it to your AI tool |
 | `--candidates` | show the best few skills by score instead of only confident suggestions |
 | `--json` | print JSON |
+
+## titrate new
+
+Start your own skill or agent from a template.
+
+```text
+titrate new [-h] {skill,agent} name description
+```
+
+| Option | Meaning |
+|---|---|
+| `kind` | skill or agent |
+| `name` | lowercase words joined by hyphens, such as writing-release-notes |
+| `description` | what it does and when to use it, in the words people would type |
 
 ## titrate hook
 

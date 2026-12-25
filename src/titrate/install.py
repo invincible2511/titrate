@@ -544,7 +544,10 @@ def _delete_data(delete_notes: bool) -> list[str]:
 
     own = config.config_dir()
     folders = memory_folders()
-    notes = [f for f, _, inside in folders if inside]
+    from .skills import mine_dir
+
+    # The user's own skills and agents are kept like their notes, but always: nothing here can recreate them.
+    notes = [f for f, _, inside in folders if inside] + [mine_dir().resolve()]
 
     def holds_notes(child: Path) -> bool:
         r = child.resolve()
@@ -568,10 +571,16 @@ def _delete_data(delete_notes: bool) -> list[str]:
         elif not inside:
             report.append(f"Did not delete your {count} note{'s' * (count != 1)} in {where}: it is outside Titrate's own folder, so delete"
                           " it yourself if you no longer want them")
+        elif mine_dir().resolve().is_relative_to(folder.resolve()):
+            report.append(f"Did not delete your {count} note{'s' * (count != 1)} in {where}: that folder also holds your own skills "
+                          "and agents, so delete what you no longer want yourself")
         else:
             failed = _remove_tree(folder)
             report.append(f"Could not delete {len(failed)} files or folders in {where}, such as {display_path(failed[0])}"
                           if failed else f"Deleted your {count} note{'s' * (count != 1)} in {where}")
+    if mine_dir().is_dir() and any(mine_dir().rglob("*.md")):
+        report.append(f"Kept your own skills and agents in {display_path(mine_dir())}; delete that folder yourself if you "
+                      "no longer want them")
     with contextlib.suppress(OSError):
         own.rmdir()   # only once nothing is left in it
     return report

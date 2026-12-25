@@ -51,7 +51,7 @@ class Asker:
 
 def pack_choices() -> list[tuple[str, str]]:
     counts: dict[str, int] = {}
-    for s in discover():
+    for s in discover(mine=False):   # your own skills are in every pack choice, so they are not one to pick
         counts[s.group] = counts.get(s.group, 0) + 1
     titles = {r["id"]: r.get("title", r["id"]) for r in roles()}
     titles[CURATED] = "Curated developer skills"

@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-from .skills import SkillInfo, content_root, discover, skill_files
+from .skills import MINE, SkillInfo, content_root, discover, mine_dir, skill_files
 
 # Chosen by leave-one-out cross-validation on the trigger cases for accuracy first: when the hint fires it should be
 # right about 85 percent of the time, with near misses loading a skill under 1 percent. Requests it stays quiet on
@@ -90,19 +90,23 @@ def display_path(path: Path | str) -> str:
     return "~" + text[len(home):] if at_boundary and os.path.normcase(head) == os.path.normcase(home) else text
 
 
-def load_examples(root: Path) -> dict[str, list[str]]:
-    """Example requests per skill, from the library's trigger cases. Malformed files are skipped: they only cost recall."""
+def load_examples(root: Path, mine: bool = False) -> dict[str, list[str]]:
+    """Example requests per skill, from the library's trigger cases and, with mine, each of the user's own skills'
+    triggers.yml. Malformed files are skipped: they only cost recall."""
     import yaml
 
     examples: dict[str, list[str]] = {}
-    for path in sorted(root.joinpath(*TRIGGERS).glob("*.yml")):
+    own = sorted((mine_dir() / "skills").glob("*/triggers.yml")) if mine else []
+    for path in sorted(root.joinpath(*TRIGGERS).glob("*.yml")) + own:
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
         except Exception:
             continue
         if not isinstance(data, dict) or not isinstance(data.get("should_trigger"), list):
             continue
-        name = data.get("skill") if isinstance(data.get("skill"), str) else path.stem
+        name = path.parent.name if path.name == "triggers.yml" else data.get("skill") if isinstance(data.get("skill"), str) else path.stem
+        if name in examples:   # a library skill keeps its own examples
+            continue
         examples[name] = [e for e in data["should_trigger"] if isinstance(e, str) and e.strip()]
     return examples
 
@@ -222,15 +226,18 @@ def write_atomic(path: Path, text: str, newline: str | None = None, private: boo
         tmp.unlink(missing_ok=True)
 
 
-def load_index(root: Path | None = None, cache: Path | None = None, packs: list[str] | None = None) -> dict:
+def load_index(root: Path | None = None, cache: Path | None = None, packs: list[str] | None = None,
+               mine: bool | None = None) -> dict:
     """The index for the skills under root, rebuilt only when a skill, its trigger cases or the chosen packs change.
 
     packs limits the index to those groups (role ids, or "curated"); None means every skill. Word weights always
     come from every skill, so a match scores the same however few packs are chosen and the thresholds still apply.
     """
+    mine = root is None if mine is None else mine
     root = root or content_root()
     cache = cache or cache_dir()
-    files = skill_files(root) + sorted(root.joinpath(*TRIGGERS).glob("*.yml"))
+    files = skill_files(root, mine) + sorted(root.joinpath(*TRIGGERS).glob("*.yml"))
+    files += sorted((mine_dir() / "skills").glob("*/triggers.yml")) if mine else []
     content = _fingerprint(files)
     key = content + ("" if packs is None else hashlib.sha256(",".join(sorted(packs)).encode()).hexdigest()[:8])
     path = cache / f"router-{key}.json"
@@ -238,10 +245,11 @@ def load_index(root: Path | None = None, cache: Path | None = None, packs: list[
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
-    skills = discover(root)
-    index = build_index(skills, load_examples(root))
+    skills = discover(root, mine)
+    names = {s.name for s in skills}
+    index = build_index(skills, {n: ex for n, ex in load_examples(root, mine).items() if n in names})
     if packs is not None:
-        chosen = {s.name for s in skills if s.group in packs}
+        chosen = {s.name for s in skills if s.group in packs or s.group == MINE}
         index["docs"] = [d for d in index["docs"] if d["name"] in chosen]
     try:
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)   # the hook keeps its seen files here too

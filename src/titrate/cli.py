@@ -14,8 +14,10 @@ HTTP_PORT = 8766  # `titrate mcp --http`; knowledge-mcp listens on 8765, so both
 
 
 def cmd_list(args: argparse.Namespace) -> int:
+    from .skills import MINE
+
     skills = discover()
-    groups = [r["id"] for r in roles()] + [CURATED]
+    groups = [r["id"] for r in roles()] + [CURATED, MINE]
     if args.role:
         if args.role not in groups:
             print(f"titrate: unknown role {args.role!r}; choose from: {', '.join(groups)}", file=sys.stderr)
@@ -56,6 +58,26 @@ def cmd_route(args: argparse.Namespace) -> int:
         return 0
     for h in hits:
         print(f"{h.name}  ({h.score})\n  {h.summary}\n  {display_path(h.path)}")
+    return 0
+
+
+def cmd_new(args: argparse.Namespace) -> int:
+    from .new import NewError, create
+    from .router import display_path
+
+    try:
+        files = create(args.kind, args.name, args.description)
+    except NewError as exc:
+        print(f"titrate: {exc}", file=sys.stderr)
+        return 2
+    for path in files:
+        print(f"Created {display_path(path)}")
+    if args.kind == "skill":
+        print("Fill in its steps, add a few requests that should pick it to triggers.yml, then try it:")
+        print(f'  titrate route "a request that needs {args.name}"')
+    else:
+        print("Fill in its steps and tools, then add it to Claude Code and OpenCode:")
+        print(f"  titrate install --no-hook --no-mcp --agents {args.name}")
     return 0
 
 
@@ -442,6 +464,11 @@ def build_parser() -> argparse.ArgumentParser:
                          help="show the best few skills by score instead of only confident suggestions")
     routing.add_argument("--json", action="store_true", help="print JSON")
     routing.set_defaults(func=cmd_route)
+    new = sub.add_parser("new", help="start your own skill or agent from a template")
+    new.add_argument("kind", choices=["skill", "agent"], help="skill or agent")
+    new.add_argument("name", help="lowercase words joined by hyphens, such as writing-release-notes")
+    new.add_argument("description", help="what it does and when to use it, in the words people would type")
+    new.set_defaults(func=cmd_new)
     hook = sub.add_parser("hook", help="run as an AI tool hook (reads the event from stdin)")
     hook.add_argument("tool", choices=["claude-code"])
     hook.add_argument("event", nargs="?", help="the Claude Code event: precompact or guard (default: a prompt)")

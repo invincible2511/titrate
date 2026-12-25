@@ -294,7 +294,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         costs["agents, all (standing)"] = agent_tokens(agents)
     installed: dict[str, int] = {}
     installed_tokens: dict[str, int] = {}
-    by_name = {a.name: a for a in agents}
+    by_name = {a.name: a for a in discover_agents()}   # your own agents cost the same as the library's
     for change in load_manifest()["changes"]:
         file, tool = change.get("file"), change.get("tool")
         if change.get("kind") == "agent" and isinstance(file, str) and file and isinstance(tool, str) and Path(file).is_file():
@@ -330,6 +330,11 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     skipped = skipped_projects(start or Path.cwd())
     if skipped:
         data["project_files_not_used"] = [{"file": display_path(p), "reason": why} for p, why in skipped]
+    from .agents import mine_problems
+
+    mine = mine_problems()
+    if mine:
+        data["own_files_not_used"] = [{"file": display_path(p), "reason": why} for p, why in mine]
     if trusted_projects()[1]:
         data["settings_problems"] = trusted_projects()[1]
     from .guard import rules_for
@@ -417,6 +422,8 @@ def render(data: dict) -> str:
             lines.append(f"  out of date: {', '.join(stale)}; run titrate sync" if stale else "  instruction files in sync")
     if data.get("project_files_not_used"):
         lines += ["", *(f"Not using {s['file']}: {s['reason']}" for s in data["project_files_not_used"])]
+    if data.get("own_files_not_used"):
+        lines += ["", *(f"Not using your {s['file']}: {s['reason']}" for s in data["own_files_not_used"])]
     if data.get("settings_problems"):
         lines += ["", *(f"Settings: ignoring {p}" for p in data["settings_problems"])]
     hooked = data["connections"].get("Claude Code guard hook")
