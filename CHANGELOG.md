@@ -4,6 +4,8 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
 ### Added
 
 - The model ladder, off until you add a `[ladder]` table to your settings: `titrate chore "<task>" --file <path>`, and a `chore` MCP tool, hand simple tasks about files to a cheaper model through any OpenAI-compatible API, local or hosted, so your main model does not have to read them. Keys stay in environment variables, plain http is accepted only for a model on this machine, and redirects are never followed. Doctor counts the chores and the file text your main model did not read, and `tools/eval_ladder.py` checks a model on ten chores (a free OpenRouter model got all ten right). See [Use the model ladder](https://invincible2511.github.io/titrate/how-to/use-the-model-ladder/).
