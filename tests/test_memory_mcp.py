@@ -368,7 +368,7 @@ def test_http_server_answers_a_real_client_and_shuts_down_cleanly(make_cfg, tmp_
     from mcp.client import streamable_http
 
     connect = getattr(streamable_http, "streamable_http_client", None) or streamable_http.streamablehttp_client
-    cfg = make_cfg()
+    cfg = make_cfg(backup=False)   # shutdown does not wait for a backup, whose open view would keep the -wal file
     port = free_port()
     log = tmp_path / "server.log"
     windows = os.name == "nt"
