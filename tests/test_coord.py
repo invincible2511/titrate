@@ -351,7 +351,7 @@ def expected_key(folder: Path) -> str:
 
 @pytest.mark.skipif(os.name == "nt", reason="WSL paths resolve only on POSIX")
 def test_project_key_wsl_drive():
-    assert coord.project_key(Path("/mnt/c/Users/A/x")) == "c:/users/a/x"
+    assert coord.project_key(Path("/mnt/c/Work/A/x")) == "c:/work/a/x"
     assert coord.project_key(Path("/mnt/D/Work")) == "d:/work"
     assert coord.project_key(Path("/mnt/c")) == "c:/"
 
@@ -365,7 +365,7 @@ def test_project_key_folder(tmp_path):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows drive paths resolve only on Windows")
 def test_project_key_windows_drive():
-    assert coord.project_key(Path(r"C:\Users\A\x")) == "c:/users/a/x"
+    assert coord.project_key(Path(r"C:\Work\A\x")) == "c:/work/a/x"
     assert coord.project_key(Path("C:/")) == "c:/"
 
 
