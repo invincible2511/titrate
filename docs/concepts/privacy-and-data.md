@@ -4,10 +4,11 @@
 
 Titrate has no accounts, no telemetry, no analytics and no server. The router runs locally and makes no network calls. Nothing Titrate holds is sent anywhere, and nothing is used to train anything.
 
-Two details, for completeness:
+Three details, for completeness:
 
 - To add or remove its MCP server in Claude Code, `titrate install` and `uninstall` run Claude Code's own `claude mcp` command on your machine.
 - The router hook keeps a small file per Claude Code session so it does not suggest the same skill twice. The file holds the names of the skills it suggested and, when memory recall is on, the ids of the notes it pointed to, with times, under a hashed session id. A note's id ends with the note's file name, which for a note Titrate wrote is made from its title. The file never holds your requests, only you can read it on Linux and macOS, and it is deleted after seven days.
+- When you use `titrate coord`, the names of the sessions that joined, the project folder, the files they claimed and their messages are kept in one file in a `coord` folder next to your settings. Only you can read it on Linux and macOS. Sessions drop out after 15 minutes without a sign of life, unless they still hold a claim, and messages after seven days; the file itself is updated the next time a session uses it.
 
 Your AI tool is a separate matter: when it reads a skill, that text becomes part of what you send to your AI provider, under the provider's own terms.
 

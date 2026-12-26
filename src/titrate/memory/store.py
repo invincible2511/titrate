@@ -22,6 +22,7 @@ import threading
 import time
 from pathlib import Path
 
+from ..locks import _lock, _unlock, file_lock  # noqa: F401  (file_lock is imported from here too)
 from ..project import _is_link
 from . import namespaces as nsmod
 from . import notes, team, usage
@@ -63,49 +64,6 @@ class ExcludedError(ValueError):
 
 class SkippedName(OSError):
     """A listed file left out on purpose (its name cannot be stored); unlike a listing error it keeps no rows."""
-
-
-def _lock(fd: int) -> bool:
-    """Take the writer lock without waiting. flock on POSIX, as knowledge-mcp does, so the two exclude each other."""
-    if os.name == "nt":
-        import msvcrt
-
-        try:
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        except OSError:
-            return False
-        return True
-    import fcntl
-
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    return True
-
-
-def _unlock(fd: int) -> None:
-    if os.name == "nt":
-        import msvcrt
-
-        with contextlib.suppress(OSError):
-            os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)  # Windows may release a closed handle's lock only later
-    os.close(fd)
-
-
-@contextlib.contextmanager
-def file_lock(path: Path):
-    """True while this process holds an exclusive lock on path, False when another holder has it. Never waits."""
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-    if not _lock(fd):
-        os.close(fd)
-        yield False
-        return
-    try:
-        yield True
-    finally:
-        _unlock(fd)
 
 
 def iter_markdown(src: Path, errors: list[OSError] | None = None, required: bool = False,

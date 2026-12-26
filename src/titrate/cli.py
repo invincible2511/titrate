@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 import titrate
@@ -396,6 +397,85 @@ def cmd_memory(args: argparse.Namespace) -> int:
     return run(args)
 
 
+def _clock(at: float) -> str:
+    import time
+
+    return time.strftime("%H:%M", time.localtime(at))
+
+
+def _held(conflicts: list[dict]) -> None:
+    for c in conflicts:
+        why = f": {c['reason']}" if c["reason"] else ""
+        print(f"{c['path']} is held by {c['held_by']} until {_clock(c['until'])}{why}")
+
+
+def cmd_coord(args: argparse.Namespace) -> int:
+    from . import coord
+
+    try:
+        return _coord(args, coord)
+    except coord.CoordError as exc:
+        print(f"titrate: {exc}", file=sys.stderr)
+        return 2
+
+
+def _coord(args: argparse.Namespace, coord) -> int:
+    from pathlib import Path
+
+    here, action = Path.cwd(), args.coord_command
+    paths = [str(here / p) for p in getattr(args, "paths", [])]   # as typed in this folder, not the project root
+    if action == "status":
+        sessions = coord.status(here)["sessions"]
+        if not sessions:
+            print("No sessions have joined in this project")
+        for s in sessions:
+            print(f"{s['name']} (joined {_clock(s['started'])}, last seen {_clock(s['seen'])})")
+            for c in s["claims"]:
+                print(f"  {c['path']} until {_clock(c['until'])}" + (f": {c['reason']}" if c["reason"] else ""))
+        return 0
+    if action == "join":
+        joined = coord.join(here, args.name)
+        print(f"Joined as {joined['name']}")
+        print(f"Key: {joined['key']}")
+        print("Pass it as --key, or set TITRATE_COORD_KEY to it. It is shown only once.")
+        return 0
+    key = args.key or os.environ.get("TITRATE_COORD_KEY")
+    if action == "check":
+        conflicts = coord.check(here, paths, key)
+        _held(conflicts)
+        if not conflicts:
+            print("Free")
+        return 1 if conflicts else 0
+    if not key:
+        raise coord.CoordError("no session key; run titrate coord join, then pass --key or set TITRATE_COORD_KEY")
+    if action == "claim":
+        result = coord.claim(key, paths, args.minutes, args.reason)
+        for path in result["claimed"]:
+            print(f"Claimed {path}")
+        _held(result["conflicts"])
+        return 1 if result["conflicts"] else 0
+    if action == "release":
+        released = coord.release(key, paths or None)
+        print("\n".join(f"Released {path}" for path in released) or "Nothing to release")
+    elif action == "send":
+        coord.send(key, args.to, args.text)
+        print(f"Sent to {args.to}")
+    elif action == "inbox":
+        messages = coord.inbox(key, unread_only=not args.all)
+        for m in messages:
+            kind = " (handoff)" if m["kind"] == "handoff" else ""
+            print(f"{_clock(m['at'])} {m['from']} to {m['to']}{kind}: {m['text']}")
+        if not messages:
+            print("No messages" if args.all else "No new messages")
+    elif action == "handoff":
+        coord.handoff(key, args.note)
+        print("Left your note for every session and released your claims")
+    else:
+        coord.leave(key)
+        print("Left; your claims are released")
+    return 0
+
+
 class _ReadArgumentError(Exception):
     pass
 
@@ -418,6 +498,37 @@ def _days(text: str) -> int:
     if n < 1:
         raise argparse.ArgumentTypeError("must be a whole number of days, 1 or more")
     return n
+
+
+def _add_coord(sub) -> None:
+    coord = sub.add_parser("coord", help="let AI sessions in one project see each other, claim files and leave notes")
+    actions = coord.add_subparsers(dest="coord_command", metavar="action", required=True)
+    actions.add_parser("status", help="who is here and what they hold")
+    join = actions.add_parser("join", help="join this project and get a session key")
+    join.add_argument("--name", help="a short name for this session (default: cli-1, cli-2 and so on)")
+
+    def keyed(name: str, text: str) -> argparse.ArgumentParser:
+        action = actions.add_parser(name, help=text)
+        action.add_argument("--key", help="your session key (default: the TITRATE_COORD_KEY environment variable)")
+        return action
+
+    claim = keyed("claim", "say you are working on files or folders; exits 1 when another session holds one")
+    claim.add_argument("paths", nargs="+", metavar="path")
+    claim.add_argument("--minutes", type=int, default=30, help="how long to hold them, up to 480 (default: 30)")
+    claim.add_argument("--reason", default="", help="what you are doing, shown to the others")
+    check = keyed("check", "see whether another session holds these; exits 1 when one does")
+    check.add_argument("paths", nargs="+", metavar="path")
+    release = keyed("release", "let go of your claims")
+    release.add_argument("paths", nargs="*", metavar="path", help="only these (default: all of yours)")
+    send = keyed("send", "leave a message for another session")
+    send.add_argument("to", help="a session name from status, or all")
+    send.add_argument("text")
+    inbox = keyed("inbox", "read your new messages")
+    inbox.add_argument("--all", action="store_true", help="also those you have read")
+    handoff = keyed("handoff", "leave a note for whoever continues, and release your claims")
+    handoff.add_argument("note")
+    keyed("leave", "leave the project and release your claims")
+    coord.set_defaults(func=cmd_coord)
 
 
 def _add_memory(sub) -> None:
@@ -530,6 +641,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="with --delete-data, also delete your memory notes in Titrate's own folder")
     uninst.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     uninst.set_defaults(func=cmd_uninstall)
+    _add_coord(sub)
     _add_memory(sub)
     return parser
 

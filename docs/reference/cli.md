@@ -17,6 +17,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
 | [`titrate sync`](#titrate-sync) | apply this project's shared titrate.toml: packs and instruction files |
 | [`titrate uninstall`](#titrate-uninstall) | remove Titrate from your AI tools; keep or delete your data |
+| [`titrate coord`](#titrate-coord) | let AI sessions in one project see each other, claim files and leave notes |
 | [`titrate memory`](#titrate-memory) | your own notes, searchable on this machine (off by default) |
 
 ## titrate list
@@ -169,6 +170,131 @@ titrate uninstall [-h] [--keep-data | --delete-data] [--delete-notes] [--yes]
 | `--delete-data` | also delete your Titrate settings and data, not your notes |
 | `--delete-notes` | with --delete-data, also delete your memory notes in Titrate's own folder |
 | `--yes` | do not ask for confirmation |
+
+## titrate coord
+
+Let AI sessions in one project see each other, claim files and leave notes.
+
+```text
+titrate coord [-h] action ...
+```
+
+| Option | Meaning |
+|---|---|
+| `action` |  |
+
+### titrate coord status
+
+Who is here and what they hold.
+
+```text
+titrate coord status [-h]
+```
+
+### titrate coord join
+
+Join this project and get a session key.
+
+```text
+titrate coord join [-h] [--name NAME]
+```
+
+| Option | Meaning |
+|---|---|
+| `--name` | a short name for this session (default: cli-1, cli-2 and so on) |
+
+### titrate coord claim
+
+Say you are working on files or folders; exits 1 when another session holds one.
+
+```text
+titrate coord claim [-h] [--key KEY] [--minutes MINUTES] [--reason REASON] path [path ...]
+```
+
+| Option | Meaning |
+|---|---|
+| `--key` | your session key (default: the TITRATE_COORD_KEY environment variable) |
+| `path` |  |
+| `--minutes` | how long to hold them, up to 480 (default: 30) |
+| `--reason` | what you are doing, shown to the others |
+
+### titrate coord check
+
+See whether another session holds these; exits 1 when one does.
+
+```text
+titrate coord check [-h] [--key KEY] path [path ...]
+```
+
+| Option | Meaning |
+|---|---|
+| `--key` | your session key (default: the TITRATE_COORD_KEY environment variable) |
+| `path` |  |
+
+### titrate coord release
+
+Let go of your claims.
+
+```text
+titrate coord release [-h] [--key KEY] [path ...]
+```
+
+| Option | Meaning |
+|---|---|
+| `--key` | your session key (default: the TITRATE_COORD_KEY environment variable) |
+| `path` | only these (default: all of yours) |
+
+### titrate coord send
+
+Leave a message for another session.
+
+```text
+titrate coord send [-h] [--key KEY] to text
+```
+
+| Option | Meaning |
+|---|---|
+| `--key` | your session key (default: the TITRATE_COORD_KEY environment variable) |
+| `to` | a session name from status, or all |
+| `text` |  |
+
+### titrate coord inbox
+
+Read your new messages.
+
+```text
+titrate coord inbox [-h] [--key KEY] [--all]
+```
+
+| Option | Meaning |
+|---|---|
+| `--key` | your session key (default: the TITRATE_COORD_KEY environment variable) |
+| `--all` | also those you have read |
+
+### titrate coord handoff
+
+Leave a note for whoever continues, and release your claims.
+
+```text
+titrate coord handoff [-h] [--key KEY] note
+```
+
+| Option | Meaning |
+|---|---|
+| `--key` | your session key (default: the TITRATE_COORD_KEY environment variable) |
+| `note` |  |
+
+### titrate coord leave
+
+Leave the project and release your claims.
+
+```text
+titrate coord leave [-h] [--key KEY]
+```
+
+| Option | Meaning |
+|---|---|
+| `--key` | your session key (default: the TITRATE_COORD_KEY environment variable) |
 
 ## titrate memory
 
