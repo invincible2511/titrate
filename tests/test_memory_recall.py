@@ -457,7 +457,7 @@ def test_works_beside_a_writer_holding_the_lock(cfg, tmp_path):
 def test_the_hook_loads_neither_the_store_nor_the_writer_code(cfg, tmp_path):
     event = json.dumps({"prompt": "which kafka clients version should billing use", "session_id": "s",
                         "cwd": str(tmp_path)})
-    code = ("import io, sys\nfrom titrate import cli\nsys.stdin = io.StringIO(sys.argv[1])\n"
+    code = ("import io, sys\nfrom titrate import cli, hooks\nhooks.RECALL_SECONDS = 30\nsys.stdin = io.StringIO(sys.argv[1])\n"
             "cli.main(['hook', 'claude-code'])\n"
             "print(sorted(m for m in sys.modules if m.startswith('titrate.memory') or m == 'subprocess'))")
     out = subprocess.run([sys.executable, "-c", code, event], capture_output=True, text=True, check=True).stdout
