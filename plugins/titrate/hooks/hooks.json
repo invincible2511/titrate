@@ -6,7 +6,7 @@
           {
             "type": "command",
             "command": "uvx",
-            "args": ["--from", "titrate-ai[mcp]==0.6.0", "titrate", "hook", "claude-code"],
+            "args": ["--from", "titrate-ai[mcp]==0.7.0", "titrate", "hook", "claude-code"],
             "timeout": 30
           }
         ]
