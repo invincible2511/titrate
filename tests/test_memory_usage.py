@@ -204,7 +204,7 @@ def test_the_hook_reads_usage_without_writing_anything(two, tmp_path, monkeypatc
     c, _ = two
     monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: None)
     monkeypatch.setattr(hooks, "route", lambda index, prompt: [])
-    monkeypatch.setattr(hooks, "RECALL_SECONDS", 5.0)
+    monkeypatch.setattr(hooks, "RECALL_SECONDS", 30.0)
     for i in range(20):   # so kafka and lag are rare enough for recall
         put(c, f"bg{i}.md", f"---\ntitle: Background {i}\n---\nnothing\n")
     index(c)
@@ -331,7 +331,7 @@ def test_ledger_suggests_turning_recall_off_when_it_does_not_pay(make_cfg, tmp_p
     c = make_cfg()
     now = time.time()
     seen(cache_dir(), "many", {f"global:x/n{i}.md": now - i * 60 for i in range(25)})
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False, ladder=False: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda **_: None)
     line = doctor.render_memory(doctor.report(home=tmp_path)["memory"])
     assert "recall in the last 30 days: 25 pointers" in line and "0 later opened" in line
     assert "titrate memory recall off" in line
@@ -344,7 +344,7 @@ def test_ledger_suggests_turning_recall_off_when_it_does_not_pay(make_cfg, tmp_p
 
 def test_nothing_here_touches_a_note(crafted, tmp_path, monkeypatch, capsys):
     c, ids = crafted
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False, ladder=False: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda **_: None)
     notes = c.data_dir / "notes"
     before = snapshot(notes)
     mem = ServerMemory(c)

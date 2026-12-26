@@ -58,6 +58,7 @@ def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
     claude = [claude_dir(home) / "settings.json", claude_dir(home) / "settings.local.json"]
     found = {"Claude Code hook": ("hook", claude), "Claude Code compaction hook": ("hook:precompact", claude),
              "Claude Code guard hook": ("hook:guard", claude),
+             "Claude Code coord hooks": ("hook:coord", claude),
              "Claude Code MCP": ("mcp", [home / ".claude.json"]),
              "Claude Code plugin": ("plugin", [claude_dir(home) / "settings.json"])}
     for target in mcp_targets(home, "titrate"):
@@ -86,8 +87,8 @@ def listing_tokens(skills, forms: dict[str, str] | None = None) -> int:
     return sum(tokens(f"- {s.name}: {forms.get(s.name, s.description)}") for s in skills)
 
 
-def mcp_tokens(memory: bool = False, ladder: bool = False) -> int | None:
-    """Standing cost of the MCP tool definitions, with the memory tools when memory is on, or None when the MCP
+def mcp_tokens(memory: bool = False, ladder: bool = False, coord: bool = False) -> int | None:
+    """Standing cost of the MCP tool definitions, with the memory and coord tools when they are on, or None when the MCP
     extra is missing or cannot load.
 
     The server is built around an empty catalog and no store, so measuring loads no skills and opens no notes.
@@ -97,7 +98,8 @@ def mcp_tokens(memory: bool = False, ladder: bool = False) -> int | None:
 
         from .mcp_server import build_server
 
-        server = build_server(catalog=object(), memory=object() if memory else None, ladder=ladder)
+        server = build_server(catalog=object(), memory=object() if memory else None, ladder=ladder,
+                              coord=coord)
         tools = asyncio.run(server.list_tools())
     except Exception:   # the extra is missing or cannot load; doctor reports it rather than failing
         return None
@@ -114,7 +116,7 @@ def detect_tools(home: Path) -> list[dict]:
     return found
 
 
-HOOK_EVENTS = ("precompact", "guard")   # what may follow `titrate hook claude-code`; nothing means the router
+HOOK_EVENTS = ("precompact", "guard", "coord")   # what may follow `titrate hook claude-code`; nothing means the router
 
 
 def _hook_event(kind: str) -> list[str]:
@@ -263,6 +265,17 @@ def memory_report() -> dict:
     return out
 
 
+def coord_report(start: Path) -> dict:
+    """The sessions at work in this project; a problem is reported, never raised."""
+    from . import coord
+
+    try:
+        sessions = coord.status(start)["sessions"] if (coord.state_dir() / "state.json").exists() else []
+    except (coord.CoordError, OSError) as exc:
+        return {"problem": str(exc)}
+    return {"sessions": len(sessions), "claims": sum(len(s["claims"]) for s in sessions)}
+
+
 def report(home: Path | None = None, budget: int | None = None, start: Path | None = None) -> dict:
     import titrate
 
@@ -274,9 +287,15 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     from .ladder import ledger
 
     ladder, ladder_problem = ladder_config()
-    mcp = mcp_tokens(memory=bool(memory.get("enabled")), ladder=ladder is not None)
+    from .coord import enabled as coord_enabled
+
+    coord = coord_report(start or Path.cwd()) if coord_enabled() else None
+    on = {"memory": bool(memory.get("enabled")), "ladder": ladder is not None, "coord": coord is not None}
+    mcp = mcp_tokens(**on)
     if mcp is not None and memory.get("enabled"):
-        memory["mcp_tokens"] = mcp - (mcp_tokens(ladder=ladder is not None) or 0)
+        memory["mcp_tokens"] = mcp - (mcp_tokens(**{**on, "memory": False}) or 0)
+    if mcp is not None and coord is not None:
+        coord["mcp_tokens"] = mcp - (mcp_tokens(**{**on, "coord": False}) or 0)
     cache = cache_dir()
     costs = {
         "list every skill up front": listing_tokens(skills),
@@ -326,6 +345,8 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "memory": memory,
         "agents": {"available": len(agents), "installed": installed},
     }
+    if coord is not None:
+        data["coord"] = coord
     if ladder is not None:
         data["ladder"] = {"model": ladder["model"], "host": ladder["host"], **ledger()}
     if ladder_problem:
@@ -367,6 +388,16 @@ def render_memory(m: dict) -> str:
 
         line += f"\n  {ledger_line(m['ledger'])} (details: titrate memory review)"
     return line
+
+
+def render_coord(c: dict, hooked: bool) -> str:
+    if "problem" in c:
+        state = c["problem"]
+    else:
+        s, n = c["sessions"], c["claims"]
+        state = f"{s} session{'s' * (s != 1)} in this project holding {n} claim{'s' * (n != 1)}"
+    return (f"Coord: on, {state}" + (f"; its MCP tools add ~{c['mcp_tokens']:,} tokens" if c.get("mcp_tokens") else "")
+            + ("" if hooked else "; Claude Code hooks not connected, run titrate install --coord"))
 
 
 def _memory_state(m: dict) -> str:
@@ -443,6 +474,11 @@ def render(data: dict) -> str:
                   + ("" if hooked else "; not connected, run titrate install --guard"),
                   *(f"  ignoring {p}" for p in g["problems"])]
     lines += ["", render_memory(data["memory"])]
+    hooked = data["connections"].get("Claude Code coord hooks")
+    if "coord" in data:
+        lines.append(render_coord(data["coord"], bool(hooked)))
+    elif hooked:
+        lines.append("Coord: off, though its Claude Code hooks are connected (turn it on with: titrate coord on)")
     if "ladder" in data:
         lad = data["ladder"]
         n, saved = lad.get("chores", 0), -(-lad.get("file_chars", 0) // CHARS_PER_TOKEN)

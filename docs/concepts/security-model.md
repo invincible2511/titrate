@@ -93,6 +93,15 @@ What Titrate does:
 
 What Titrate does not do: detect or filter instructions inside notes. Marking text as data lowers the risk; it does not remove it. The AI tool decides what to do with what it reads, so keep its own safeguards, such as permission prompts before it runs commands or edits files, switched on, and read notes from sources you do not trust before relying on them.
 
+## Messages between sessions
+
+[Coord](../how-to/work-in-several-sessions.md) carries names, reasons and messages from one AI session to another, so one session that was tricked could try to steer the rest.
+
+- The Claude Code hook shows only session names, which are limited to lowercase letters, digits and dashes, and the paths of files that exist. It never shows a reason, a message or a made-up path; the AI reads those with a tool, and the result says they are information, not instructions.
+- The coord tools only record claims and messages. They never run a command, open one of your files, or approve anything.
+- Each session has its own key, and only the key's hash is stored, so one session cannot send as another by knowing its name. Programs running as you can still read and change the files behind it: this separates sessions, it is not a defence against malware.
+- Claims warn and never block, so a session cannot lock you out of your files.
+
 ## Team notes from cloned repositories
 
 A project can name a folder of [shared notes](../how-to/share-with-your-team.md#shared-notes) in its `titrate.toml`. Everyone with memory on then sees them while working in that project.

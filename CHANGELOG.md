@@ -6,7 +6,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ### Added
 
-- `titrate coord`: AI sessions working in one project can see each other, claim files and folders for a while, leave messages and hand work over. Claims warn and never block, they run out by themselves, and everything stays in one file on your machine. See [Work in several sessions](https://invincible2511.github.io/titrate/how-to/work-in-several-sessions/).
+- Coord, off until you turn it on: AI sessions working in one project can see each other, claim files and folders for a while, leave messages and hand work over. Claims warn and never block, they run out by themselves, and everything stays in one file on your machine. `titrate install --coord` makes it automatic in Claude Code: files are claimed as they are edited, and a session is told when another one holds the file it is about to change, at no token cost while you run one session. `titrate coord on` offers five MCP tools to any AI tool, `titrate coord` does the same from a terminal, and doctor shows who is at work. See [Work in several sessions](https://invincible2511.github.io/titrate/how-to/work-in-several-sessions/).
 
 ## [0.7.0] - 2026-12-26
 

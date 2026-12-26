@@ -11,7 +11,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | [`titrate chore`](#titrate-chore) | hand a simple task about files to your cheaper model (the [ladder] in your settings) |
 | [`titrate new`](#titrate-new) | start your own skill or agent from a template |
 | [`titrate hook`](#titrate-hook) | run as an AI tool hook (reads the event from stdin) |
-| [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio: find_skill, get_skill, memory when it is on, and chore with a model ladder |
+| [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio: find_skill, get_skill, memory and coord when they are on, and chore with a model ladder |
 | [`titrate doctor`](#titrate-doctor) | show token costs, AI tools found and where Titrate is connected |
 | [`titrate setup`](#titrate-setup) | guided setup: choose skills and connect your AI tools |
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
@@ -85,11 +85,11 @@ titrate hook [-h] {claude-code} [event]
 | Option | Meaning |
 |---|---|
 | `tool` |  |
-| `event` | the Claude Code event: precompact or guard (default: a prompt) |
+| `event` | the Claude Code event: precompact, guard or coord (default: a prompt) |
 
 ## titrate mcp
 
-Run as an MCP server over stdio: find_skill, get_skill, memory when it is on, and chore with a model ladder.
+Run as an MCP server over stdio: find_skill, get_skill, memory and coord when they are on, and chore with a model ladder.
 
 ```text
 titrate mcp [-h] [--http [[HOST:]PORT]]
@@ -126,7 +126,7 @@ Connect Titrate to the AI tools found on this machine.
 
 ```text
 titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--guard]
-                       [--packs PACKS] [--exe EXE] [--dry-run] [--yes]
+                       [--coord] [--packs PACKS] [--exe EXE] [--dry-run] [--yes]
 ```
 
 | Option | Meaning |
@@ -136,6 +136,7 @@ titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--gu
 | `--compact` | Claude Code: keep decisions and the next step when a session is compacted |
 | `--agents` | Claude Code and OpenCode: add the library's agents, or only these comma-separated ones |
 | `--guard` | Claude Code: stop shell commands that match your [guard] rules |
+| `--coord` | turn coord on, and in Claude Code warn when two sessions work on the same files |
 | `--packs` | comma-separated packs to route to, or 'all' (default: keep the saved choice) |
 | `--exe` | path of the titrate command for hooks and MCP (default: found on PATH) |
 | `--dry-run` | show what would change and stop |
@@ -182,6 +183,22 @@ titrate coord [-h] action ...
 | Option | Meaning |
 |---|---|
 | `action` |  |
+
+### titrate coord on
+
+Offer the coord tools over MCP and let the Claude Code hooks take part.
+
+```text
+titrate coord on [-h]
+```
+
+### titrate coord off
+
+Stop both; the commands below always work.
+
+```text
+titrate coord off [-h]
+```
 
 ### titrate coord status
 

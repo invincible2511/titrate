@@ -19,7 +19,7 @@ DECISION = "---\ntitle: Pin Kafka clients to 3.7\ntags: [kafka, billing]\n---\nN
 def quiet_router(monkeypatch):
     monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: None)
     monkeypatch.setattr(hooks, "route", lambda index, prompt: [])
-    monkeypatch.setattr(hooks, "RECALL_SECONDS", 5.0)
+    monkeypatch.setattr(hooks, "RECALL_SECONDS", 30.0)
 
 
 def write(path, text):
@@ -365,7 +365,7 @@ def test_sync_reports_a_linked_notes_folder(tmp_path, monkeypatch, capsys):
 
 
 def test_doctor_shows_the_team_folder_and_its_count(make_cfg, tmp_path, monkeypatch):
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False, ladder=False: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda **_: None)
     repo = make_repo(tmp_path, files={"docs/notes/a.md": DECISION, "docs/notes/b.md": DECISION, "docs/x.md": ""})
     make_cfg()
     text = doctor.render(doctor.report(home=tmp_path, start=repo))

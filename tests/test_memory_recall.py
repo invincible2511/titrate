@@ -30,7 +30,7 @@ def quiet_router(monkeypatch):
     """No skills unless a test asks, and a generous budget so a slow machine cannot drop pointers by chance."""
     monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: None)
     monkeypatch.setattr(hooks, "route", lambda index, prompt: [])
-    monkeypatch.setattr(hooks, "RECALL_SECONDS", 5.0)
+    monkeypatch.setattr(hooks, "RECALL_SECONDS", 30.0)
 
 
 @pytest.fixture
@@ -422,7 +422,7 @@ def test_a_bad_recall_value_is_reported(make_cfg):
 
 
 def test_doctor_shows_recall_and_its_cost(cfg, make_cfg, monkeypatch, tmp_path):
-    monkeypatch.setattr(doctor, "mcp_tokens", lambda memory=False, ladder=False: None)
+    monkeypatch.setattr(doctor, "mcp_tokens", lambda **_: None)
     data = doctor.report(home=tmp_path)
     assert doctor.render_memory(data["memory"]).endswith(", recall on")
     per_note = data["token_costs"]["memory recall (per note)"]

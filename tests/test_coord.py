@@ -492,3 +492,26 @@ def test_sessions_joining_at_once_are_all_kept(project, monkeypatch):
         names = [s["name"] for s in pool.map(lambda _: join(project), range(8))]
     assert sorted(names) == [f"cli-{n}" for n in range(1, 9)]
     assert len(coord.status(project)["sessions"]) == 8
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows drives")
+def test_a_windows_server_understands_wsl_paths(project):
+    wsl = Path("/mnt/" + project.drive[0].lower() + project.as_posix()[2:])
+    a = coord.join(wsl, "a")
+    assert a["project"] == coord.project_key(project)
+    assert coord.claim(a["key"], [(wsl / "src" / "x.py").as_posix()])["claimed"] == ["src/x.py"]
+
+
+def test_a_project_folder_must_be_absolute_and_a_path_not_endless(project):
+    for folder in ("proj", "\\\\wsl.localhost\\Ubuntu\\home\\x" if os.name != "nt" else "proj/x"):
+        with pytest.raises(coord.CoordError, match="not an absolute folder"):
+            coord.join(Path(folder))
+    with pytest.raises(coord.CoordError, match="up to 500"):
+        coord.claim(join(project)["key"], ["x/" * 300 + "y"])
+
+
+@pytest.mark.skipif(not Path("/mnt/c").is_dir(), reason="needs WSL")
+def test_a_wsl_server_understands_windows_paths():
+    assert coord.project_root(Path("C:\\no-such-folder\\x")) == Path("/mnt/c/no-such-folder/x")
+    assert coord._relative(Path("/mnt/c/p"), "c:/p", "C:\\p\\Src\\x.py") == "src/x.py"
+    assert coord._relative(Path("/mnt/c/p"), "c:/p", "Src\\x.py") == "src/x.py"

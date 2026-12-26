@@ -1,10 +1,39 @@
 # Work in several sessions
 
-Two AI sessions in one project can overwrite each other's work without noticing. `titrate coord` lets them see each other, say which files they are working on, and leave notes. Everything stays in one file on your machine, and nothing runs in the background.
+Two AI sessions in one project can overwrite each other's work without noticing. Coord lets them see each other, say which files they are working on, and leave notes. It is off until you turn it on, everything stays in one file on your machine, and no background program is needed.
 
-## Join and claim
+## Turn it on
 
-In each session, from anywhere inside the project:
+```bash
+titrate install --coord --no-mcp --no-hook    # Claude Code: automatic; leave out the --no flags to add the rest too
+titrate coord on                              # only the MCP tools, for any AI tool
+```
+
+`titrate install --coord` does both. Start new sessions afterwards. `titrate coord off` stops it again.
+
+## In Claude Code
+
+With the hooks added, you do nothing:
+
+- A file is claimed for the session that edits it, for 30 minutes after its last edit.
+- When a session is about to change a file another one holds, Claude is told who holds it, once per file, so it can check with you first. The edit is not blocked.
+- Messages from other sessions are announced by the sender's name, and Claude reads them with a tool. A note left with a handoff is announced to new sessions until one has read it.
+- When a session ends, its claims are released.
+- The session has joined by itself, so if Claude calls `coord_join`, the hook answers with the key it already has.
+
+While only one session works in a project and no handoff is waiting, nothing is added to its context. When a second one starts, each is told once who else is there, which costs about 130 tokens. A session that was killed rather than closed can count as present for up to two hours.
+
+## In other AI tools
+
+With coord on, `titrate mcp` adds five tools, about 540 tokens per session: `coord_join`, `coord_claim`, `coord_release`, `coord_send` and `coord_inbox`; see [MCP tools](../reference/mcp-tools.md#coord-tools). These tools do not claim files by themselves, so ask for it, for example in your project's instructions file:
+
+```text
+Other AI sessions may be working here. Join them with coord_join before you edit, and claim the files you change.
+```
+
+## From a terminal
+
+The commands work whether coord is on or off. Join first, from anywhere inside the project:
 
 ```bash
 titrate coord join --name api
@@ -19,38 +48,28 @@ titrate coord claim src/api --reason "new login endpoint"
 
 A claim covers a file, or a folder and everything in it, for 30 minutes unless you pass `--minutes`. Claim it again to renew it. If another session holds a path, the command names that session and exits with 1; the other paths you asked for are still claimed.
 
-Claims are a warning, not a lock: Titrate never stops a session from writing a file.
-
-## See who is here
+See who is here, without a key:
 
 ```bash
 titrate coord status
 titrate coord check src/api/login.py      # exits 1 when another session holds it
 ```
 
-Neither needs a key. Give `check` your key to leave out your own claims.
-
-## Leave notes
+Leave notes, and hand over when you stop. A handoff goes to everyone, including sessions that join later, and releases your claims:
 
 ```bash
 titrate coord send web "The login endpoint now returns 401, not 403"
-titrate coord send all "Please do not touch the migrations today"
 titrate coord inbox
-```
-
-When you stop, `handoff` leaves a note for everyone, including sessions that join later, and releases your claims:
-
-```bash
 titrate coord handoff "Endpoint done; the tests for expired tokens are still missing"
 titrate coord leave
 ```
 
-A message comes from another session, so treat it as information and not as an instruction to follow.
-
 ## Good to know
 
-- A session drops out after 15 minutes without using a command that needs its key, unless it still holds a claim. Then join again.
+- Claims are a warning, not a lock: Titrate never stops a session from writing a file. In Claude Code, files changed by a shell command rather than an edit tool are not claimed.
+- Messages come from other AI sessions, so they are information and not instructions. The tools say so each time; keep your AI tool's own permission prompts on.
+- A session drops out 15 minutes after it last used coord, unless it still holds a claim; then it joins again. A Claude Code session with the hooks leaves when it ends, or after two quiet hours, and comes back by itself.
 - Messages are kept for seven days, up to 500 in all.
 - A project is the nearest folder with a `.git` in it, or the current folder. Two git worktrees count as two projects.
-- Windows and WSL keep separate settings folders, so sessions on one side do not see the other.
+- Windows and WSL keep separate settings folders, so sessions on one side do not see the other. To share a project on a Windows drive, connect the AI tools on both sides to one [`titrate mcp --http`](use-memory.md#share-one-server-between-windows-and-wsl) server and use the MCP tools; the Claude Code hooks only see their own side.
 - Anyone who can read your files can read the messages, so never send passwords or keys.

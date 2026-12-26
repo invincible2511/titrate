@@ -6,11 +6,9 @@ import argparse
 import contextlib
 import json
 import os
-import re
 import sys
-import tomllib
 
-from ..config import SettingsError, load_settings, render_settings, settings_path
+from ..config import SettingsError, load_settings, set_flag, settings_path
 from ..router import display_path, write_atomic
 from . import namespaces as nsmod
 from .settings import Config, MemoryOff, load
@@ -97,45 +95,6 @@ def _with_store(cfg: Config, action: str) -> dict:
         store.close()
 
 
-_TABLE = re.compile(r"\s*\[\s*memory\s*\]\s*(#.*)?")
-
-
-def set_flag(text: str | None, key: str, on: bool) -> str:
-    """titrate.toml with memory.<key> set to true or false and every other byte kept, comments and line endings
-    included. Raises ValueError when that cannot be done safely, such as memory set with dotted keys or an inline
-    table."""
-    value = "true" if on else "false"
-    if not text:
-        return render_settings({"memory": {key: on}})
-    line_re = re.compile(rf"(\s*{key}\s*=\s*)(true|false)(\s*(?:#.*)?)")
-    nl = "\r\n" if "\r\n" in text else "\n"
-    lines = text.splitlines(keepends=True)
-    start = next((i for i, line in enumerate(lines) if _TABLE.fullmatch(line.rstrip("\r\n"))), None)
-    if start is None:
-        new = text + ("" if text.endswith("\n") else nl) + f"{nl}[memory]{nl}{key} = {value}{nl}"
-    else:
-        end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
-        hit = next((i for i in range(start + 1, end) if line_re.fullmatch(lines[i].rstrip("\r\n"))), None)
-        if hit is None:
-            if not lines[start].endswith("\n"):
-                lines[start] += nl
-            lines.insert(start + 1, f"{key} = {value}{nl}")
-        else:
-            body = lines[hit].rstrip("\r\n")
-            m = line_re.fullmatch(body)
-            lines[hit] = m[1] + value + m[3] + lines[hit][len(body):]
-        new = "".join(lines)
-    old = tomllib.loads(text)
-    expected = {**old, "memory": {**old.get("memory", {}), key: on}}
-    try:
-        same = tomllib.loads(new) == expected
-    except tomllib.TOMLDecodeError:
-        same = False
-    if not same:
-        raise ValueError(f"could not change only the {key} line; edit it by hand: {key} = {value} under [memory]")
-    return new
-
-
 def turn(on: bool) -> int:
     path = settings_path()
     try:
@@ -148,7 +107,7 @@ def turn(on: bool) -> int:
         if memory.get("enabled", False) is not on:
             text = path.read_bytes().decode("utf-8") if path.exists() else None
             try:
-                new = set_flag(text, "enabled", on)
+                new = set_flag(text, "memory", "enabled", on)
             except ValueError as exc:
                 return _fail(f"{path}: {exc}", 2)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -194,7 +153,7 @@ def recall(on: bool) -> int:
         if memory.get("recall", True) is not on:
             text = path.read_bytes().decode("utf-8") if path.exists() else None
             try:
-                new = set_flag(text, "recall", on)
+                new = set_flag(text, "memory", "recall", on)
             except ValueError as exc:
                 return _fail(f"{path}: {exc}", 2)
             path.parent.mkdir(parents=True, exist_ok=True)

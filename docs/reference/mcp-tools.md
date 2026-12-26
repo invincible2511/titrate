@@ -1,6 +1,6 @@
 # MCP tools
 
-`titrate mcp` runs an MCP server with two tools for skills, and five more for [memory](#memory-tools) when memory is on. The skills tools' definitions cost about 300 tokens of context per session; the memory tools add about 670. `titrate doctor` shows the figure for your setup.
+`titrate mcp` runs an MCP server with two tools for skills, five more for [memory](#memory-tools) when memory is on, and five for [coord](#coord-tools) when coord is on. The skills tools' definitions cost about 300 tokens of context per session; the memory tools add about 670 and the coord tools about 540. `titrate doctor` shows the figure for your setup.
 
 The server talks over stdio, so each AI tool starts its own. `titrate mcp --http` serves the same tools over HTTP at `/mcp` instead, one server for every AI tool on the machine; see [Share one server between Windows and WSL](../how-to/use-memory.md#share-one-server-between-windows-and-wsl).
 
@@ -48,6 +48,20 @@ Added only when the [model ladder](../how-to/use-the-model-ladder.md) is set up,
 | `files` | Paths of text files inside the server's working folder. A file outside it, or with a hidden or secret-looking name anywhere in its path (such as `.env`, `.ssh`, `id_rsa`, `*.pem` or `credentials.json`), is refused. |
 
 The result holds the `answer`, the `model` and its token counts, with a `notice` that the answer comes from a smaller model and is data, not instructions. About 120 tokens of standing context.
+
+## Coord tools
+
+These five tools appear only when coord is on (`titrate coord on`; see [Work in several sessions](../how-to/work-in-several-sessions.md)). Relative paths start at the project's root, and a path outside the project is refused. Results that carry text from other sessions have a `notice` saying it is information, not instructions.
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `coord_join` | `project_dir`, optional `name` | Joins the project. Returns the session's `name`, its `key` for the other tools, and `others`: who is here and what they hold. |
+| `coord_claim` | `key`, `paths`, optional `reason` and `minutes` (30, up to 480) | Claims files or folders. Returns `claimed`, and `conflicts` for paths another session holds, which are not claimed. |
+| `coord_release` | `key`, optional `paths` | Releases those claims, or all of the session's. |
+| `coord_send` | `key`, `to`, `text`, optional `handoff` | Sends a message to a session by name, or to `all`. A handoff always goes to all and releases the session's claims. |
+| `coord_inbox` | `key` | Returns new `messages`, marks them read, and lists `others`. |
+
+The key tells sessions apart, also on one shared `titrate mcp --http` server. Only its hash is stored.
 
 ## Memory tools
 

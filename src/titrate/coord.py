@@ -10,18 +10,21 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
 import re
 import secrets
 import time
 from pathlib import Path
 
 from . import locks, router
-from .config import config_dir
+from .config import config_dir, load_settings
 
 SESSION_TTL = 15 * 60
+HOOKED_TTL = 2 * 60 * 60   # a hook says when these end, so a quiet one is most likely still open
 CLAIM_MINUTES = 30
 MAX_CLAIM_MINUTES = 8 * 60
 MAX_TEXT = 4000
+MAX_PATH = 500
 MAX_MESSAGES = 500
 MESSAGE_DAYS = 7
 LOCK_WAIT = 5.0
@@ -31,6 +34,12 @@ NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 
 class CoordError(Exception):
     pass
+
+
+def enabled(settings: dict | None = None) -> bool:
+    """Whether the MCP tools and the Claude Code hooks take part. The titrate coord command always works."""
+    table = (load_settings() if settings is None else settings).get("coord")
+    return isinstance(table, dict) and table.get("enabled") is True
 
 
 def state_dir() -> Path:
@@ -82,7 +91,7 @@ def _prune(data: dict) -> None:
         sid: s for sid, s in data["sessions"].items()
         if s.get("id") == sid and all(isinstance(s.get(k), str) for k in SESSION_TEXT)
         and _number(s.get("started")) and _number(s.get("seen"))
-        and (now - s["seen"] <= SESSION_TTL or sid in holding)
+        and (now - s["seen"] <= (HOOKED_TTL if s.get("hooked") is True else SESSION_TTL) or sid in holding)
     }
     data["claims"] = [c for c in claims if c.get("session") in data["sessions"]]
     cutoff = now - MESSAGE_DAYS * 24 * 60 * 60
@@ -90,10 +99,10 @@ def _prune(data: dict) -> None:
 
 
 @contextlib.contextmanager
-def _transaction(write: bool = True):
+def _transaction(write: bool = True, wait: float | None = None):
     folder = state_dir()
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    deadline = time.monotonic() + LOCK_WAIT
+    deadline = time.monotonic() + (LOCK_WAIT if wait is None else wait)
     while True:
         with locks.file_lock(folder / "state.lock") as held:
             if held:
@@ -108,8 +117,18 @@ def _transaction(write: bool = True):
         time.sleep(0.05)
 
 
+def _local(path: Path) -> Path:
+    """One `titrate mcp --http` server can serve Windows and WSL, so a drive may arrive in the other side's spelling."""
+    if os.name == "nt":
+        drive = re.fullmatch(r"/mnt/([A-Za-z])(/.*)?", path.as_posix())
+        return Path(f"{drive[1]}:{drive[2] or '/'}") if drive else path
+    drive = re.fullmatch(r"([A-Za-z]):[\\/](.*)", str(path))
+    mount = Path("/mnt", drive[1].lower()) if drive else None
+    return mount / drive[2].replace("\\", "/") if mount and mount.is_dir() else path
+
+
 def project_root(start: Path) -> Path:
-    resolved = start.resolve()
+    resolved = _local(start).resolve()
     for folder in (resolved, *resolved.parents):
         if (folder / ".git").exists():
             return folder
@@ -142,7 +161,9 @@ def _is_drive_key(key: str) -> bool:
 
 
 def _relative(root: Path, key: str, path: str) -> str:
-    candidate = Path(path)
+    if os.name != "nt" and _is_drive_key(key):   # a Windows client of a server in WSL
+        path = path.replace("\\", "/")
+    candidate = _local(Path(path))
     if not candidate.is_absolute():
         candidate = root / candidate
     candidate = candidate.resolve()
@@ -152,6 +173,8 @@ def _relative(root: Path, key: str, path: str) -> str:
     rel = candidate.relative_to(base).as_posix()
     if not rel.isprintable():
         raise CoordError("a path cannot hold control characters")
+    if len(rel) > MAX_PATH:
+        raise CoordError(f"a path can have up to {MAX_PATH} characters")
     return rel.lower() if _is_drive_key(key) else rel
 
 
@@ -177,7 +200,7 @@ def _session(data: dict, key: str) -> dict:
     """The session holding this key. Any call that writes also counts as a sign of life."""
     if not isinstance(key, str):
         key = ""
-    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    digest = _hash(key)
     for session in data["sessions"].values():
         stored = session.get("key_hash")
         if isinstance(stored, str) and secrets.compare_digest(stored, digest):
@@ -195,10 +218,25 @@ def _check_name(name: str, what: str) -> None:
         raise CoordError(f"{what} {name!r} must be lowercase letters, digits and dashes, up to 32 characters")
 
 
+def _hash(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def _add(data: dict, start: Path, name: str, tool: str, key: str) -> dict:
+    """A new session record. Its id comes from the key, so messages still reach a session that joins again with it."""
+    root, now = project_root(start), time.time()
+    session = {"id": _hash(key)[:8], "name": name, "tool": tool, "project": project_key(root), "root": str(root),
+               "started": now, "seen": now, "key_hash": _hash(key)}
+    data["sessions"][session["id"]] = session
+    return session
+
+
 def join(start: Path, name: str | None = None, tool: str = "cli") -> dict:
+    folder = _local(start)
+    if not (folder.is_absolute() or folder.as_posix().startswith("/")):   # on Windows, /home/... is a folder in WSL
+        raise CoordError(f"{start} is not an absolute folder on this machine")
     with _transaction() as data:
-        root = project_root(start)
-        project = project_key(root)
+        project = project_key(project_root(start))
         _check_name(tool, "tool")
         live = [s for s in data["sessions"].values() if s.get("project") == project]
         taken = {s.get("name") for s in live}
@@ -214,23 +252,11 @@ def join(start: Path, name: str | None = None, tool: str = "cli") -> dict:
                 n += 1
             name = f"{tool}-{n}"
         while True:
-            sid = secrets.token_hex(4)
-            if sid not in data["sessions"]:
+            key = secrets.token_hex(24)   # hex, so a key never starts with - and reads as an option
+            if _hash(key)[:8] not in data["sessions"]:
                 break
-        key = secrets.token_hex(24)   # hex, so a key never starts with - and reads as an option
-        now = time.time()
-        record = {
-            "id": sid,
-            "name": name,
-            "tool": tool,
-            "project": project,
-            "root": str(root),
-            "started": now,
-            "seen": now,
-            "key_hash": hashlib.sha256(key.encode("utf-8")).hexdigest(),
-        }
-        data["sessions"][sid] = record
-        return {"id": sid, "name": name, "key": key, "project": project}
+        session = _add(data, start, name, tool, key)
+        return {"id": session["id"], "name": name, "key": key, "project": project}
 
 
 def heartbeat(key: str) -> dict:
@@ -238,11 +264,14 @@ def heartbeat(key: str) -> dict:
         return _public(_session(data, key))
 
 
+def _remove(data: dict, sid: str) -> None:
+    data["sessions"].pop(sid, None)
+    data["claims"] = [c for c in data["claims"] if c["session"] != sid]
+
+
 def leave(key: str) -> None:
     with _transaction() as data:
-        session = _session(data, key)
-        data["sessions"].pop(session["id"], None)
-        data["claims"] = [c for c in data["claims"] if c.get("session") != session["id"]]
+        _remove(data, _session(data, key)["id"])
 
 
 def claim(key: str, paths: list[str], minutes: int = CLAIM_MINUTES, reason: str = "") -> dict:

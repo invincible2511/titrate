@@ -97,6 +97,8 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
         connect.append(("Automatic hints in Claude Code (router hook, 0 tokens until a skill fits)", "hook", True))
         connect.append((f"Keep decisions and the next step when Claude Code compacts a session (about {compact_tokens()}"
                         " tokens per compaction)", "compact", False))
+        connect.append(("Warn when two Claude Code sessions work on the same files (0 tokens while you run one)",
+                        "coord", False))
     every = discover_agents() if installer.agent_targets(home) else []
     if every:
         connect.append((f"{len(every)} specialist agents for Claude Code and OpenCode, such as a code reviewer and a "

@@ -109,6 +109,43 @@ def save_settings(settings: dict) -> None:
     write_atomic(path, text)
 
 
+def set_flag(text: str | None, table: str, key: str, on: bool) -> str:
+    """titrate.toml with <table>.<key> set to true or false and every other byte kept, comments and line endings
+    included. Raises ValueError when that cannot be done safely, such as a table set with dotted keys or an inline
+    table."""
+    value = "true" if on else "false"
+    if not text:
+        return render_settings({table: {key: on}})
+    table_re = re.compile(rf"\s*\[\s*{table}\s*\]\s*(#.*)?")
+    line_re = re.compile(rf"(\s*{key}\s*=\s*)(true|false)(\s*(?:#.*)?)")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if table_re.fullmatch(line.rstrip("\r\n"))), None)
+    if start is None:
+        new = text + ("" if text.endswith("\n") else nl) + f"{nl}[{table}]{nl}{key} = {value}{nl}"
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+        hit = next((i for i in range(start + 1, end) if line_re.fullmatch(lines[i].rstrip("\r\n"))), None)
+        if hit is None:
+            if not lines[start].endswith("\n"):
+                lines[start] += nl
+            lines.insert(start + 1, f"{key} = {value}{nl}")
+        else:
+            body = lines[hit].rstrip("\r\n")
+            m = line_re.fullmatch(body)
+            lines[hit] = m[1] + value + m[3] + lines[hit][len(body):]
+        new = "".join(lines)
+    old = tomllib.loads(text)
+    expected = {**old, table: {**old.get(table, {}), key: on}}
+    try:
+        same = tomllib.loads(new) == expected
+    except tomllib.TOMLDecodeError:
+        same = False
+    if not same:
+        raise ValueError(f"could not change only the {key} line; edit it by hand: {key} = {value} under [{table}]")
+    return new
+
+
 def load_manifest() -> dict:
     try:
         data = json.loads(manifest_path().read_text(encoding="utf-8"))

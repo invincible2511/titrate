@@ -103,7 +103,12 @@ def cmd_hook(args: argparse.Namespace) -> int:
 
         return check(text)
 
-    handler = {None: claude_code, "precompact": precompact, "guard": guard}.get(args.event)
+    def coord(text: str) -> str:
+        from .coord_hook import claude_code as follow
+
+        return follow(text)
+
+    handler = {None: claude_code, "precompact": precompact, "guard": guard, "coord": coord}.get(args.event)
     if handler is None:
         return 0   # an event from a newer release: doing nothing beats blocking it
     try:
@@ -217,7 +222,7 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     home = Path.home()
     exe = args.exe
-    features = tuple(f for f in ("compact", "guard") if getattr(args, f))
+    features = tuple(f for f in ("compact", "guard", "coord") if getattr(args, f))
     agents, error = _parse_agents(args.agents) if args.agents is not None else ([], "")
     if error:
         print(f"titrate: {error}", file=sys.stderr)
@@ -419,10 +424,33 @@ def cmd_coord(args: argparse.Namespace) -> int:
         return 2
 
 
+def _turn_coord(on: bool, coord) -> int:
+    from .config import SettingsError, load_settings, set_flag, settings_path
+    from .router import write_atomic
+
+    path = settings_path()
+    try:
+        if coord.enabled(load_settings(strict=True)) is not on:
+            text = set_flag(path.read_bytes().decode("utf-8") if path.exists() else None, "coord", "enabled", on)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(path, text, newline="")
+    except (SettingsError, ValueError, OSError, AttributeError, TypeError) as exc:
+        print(f"titrate: coord was not turned {'on' if on else 'off'}: {exc}", file=sys.stderr)
+        return 2
+    if on:
+        print("Coord is on: titrate mcp offers the coord tools the next time your AI tools start.")
+        print("To have Claude Code claim the files it edits and warn about clashes: titrate install --coord")
+    else:
+        print("Coord is off: its hooks stay quiet, and its MCP tools go the next time your AI tools start.")
+    return 0
+
+
 def _coord(args: argparse.Namespace, coord) -> int:
     from pathlib import Path
 
     here, action = Path.cwd(), args.coord_command
+    if action in ("on", "off"):
+        return _turn_coord(action == "on", coord)
     paths = [str(here / p) for p in getattr(args, "paths", [])]   # as typed in this folder, not the project root
     if action == "status":
         sessions = coord.status(here)["sessions"]
@@ -503,6 +531,8 @@ def _days(text: str) -> int:
 def _add_coord(sub) -> None:
     coord = sub.add_parser("coord", help="let AI sessions in one project see each other, claim files and leave notes")
     actions = coord.add_subparsers(dest="coord_command", metavar="action", required=True)
+    actions.add_parser("on", help="offer the coord tools over MCP and let the Claude Code hooks take part")
+    actions.add_parser("off", help="stop both; the commands below always work")
     actions.add_parser("status", help="who is here and what they hold")
     join = actions.add_parser("join", help="join this project and get a session key")
     join.add_argument("--name", help="a short name for this session (default: cli-1, cli-2 and so on)")
@@ -599,9 +629,9 @@ def build_parser() -> argparse.ArgumentParser:
     new.set_defaults(func=cmd_new)
     hook = sub.add_parser("hook", help="run as an AI tool hook (reads the event from stdin)")
     hook.add_argument("tool", choices=["claude-code"])
-    hook.add_argument("event", nargs="?", help="the Claude Code event: precompact or guard (default: a prompt)")
+    hook.add_argument("event", nargs="?", help="the Claude Code event: precompact, guard or coord (default: a prompt)")
     hook.set_defaults(func=cmd_hook)
-    serve = sub.add_parser("mcp", help="run as an MCP server over stdio: find_skill, get_skill, memory when it is on, and chore with a model ladder")
+    serve = sub.add_parser("mcp", help="run as an MCP server over stdio: find_skill, get_skill, memory and coord when they are on, and chore with a model ladder")
     serve.add_argument("--http", nargs="?", const="", metavar="[HOST:]PORT",
                        help=f"serve over HTTP at /mcp instead, one server for every AI tool on this machine "
                             f"(default 127.0.0.1:{HTTP_PORT}; loopback addresses only)")
@@ -620,6 +650,8 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument("--agents", nargs="?", const="all", metavar="NAMES",
                       help="Claude Code and OpenCode: add the library's agents, or only these comma-separated ones")
     inst.add_argument("--guard", action="store_true", help="Claude Code: stop shell commands that match your [guard] rules")
+    inst.add_argument("--coord", action="store_true", help="turn coord on, and in Claude Code warn when two sessions "
+                      "work on the same files")
     inst.add_argument("--packs", help="comma-separated packs to route to, or 'all' (default: keep the saved choice)")
     inst.add_argument("--exe", help="path of the titrate command for hooks and MCP (default: found on PATH)")
     inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")

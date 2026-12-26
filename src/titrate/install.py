@@ -30,17 +30,25 @@ from .router import write_atomic
 HOOK_ARGS = ["hook", "claude-code"]
 HOOK_TIMEOUT = 10   # seconds; the router answers in well under one
 PROMPT = "UserPromptSubmit"
-# Claude Code events Titrate can handle: the matcher, if any, and the arguments after `titrate`. Each event has its own
-# arguments, so one handler is never mistaken for another, and the router's stay as earlier releases wrote them.
+COORD_ARGS = [*HOOK_ARGS, "coord"]
+# Claude Code hooks Titrate can add: the event, with ":coord" after it for a second hook on the same event, then the
+# matcher, if any, and the arguments after `titrate`. On one event each hook has its own arguments, so one handler is
+# never mistaken for another, and the router's stay as earlier releases wrote them.
 CLAUDE_HOOKS = {
     PROMPT: (None, HOOK_ARGS),
     "PreCompact": (None, [*HOOK_ARGS, "precompact"]),
     "PreToolUse": ("Bash|PowerShell", [*HOOK_ARGS, "guard"]),
+    "SessionStart:coord": (None, COORD_ARGS),
+    "UserPromptSubmit:coord": (None, COORD_ARGS),
+    "PreToolUse:coord": ("Edit|MultiEdit|Write|NotebookEdit|mcp__.*coord_join", COORD_ARGS),
+    "SessionEnd:coord": (None, COORD_ARGS),
 }
-# Optional Claude Code features: the settings key, the event its hook runs on, and what install says it adds.
+# Optional Claude Code features: the settings key, the hooks it needs, and what install says it adds.
 FEATURES = {
-    "compact": ("PreCompact", "keep decisions, open questions and the next step when a session is compacted"),
-    "guard": ("PreToolUse", "stop shell commands that match your guard rules"),
+    "compact": (("PreCompact",), "keep decisions, open questions and the next step when a session is compacted"),
+    "guard": (("PreToolUse",), "stop shell commands that match your guard rules"),
+    "coord": (tuple(h for h in CLAUDE_HOOKS if h.endswith(":coord")),
+              "let sessions in one project see each other, claim the files they edit and leave messages"),
 }
 KEPT = "kept, because it changed after Titrate added it"
 DONE = {"removed", "nothing to remove", "file is gone", KEPT}
@@ -125,6 +133,10 @@ def _is_our_hook(handler, event: str = PROMPT) -> bool:
     return Path(str(handler.get("command", ""))).stem.lower().startswith("titrate")
 
 
+def _event(hook: str) -> str:
+    return hook.partition(":")[0]
+
+
 def _event_groups(data: dict, event: str) -> list | None:
     """The event's list of handler groups, created if absent; None when the file is shaped in a way Titrate will not touch."""
     hooks = data.setdefault("hooks", {})
@@ -140,7 +152,7 @@ def add_claude_hook(home: Path, exe: str, event: str = PROMPT) -> dict:
     path = claude_dir(home) / "settings.json"
     record = {"tool": "Claude Code", "kind": "hook", "file": str(path), **({} if event == PROMPT else {"event": event})}
     data, problem = _read_json(path)
-    groups = _event_groups(data, event) if data is not None else None
+    groups = _event_groups(data, _event(event)) if data is not None else None
     if groups is None:
         return {**record, "status": "skipped", "reason": problem or "has hooks in an unexpected shape"}
     if any(_is_our_hook(h, event) for g in groups for h in g.get("hooks", [])):
@@ -159,8 +171,8 @@ def remove_claude_hook(path: Path, event: str = PROMPT) -> str:
     data, problem = _read_json(path)
     if data is None:
         return problem
-    hooks = data.get("hooks")
-    groups = hooks.get(event) if isinstance(hooks, dict) else None
+    hooks, name = data.get("hooks"), _event(event)
+    groups = hooks.get(name) if isinstance(hooks, dict) else None
     if not isinstance(groups, list):
         return "nothing to remove"
     kept, changed = [], False
@@ -178,9 +190,9 @@ def remove_claude_hook(path: Path, event: str = PROMPT) -> str:
     if not changed:
         return "nothing to remove"
     if kept:
-        hooks[event] = kept
+        hooks[name] = kept
     else:
-        del hooks[event]
+        del hooks[name]
         if not hooks:
             del data["hooks"]
     _write_json(path, data)
@@ -416,7 +428,9 @@ def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = (), agen
     if hook and claude_dir(home).exists():
         steps.append(f"Claude Code: add the router hook to {claude_dir(home) / 'settings.json'}")
     if claude_dir(home).exists():
-        steps += [f"Claude Code: {FEATURES[f][1]} (a {FEATURES[f][0]} hook)" for f in features]
+        for hooks, does in (FEATURES[f] for f in features):
+            steps.append(f"Claude Code: {does} ({'a ' if len(hooks) == 1 else ''}"
+                         f"{', '.join(map(_event, hooks))} hook{'s' * (len(hooks) != 1)})")
     if agents:
         steps += [f"{tool}: add {len(agents)} agent{'s' * (len(agents) != 1)} to {folder}"
                   for tool, folder in agent_targets(home)]
@@ -463,12 +477,17 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
         settings["packs"] = packs
     if hook or mcp or features or agents:   # saving packs alone leaves the recorded connections as they are
         settings.update({"hook": hook, "mcp": mcp})
+    if "coord" in features:
+        table = settings.get("coord", {})
+        if not isinstance(table, dict):
+            raise config.SettingsError("coord in your settings must be a table: [coord]")
+        settings["coord"] = {**table, "enabled": True}
     config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched
     steps = []
     if hook and claude_dir(home).exists():
         steps.append(("Claude Code", lambda: add_claude_hook(home, exe)))
     if claude_dir(home).exists():
-        steps += [("Claude Code", lambda f=f: add_claude_hook(home, exe, FEATURES[f][0])) for f in features]
+        steps += [("Claude Code", lambda h=h: add_claude_hook(home, exe, h)) for f in features for h in FEATURES[f][0]]
     steps += [(tool, lambda t=tool, d=folder, a=agent: add_agent(t, d, a))
               for tool, folder in agent_targets(home) for agent in agents or []]
     if mcp and mcp_available():

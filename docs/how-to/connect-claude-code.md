@@ -111,6 +111,10 @@ Each key names a rule. Its value is a phrase, or a list of phrases that must all
 
 The guard checks commands Claude runs with its Bash and PowerShell tools, and lets a command through whenever it cannot decide, for example when a project file is broken. It is a safety net for mistakes, not a security boundary: a command can always be written in a way a phrase does not catch. It adds no tokens unless it stops a command. If you go back to Titrate 0.6 or earlier, run `titrate uninstall` first: older versions do not know this hook and would stop every shell command.
 
+## Work in several sessions
+
+`titrate install --coord` lets Claude Code sessions in one project see each other, claim the files they edit and leave messages. It costs no tokens while you run one session, unless another one left it a handoff note. See [Work in several sessions](work-in-several-sessions.md). If you go back to Titrate 0.6 or earlier, run `titrate uninstall` first.
+
 ## Setting it up by hand
 
 If you prefer, add the router hook from [What the hook looks like](#what-the-hook-looks-like) yourself, and add the MCP server with Claude Code's own command:
