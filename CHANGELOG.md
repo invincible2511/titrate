@@ -4,6 +4,14 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Security
+
+- On Windows, Titrate no longer starts a program from the current folder in place of an installed one. Windows looks in the current folder first, so a cloned repository that held a `git.exe`, `claude.exe`, `codex.exe`, `uvx.exe` or `titrate.exe` could get it run, by the memory tools, `titrate install`, the npm launcher or the hook that runs before Claude Code compacts a session. Programs are now looked for only in the folders of `PATH`. If you ran `titrate install` inside a repository you do not trust, run it again after updating.
+- On Windows, the memory and coord tools refuse a `project_dir` on another computer (`\\server\share`) unless it is in `trusted_projects`, since looking there can send your sign-in.
+- A `titrate.toml` made to be slow to read no longer holds up the memory tools; the file may now be at most 16 KB.
+- `titrate doctor` and `titrate memory review` no longer pass on terminal escape codes from file names, settings keys or note titles.
+- On Linux and macOS, the temporary copy made while a settings file is rewritten is readable by you only.
+
 ### Changed
 
 - The website no longer asks GitHub for the number of stars, and the [privacy policy](https://invincible2511.github.io/titrate/project/privacy-policy/) says so.

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from . import config
 from .doctor import app_config_dir
-from .router import write_atomic
+from .router import which, write_atomic
 
 HOOK_ARGS = ["hook", "claude-code"]
 HOOK_TIMEOUT = 10   # seconds; the router answers in well under one
@@ -97,7 +97,7 @@ def mcp_targets(home: Path, exe: str) -> list[dict]:
 
 def find_executable() -> tuple[str | None, str]:
     """An absolute path to a lasting `titrate` command, or None with the reason."""
-    exe = shutil.which("titrate")
+    exe = which("titrate")
     if not exe:
         return None, "the titrate command is not on PATH; install it with: uv tool install titrate-ai"
     lowered = exe.replace(os.sep, "/").lower()
@@ -279,7 +279,9 @@ def remove_json_mcp(path: Path, keys: list[str], entry: dict | None = None) -> s
 
 def _run_mcp_cli(record: dict, action: str, cmd: list[str], env: dict | None = None) -> dict:
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
+        # the claude and codex commands may be batch files that start node, which Windows looks for in the current folder too
+        result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
+                                env={**(env or os.environ), "NoDefaultCurrentDirectoryInExePath": "1"})
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {**record, "status": "skipped", "reason": str(exc)}
     if result.returncode == 0:
@@ -293,7 +295,7 @@ def _run_mcp_cli(record: dict, action: str, cmd: list[str], env: dict | None = N
 def claude_mcp(action: str, exe: str = "") -> dict:
     """Claude Code keeps MCP servers in its own state file, so its CLI does the edit."""
     record = {"tool": "Claude Code", "kind": "mcp-cli"}
-    claude = shutil.which("claude")
+    claude = which("claude")
     if not claude:
         if action == "remove":   # without the claude command, its entry is unused; nothing left for Titrate to do
             return {**record, "status": "nothing to remove"}
@@ -319,7 +321,7 @@ def _codex_servers(path: Path) -> dict | None:
 def codex_mcp(action: str, path: Path, exe: str = "") -> dict:
     """Codex's CLI edits its config.toml, so Titrate never rewrites that file itself; path is that config.toml."""
     record = {"tool": "Codex", "kind": "mcp-cli", "file": str(path)}
-    codex = shutil.which("codex")
+    codex = which("codex")
     if not codex:
         if action == "remove" and not _is_our_entry((_codex_servers(path) or {}).get("titrate")):
             return {**record, "status": "nothing to remove"}
@@ -353,7 +355,7 @@ def mcp_available() -> bool:
 
 
 def _uses_claude_mcp(home: Path) -> bool:
-    return claude_dir(home).exists() and bool(shutil.which("claude"))
+    return claude_dir(home).exists() and bool(which("claude"))
 
 
 def agent_targets(home: Path) -> list[tuple[str, Path]]:
@@ -430,7 +432,7 @@ def remove_agent(path: Path, recorded: str | None) -> str:
 
 
 def _uses_codex_mcp(home: Path) -> bool:
-    return codex_dir(home).exists() and bool(shutil.which("codex"))
+    return codex_dir(home).exists() and bool(which("codex"))
 
 
 def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = (), agents: list | None = None) -> list[str]:

@@ -21,7 +21,8 @@ from .router import write_atomic
 from .skills import CURATED, content_root
 
 PROJECT_FILE = "titrate.toml"
-MAX_BYTES = 64 * 1024
+MAX_BYTES = 16 * 1024
+MAX_DOTS = 100   # in one line: Python 3.11 to 3.13 take seconds for one key of thousands of parts
 MAX_IDS = 64   # far more packs than exist; bounds the work a hostile file causes on every prompt
 PACK_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
 RULES = {"agents": "AGENTS.md", "cursor": ".cursor/rules/titrate.mdc", "gemini": "GEMINI.md",
@@ -220,10 +221,16 @@ def clean(data: dict, root: Path | None = None) -> tuple[dict, list[str]]:
     return settings, dropped
 
 
+def _load(text: str) -> dict:
+    if any(line.count(".") > MAX_DOTS for line in text.splitlines()):
+        raise ValueError("a line has too many dots")
+    return tomllib.loads(text)
+
+
 def parse_project(text: str, root: Path | None = None) -> tuple[dict, list[str]]:
     """(known packs and rules, what was dropped). Raises ProjectError when the text is not valid TOML."""
     try:
-        return clean(tomllib.loads(text), root)
+        return clean(_load(text), root)
     except (ValueError, RecursionError) as exc:
         raise ProjectError(f"{PROJECT_FILE} could not be read ({exc}); fix it, then try again") from exc
 
@@ -244,7 +251,7 @@ def notes_setting(path: Path) -> str | None:
     if path.stat().st_size > MAX_BYTES:
         return None
     try:
-        return _memory(tomllib.loads(path.read_bytes().decode("utf-8")))[0]
+        return _memory(_load(path.read_bytes().decode("utf-8")))[0]
     except (ValueError, RecursionError):   # UnicodeDecodeError is a ValueError
         return None
 

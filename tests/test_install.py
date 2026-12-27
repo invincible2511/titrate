@@ -41,7 +41,7 @@ def codex(home, monkeypatch):
             path.write_text("", "utf-8")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
-    monkeypatch.setattr(install.shutil, "which", lambda name: CODEX if name == "codex" else None)
+    monkeypatch.setattr(install, "which", lambda name: CODEX if name == "codex" else None)
     monkeypatch.setattr(install.subprocess, "run", run)
     return fake
 
@@ -382,11 +382,11 @@ def test_a_failed_codex_removal_stays_recorded_for_the_next_uninstall(home, code
 def test_uninstall_without_the_codex_command_keeps_the_record_until_it_can_remove_the_entry(home, codex, monkeypatch):
     (home / ".codex").mkdir()
     install.install(home, EXE, hook=False, mcp=True, packs=None)
-    which = install.shutil.which
-    monkeypatch.setattr(install.shutil, "which", lambda name: None if name == "codex" else which(name))
+    which = install.which
+    monkeypatch.setattr(install, "which", lambda name: None if name == "codex" else which(name))
     install.uninstall(delete_data=True)
     assert [c["tool"] for c in config.load_manifest()["changes"]] == ["Codex"]
-    monkeypatch.setattr(install.shutil, "which", which)
+    monkeypatch.setattr(install, "which", which)
     assert "Codex (mcp-cli): removed" in install.uninstall(delete_data=True)
 
 

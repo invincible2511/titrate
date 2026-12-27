@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .config import load_settings
 from .project import effective_packs
-from .router import cache_dir, load_index, route, write_atomic
+from .router import cache_dir, load_index, route, which, write_atomic
 
 SEEN_DAYS = 7
 MAX_NOTES = 3
@@ -36,7 +36,7 @@ def _branch(folder: str) -> str:
     import subprocess  # here, so the prompt hook never pays for it
 
     try:
-        run = subprocess.run(["git", "-C", folder, "branch", "--show-current"], capture_output=True, text=True,
+        run = subprocess.run([which("git") or "", "-C", folder, "branch", "--show-current"], capture_output=True, text=True,
                              timeout=3, stdin=subprocess.DEVNULL)
     except (OSError, ValueError, subprocess.SubprocessError):
         return ""

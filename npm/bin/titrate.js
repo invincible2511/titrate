@@ -8,7 +8,10 @@ const { version } = require("../package.json");
 // TITRATE_FROM replaces the package spec, so CI can run this launcher against a freshly built wheel.
 const from = process.env.TITRATE_FROM || `titrate-ai[mcp]==${version}`;
 const uvx = process.platform === "win32" ? "uvx.exe" : "uvx";
-const run = spawnSync(uvx, ["--from", from, "titrate", ...process.argv.slice(2)], { stdio: "inherit" });
+const args = ["--from", from, "titrate", ...process.argv.slice(2)];
+// Without this, Windows would run a uvx.exe that a cloned repository put in the current folder.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+const run = spawnSync(uvx, args, { stdio: "inherit" });
 
 if (run.error && run.error.code === "ENOENT") {
   console.error("titrate needs uv, which runs the titrate-ai Python package. Install uv, then try again:");

@@ -207,21 +207,56 @@ def _fingerprint(files: list[Path]) -> str:
     return digest.hexdigest()[:16]
 
 
+def which(name: str, path: str | None = None) -> str | None:
+    """The command called name in the folders of PATH. shutil.which and Windows itself look in the current folder first,
+    where a cloned repository may have put a program of that name; folders that are not absolute are the same trap."""
+    endings = [""]
+    if os.name == "nt" and not os.path.splitext(name)[1]:
+        endings = [e for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e]
+    for folder in (os.environ.get("PATH", "") if path is None else path).split(os.pathsep):
+        folder = folder.strip('"')
+        if os.path.isabs(folder):
+            for ending in endings:
+                full = os.path.join(folder, name + ending)
+                if os.path.isfile(full) and os.access(full, os.X_OK):
+                    return full
+    return None
+
+
+def network_path(path: Path | str) -> bool:
+    """A path to another computer (\\\\server\\share). On Windows only asking whether it exists connects there and may send
+    the user's sign-in. Folders of WSL on this computer look the same but are local."""
+    text = str(path).replace("/", chr(92)).lower()
+    local = ("\\\\wsl.localhost\\", "\\\\wsl$\\")
+    drive = text.startswith("\\\\?\\") and text[5:6] == ":"
+    return os.name == "nt" and text.startswith("\\\\") and not text.startswith(local) and not drive
+
+
+def printable(text: str) -> str:
+    """Text that may hold file names or note titles, safe to show in a terminal: no escape codes."""
+    return "".join(c if c.isprintable() or c == "\n" else " " for c in text)
+
+
 def write_atomic(path: Path, text: str, newline: str | None = None, private: bool = False) -> None:
     """Write via a temporary file and a rename, so a concurrent reader never sees half a file.
 
     A symlinked file (dotfile managers) is written through to its target, and the file's permissions are kept.
     newline="" writes the line endings in text exactly as they are. private: a new file is readable by this user
-    only (POSIX mode 0600, set as the file is created, before any content is in it); Windows ignores it.
+    only (POSIX mode 0600). The temporary file always is, from the moment it exists, since settings may hold keys;
+    Windows ignores modes.
     """
     path = path.resolve() if path.is_symlink() else path
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
-        with open(os.open(tmp, flags, 0o600 if private else 0o666), "w", encoding="utf-8", newline=newline) as f:
+        with open(os.open(tmp, flags, 0o600), "w", encoding="utf-8", newline=newline) as f:
             f.write(text)
         if path.exists():
             os.chmod(tmp, path.stat().st_mode)
+        elif not private and os.name != "nt":
+            mask = os.umask(0o077)
+            os.umask(mask)
+            os.chmod(tmp, 0o666 & ~mask)
         for wait in (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, None):
             try:
                 os.replace(tmp, path)

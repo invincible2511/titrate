@@ -86,7 +86,7 @@ def test_unknown_ids_and_keys_are_dropped(repo):
 
 
 def test_a_huge_list_of_ids_stays_cheap_on_every_prompt(repo, monkeypatch):
-    ids = ", ".join(f'"p{i}"' for i in range(3500))
+    ids = ", ".join(f'"p{i}"' for i in range(750))
     write(repo / "titrate.toml", f'packs = ["teacher", {ids}]\nrules = [{ids}]\n')
     calls = []
     real = project.os.listdir

@@ -7,8 +7,10 @@ the model ladder is set up. Install with `pip install "titrate-ai[mcp]"` and run
 
 from __future__ import annotations
 
+import os
 import sys
 from functools import partial
+from pathlib import Path
 
 from .catalog import Catalog
 
@@ -38,6 +40,17 @@ def build_server(catalog: Catalog | None = None, memory=None, ladder: bool = Fal
     if coord:
         _add_coord_tools(server)
     return server
+
+
+def _place(project_dir: str) -> str | None:
+    """The folder an AI tool names. Something it read may have led it to a path on another computer, and on Windows only
+    looking there may send the user's sign-in."""
+    from .project import _trusted
+    from .router import network_path
+
+    if network_path(project_dir) and not _trusted(Path(os.path.normpath(project_dir))):
+        raise ValueError(f"{project_dir} is on another computer; add the folder to trusted_projects in the settings to use it")
+    return project_dir or None
 
 
 def _add_ladder_tool(server) -> None:
@@ -81,6 +94,7 @@ def _add_coord_tools(server) -> None:
     @server.tool()
     async def coord_join(project_dir: str, name: str = "") -> dict:
         """Join the other AI sessions in this project, before editing when more than one may be at work. project_dir: your absolute working folder. Returns your key for the other coord tools and what the others hold. Not needed when a [coord] line already gave you a key."""
+        _place(project_dir)
         client = getattr(server.get_context().session.client_params, "clientInfo", None)
         tool = re.sub(r"[^a-z0-9]+", "-", getattr(client, "name", "").lower()).strip("-")[:24].strip("-") or "mcp"
         here = await run(others, project_dir, "")   # first, so that a failure never costs the caller its key
@@ -127,24 +141,24 @@ def _add_memory_tools(server, memory) -> None:
     @server.tool()
     async def memory_search(query: str, project_dir: str = "", limit: int = 10, type: str = "") -> dict:
         """Search the user's saved notes (decisions, runbooks, root causes, preferences) when past work may matter. project_dir: your absolute working folder, for its notes as well as global ones. Read a hit with memory_get."""
-        return {"notice": NOTICE, **await run(memory.search, query, project_dir or None, limit, type or None)}
+        return {"notice": NOTICE, **await run(memory.search, query, _place(project_dir), limit, type or None)}
 
     @server.tool()
     async def memory_get(id: str, project_dir: str = "") -> dict:
         """Full text of a note by id, with the same project_dir."""
-        return {"notice": NOTICE, **await run(memory.get, id, project_dir or None)}
+        return {"notice": NOTICE, **await run(memory.get, id, _place(project_dir))}
 
     @server.tool()
     async def memory_recent(project_dir: str = "", limit: int = 10) -> dict:
         """Latest notes for project_dir and global, to catch up at the start of a task."""
-        return {"notice": NOTICE, **await run(memory.recent, project_dir or None, limit)}
+        return {"notice": NOTICE, **await run(memory.recent, _place(project_dir), limit)}
 
     @server.tool()
     async def memory_write(title: str, body: str, project_dir: str = "", global_note: bool = False, type: str = "",
                            supersedes: tuple[str, ...] = (), tags: tuple[str, ...] = (), description: str = "",
                            team: bool = False) -> dict:
         """Save a new Markdown note when the user asks you to remember something or a decision is worth keeping. Pass project_dir, or global_note=true for every project. description: one line on what it is for. team=true: into the project's shared notes folder, for the user to commit. Never edits: to correct a note, write a new one with the old id in supersedes."""
-        return await run(memory.write, title, body, project_dir=project_dir or None, global_note=global_note,
+        return await run(memory.write, title, body, project_dir=_place(project_dir), global_note=global_note,
                          type=type or None, supersedes=list(supersedes), tags=list(tags),
                          description=description or None, team=team)
 
@@ -152,7 +166,7 @@ def _add_memory_tools(server, memory) -> None:
     async def memory_status(project_dir: str = "") -> dict:
         """Memory health: note counts, disk space, backups. Not for finding notes."""
         # index_warnings may name files a cloned repository chose
-        return {"notice": NOTICE, **await run(memory.status, project_dir or None)}
+        return {"notice": NOTICE, **await run(memory.status, _place(project_dir))}
 
 
 def open_memory(hold: bool):

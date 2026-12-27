@@ -9,6 +9,7 @@ import stat
 from pathlib import Path
 
 from .. import owner
+from ..router import which
 from . import team
 from .settings import GLOBAL, Config
 
@@ -31,10 +32,13 @@ def remote_key(url: str) -> str:
 def _git(cwd: Path, *args: str) -> str | None:
     import subprocess  # here, so the hook's local_key path never loads it
 
+    git = which("git")
+    if not git:
+        return None
     try:
         # no stdin: under a stdio MCP server it is the protocol pipe, and on Windows a child that inherits a pipe
         # another thread is reading from blocks until that read ends
-        out = subprocess.run(["git", "-C", str(cwd), *args], stdin=subprocess.DEVNULL, capture_output=True,
+        out = subprocess.run([git, "-C", str(cwd), *args], stdin=subprocess.DEVNULL, capture_output=True,
                              text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None

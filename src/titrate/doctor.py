@@ -9,12 +9,11 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import sys
 import tomllib
 from pathlib import Path
 
-from .router import cache_dir, display_path
+from .router import cache_dir, display_path, printable, which
 from .skills import content_root, discover, terse_forms
 
 CHARS_PER_TOKEN = 4
@@ -110,7 +109,7 @@ def mcp_tokens(memory: bool = False, ladder: bool = False, coord: bool = False) 
 def detect_tools(home: Path) -> list[dict]:
     found = []
     for name, commands, folders in tool_locations(home):
-        on_path = any(shutil.which(c) for c in commands)
+        on_path = any(which(c) for c in commands)
         config = any(f.exists() for f in folders)
         if on_path or config:
             found.append({"tool": name, "command": on_path, "config": config})
@@ -520,4 +519,4 @@ def render(data: dict) -> str:
         lines.append(f"Budget: standing cost ~{b['standing_cost']:,} of {b['tokens']:,} tokens, {verdict}")
         if not b["mcp_measured"]:
             lines.append("  (MCP tools not available, so their cost was not counted)")
-    return "\n".join(lines)
+    return printable("\n".join(lines))   # a cloned repository chose some of these names

@@ -6,7 +6,6 @@ which is imported only here: the router hook never pays for it.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +14,7 @@ from . import install as installer
 from .agents import discover as discover_agents
 from .agents import listing_tokens as agent_tokens
 from .doctor import compact_tokens, detect_tools, mcp_tokens
+from .router import which
 from .skills import CURATED, discover, roles
 
 ALL = "__all__"
@@ -63,7 +63,7 @@ INSTALL_COMMAND = 'uv tool install "titrate-ai[mcp]"'
 
 def install_command(out) -> str | None:
     """Install a lasting `titrate` command with uv. Only called after the user confirmed the plan."""
-    uv = shutil.which("uv")
+    uv = which("uv")
     result = subprocess.run([uv, "tool", "install", "titrate-ai[mcp]"], text=True) if uv else None
     if result is None or result.returncode != 0:
         out(f"Could not install the titrate command. Run this yourself, then `titrate install`: {INSTALL_COMMAND}")
