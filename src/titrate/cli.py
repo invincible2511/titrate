@@ -770,9 +770,17 @@ def _add_memory(sub) -> None:
     memory.set_defaults(func=cmd_memory)
 
 
+class _Version(argparse.Action):
+    """Looks the version up only when asked: that takes longer than all the rest of the hook, which starts here too."""
+
+    def __call__(self, parser, *_) -> None:
+        print(f"titrate {titrate.__version__}")
+        parser.exit()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="titrate", description="Exactly enough context for your AI tools.")
-    parser.add_argument("--version", action="version", version=f"titrate {titrate.__version__}")
+    parser.add_argument("--version", action=_Version, nargs=0, help="show program's version number and exit")
     sub = parser.add_subparsers(dest="command", metavar="command")
     listing = sub.add_parser("list", help="list the skills that ship with Titrate")
     listing.add_argument("--role", help="only skills for this role (or 'curated')")

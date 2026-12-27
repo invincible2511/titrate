@@ -210,7 +210,7 @@ def test_the_hook_never_loads_memory_or_sqlite_when_memory_or_recall_is_off(make
     event = json.dumps({"prompt": "write unit tests for my parser", "session_id": "s", "cwd": os.getcwd()})
     code = ("import io, sys\nfrom titrate import cli\nsys.stdin = io.StringIO(sys.argv[1])\n"
             "cli.main(['hook', 'claude-code'])\n"
-            "print(sorted(m for m in sys.modules if m in ('second_brain.store', 'second_brain.recall', 'second_brain.settings', 'sqlite3')))")
+            "print(sorted(m for m in sys.modules if m in ('second_brain.store', 'second_brain.recall', 'second_brain.settings', 'sqlite3', 'importlib.metadata')))")
     out = subprocess.run([sys.executable, "-c", code, event], capture_output=True, text=True, check=True).stdout
     assert out.strip().splitlines()[-1] == "[]"
 
