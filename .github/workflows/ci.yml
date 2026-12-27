@@ -108,9 +108,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt -e .
-      - name: Tests, including the hidden character, home path and blocked term check
-        env:
-          BLOCKED_TERMS: ${{ secrets.BLOCKED_TERMS }}
+      - name: Tests, including the hidden character and home path check
         run: python -m pytest -q tests
 
   package:

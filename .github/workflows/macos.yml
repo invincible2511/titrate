@@ -30,9 +30,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt -e .
-      - name: Tests, including the hidden character, home path and blocked term check
-        env:
-          BLOCKED_TERMS: ${{ secrets.BLOCKED_TERMS }}
+      - name: Tests, including the hidden character and home path check
         run: python -m pytest -q tests
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install the wheel in a clean environment and use it

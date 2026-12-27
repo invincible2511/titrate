@@ -1,7 +1,7 @@
 """Titrate's own files must never carry hidden characters, real home folder paths or private blocked terms.
 
 Reuses the checker from the pinned ai-skills-library submodule, so both repositories apply the same rules. Blocked
-terms come from the BLOCKED_TERMS environment variable (a CI secret) or a gitignored .blocked-terms file here.
+terms are checked only where a gitignored .blocked-terms file exists; the list is never stored on GitHub.
 """
 
 import subprocess
