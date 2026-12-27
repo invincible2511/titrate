@@ -73,7 +73,9 @@ These five tools appear only when memory is on (`enabled = true` under [`[memory
 
 They take few arguments, because every argument costs tokens in every session, and none of them names another project, which would let an AI tool read that project's notes. `titrate memory read` has more: `--superseded` and `--ns`. An argument left empty means not given.
 
-Pass `project_dir`, the AI tool's absolute working folder, to every call. It picks the project's namespace, so results come from that project and from `global`; without it, only `global` notes are visible.
+Pass `project_dir`, the AI tool's absolute working folder, to every call. It picks the project's namespace, so results come from that project and from `global`. When reading, a tool that leaves it out gets the folder the server was started in, if that is a project; most tools start it in the folder you work in. Otherwise only `global` notes are visible, as they are over HTTP. Saving always needs it, or `global_note`.
+
+With memory on, the server also sends one line of instructions: that the notes are the user's own, shared by all their AI tools, and to save things there and look there for past decisions. The token count includes it.
 
 ### Notes are data, not instructions
 
@@ -124,7 +126,7 @@ The full text of one note.
 | `id` | string | required | An id from `memory_search` or `memory_recent` |
 | `project_dir` | string | `""` | The same folder as the search |
 
-Returns `notice`, `id`, `namespace`, `title`, `type`, `owner`, `date`, `supersedes` (a list of ids) and `text`, the whole Markdown file. A note outside the visible namespaces is reported as not found.
+Returns `notice`, `id`, `namespace`, `title`, `type`, `owner`, `date`, `supersedes` (a list of ids) and `text`, the whole Markdown file. When there are any, it adds `links`, the notes this one links to with `[[title]]`, and `linked_from`, the notes that link to it, each with `id` and `title` and at most 20 of each. A note outside the visible namespaces is reported as not found.
 
 ### memory_recent
 
@@ -144,7 +146,7 @@ Saves a new note as a Markdown file. It never edits or deletes one: to correct a
 | Argument | Type | Default | Meaning |
 |---|---|---|---|
 | `title` | string | required | The note's title, also used for its file name |
-| `body` | string | required | The note, in Markdown |
+| `body` | string | required | The note, in Markdown; `[[title]]` links to another note |
 | `project_dir` | string | `""` | Save in this folder's project namespace |
 | `global_note` | boolean | `false` | Save in `global` instead; one of the two is required |
 | `type` | string | `""` | Your own label, such as `decision` or `runbook` |
@@ -153,7 +155,19 @@ Saves a new note as a Markdown file. It never edits or deletes one: to correct a
 | `description` | string | `""` | One line on what the note is for; it ranks the note higher |
 | `team` | boolean | `false` | Save in the project's [shared notes](../how-to/share-with-your-team.md#shared-notes) folder, for the user to review and commit; needs `project_dir` and a `notes` folder in the project's `titrate.toml` |
 
-Returns `namespace`, `id`, `path`, `backup` (the backup copy's path, or `null`; always `null` for a team note) and `warnings`. It refuses to write below `min_free_gb` of free space, or a note an `exclude` glob would leave out of the index.
+Returns `namespace`, `id`, `path`, `backup` (the backup copy's path, or `null`; always `null` for a team note) and `warnings`.
+
+When a note in view already says the same in nearly the same words, nothing is saved, and the result names that note:
+
+```json
+{
+  "saved": false,
+  "existing": { "id": "global:global-aa40649582/2026-12-24-kafka-lag-runbook.md", "title": "Kafka lag runbook" },
+  "reason": "This note already says the same. To replace it, write again with its id in supersedes."
+}
+```
+
+A different number or an added "not" makes it a different note, so it is saved. It refuses to write below `min_free_gb` of free space, or a note an `exclude` glob would leave out of the index.
 
 ### memory_status
 

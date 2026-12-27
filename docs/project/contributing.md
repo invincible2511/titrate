@@ -8,13 +8,14 @@ Thank you for helping. Everyone taking part follows the [code of conduct](code-o
 
 - **Skills** live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library). To add or improve a skill, its trigger cases or its dev and held-out requests, follow that repository's contributing guide.
 - **The engine** (router, commands, hooks, MCP server, installer, docs) lives in [titrate](https://github.com/invincible2511/titrate).
+- **The memory** (notes, search, recall, backups) lives in [titrate-second-brain](https://github.com/invincible2511/titrate-second-brain), a package Titrate installs and uses.
 
 ## Working on the engine
 
 ```bash
 git clone --recurse-submodules https://github.com/invincible2511/titrate.git
 cd titrate
-pip install -r requirements-dev.txt -e ".[mcp]"
+pip install -r requirements-dev.txt -e .
 python -m pytest -q tests
 ruff check src tests tools
 ```

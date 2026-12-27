@@ -4,6 +4,26 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- Save a note from the terminal with `titrate memory add`, and take one out with `titrate memory forget`, which can put it back. See [Save, link and forget notes yourself](https://invincible2511.github.io/titrate/how-to/use-memory/#save-link-and-forget-notes-yourself).
+- Links between notes with `[[title]]`, and a check that stops the same note from being saved twice. See [Save, link and forget notes yourself](https://invincible2511.github.io/titrate/how-to/use-memory/#save-link-and-forget-notes-yourself).
+- The guided setup offers memory, ticked by default, and `titrate install --memory` turns it on in scripts. See [Use memory](https://invincible2511.github.io/titrate/how-to/use-memory/).
+
+### Changed
+
+- The memory is now the [Titrate Second Brain](https://invincible2511.github.io/titrate-second-brain/) package, which comes with Titrate and also works on its own. Your notes, settings and `titrate memory` commands stay as they are.
+- "Remember that ..." in Claude Code now saves to your notes, which all your AI tools share, rather than to Claude Code's own memory.
+- Memory tools called without a project folder read the notes of the project the AI tool works in.
+- The MCP server is part of every install. `titrate-ai[mcp]` keeps working and installs the same.
+- The Claude Code hook answers faster, and recall has half a second instead of 150 ms, so a busy computer drops fewer pointers.
+
+### Fixed
+
+- `titrate install` updates the hooks and the Claude Code entry when the `titrate` command has moved, instead of leaving the old path.
+- The setup finds an installed `titrate` when `uvx` or `npx` puts a temporary copy in front of it.
+- The Windows install script works for user names with letters outside the console's code page, and no longer waits for answers when nobody can give them.
+
 ## [0.8.1] - 2026-12-27
 
 ### Security

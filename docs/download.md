@@ -28,7 +28,7 @@ The latest version is **{{ version }}**, released on {{ date }}. [What is new](p
 === "uv"
 
     ```bash
-    uv tool install "titrate-ai[mcp]"
+    uv tool install titrate-ai
     ```
 
 === "pip"
@@ -36,7 +36,7 @@ The latest version is **{{ version }}**, released on {{ date }}. [What is new](p
     Needs Python 3.11 or newer.
 
     ```bash
-    pip install "titrate-ai[mcp]"
+    pip install titrate-ai
     ```
 
 === "Homebrew"
@@ -66,7 +66,7 @@ The latest version is **{{ version }}**, released on {{ date }}. [What is new](p
 
 {{ files }}
 
-To install from a downloaded file, give its path instead of the name: `uv tool install "./titrate_ai-{{ version }}-py3-none-any.whl[mcp]"`.
+To install from a downloaded file, give its path instead of the name: `uv tool install "./titrate_ai-{{ version }}-py3-none-any.whl"`.
 
 Every release is also on [GitHub](https://github.com/invincible2511/titrate/releases), [PyPI](https://pypi.org/project/titrate-ai/) and [npm](https://www.npmjs.com/package/titrate-ai).
 

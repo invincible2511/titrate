@@ -6,7 +6,7 @@ const { spawnSync } = require("node:child_process");
 const { version } = require("../package.json");
 
 // TITRATE_FROM replaces the package spec, so CI can run this launcher against a freshly built wheel.
-const from = process.env.TITRATE_FROM || `titrate-ai[mcp]==${version}`;
+const from = process.env.TITRATE_FROM || `titrate-ai==${version}`;
 const uvx = process.platform === "win32" ? "uvx.exe" : "uvx";
 const args = ["--from", from, "titrate", ...process.argv.slice(2)];
 // Without this, Windows would run a uvx.exe that a cloned repository put in the current folder.

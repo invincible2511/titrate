@@ -32,9 +32,9 @@ The skills work as soon as you connect a tool. You switch on the rest yourself, 
 ## Quick start
 
 ```bash
-uv tool install "titrate-ai[mcp]"    # or: pip install "titrate-ai[mcp]"
-titrate                              # guided setup: pick skills, connect your AI tools
-titrate doctor                       # see token costs and what is connected
+uv tool install titrate-ai    # or: pip install titrate-ai
+titrate                       # guided setup: pick skills, connect your AI tools
+titrate doctor                # see token costs and what is connected
 ```
 
 No Python or uv yet? [Get started](get-started.md) has a one-line installer for each system. Then try the [five minute tutorial](tutorial.md), or look through the [questions](faq.md).

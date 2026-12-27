@@ -52,8 +52,8 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/inv
 Or, with [uv](https://docs.astral.sh/uv/) or pip:
 
 ```bash
-uv tool install "titrate-ai[mcp]"     # or: pip install "titrate-ai[mcp]"
-titrate                               # guided setup
+uv tool install titrate-ai     # or: pip install titrate-ai
+titrate                        # guided setup
 ```
 
 `npx titrate-ai` works with Node.js and uv. Homebrew and Scoop work too: `brew install invincible2511/titrate/titrate`, or `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate` and then `scoop install titrate`.

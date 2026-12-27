@@ -28,7 +28,7 @@ This takes about five minutes: install Titrate, connect it to your AI tools, and
 === "uv"
 
     ```bash
-    uv tool install "titrate-ai[mcp]"
+    uv tool install titrate-ai
     ```
 
 === "pip"
@@ -36,7 +36,7 @@ This takes about five minutes: install Titrate, connect it to your AI tools, and
     Needs Python 3.11 or newer.
 
     ```bash
-    pip install "titrate-ai[mcp]"
+    pip install titrate-ai
     ```
 
 === "From source"
@@ -45,12 +45,10 @@ This takes about five minutes: install Titrate, connect it to your AI tools, and
 
     ```bash
     git clone --recurse-submodules https://github.com/invincible2511/titrate.git
-    uv tool install "./titrate[mcp]"
+    uv tool install ./titrate
     ```
 
     `--recurse-submodules` matters: the skills come from a submodule, and without it the install has none.
-
-The `[mcp]` extra adds the MCP server used by Cursor, VS Code, OpenCode and other tools. Leave it out if you only use the Claude Code hook.
 
 Check it works:
 

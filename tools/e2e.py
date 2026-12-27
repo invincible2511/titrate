@@ -40,7 +40,7 @@ def check(ok, what):
 
 uv = shutil.which("uv")
 subprocess.run([uv, "venv", "--quiet", "--python", "3.12", str(venv)], check=True)
-subprocess.run([uv, "pip", "install", "--quiet", f"{wheel}[mcp]"], check=True, env={**os.environ, "VIRTUAL_ENV": str(venv)})
+subprocess.run([uv, "pip", "install", "--quiet", str(wheel)], check=True, env={**os.environ, "VIRTUAL_ENV": str(venv)})
 
 env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "VIRTUAL_ENV", "PYTHONPATH")}
 roaming = home / "AppData" / "Roaming"
@@ -207,6 +207,42 @@ cache = local / "titrate" if WIN else home / ".cache" / "titrate"
 check(not cache.exists() or not any(cache.rglob("*")), "delete-data removes the cache")
 leftover = [str(p.relative_to(home)) for p in home.rglob("*") if p.is_file() and "titrate" in p.read_text(encoding="utf-8", errors="ignore").lower()]
 check(not leftover, f"no file in the home folder still mentions Titrate {leftover}")
+
+# The memory: what the last release with its own copy of the memory code saved must open here, and the other way round.
+older = work / "older"
+subprocess.run([uv, "venv", "--quiet", "--python", "3.12", str(older)], check=True)
+subprocess.run([uv, "pip", "install", "--quiet", "titrate-ai[mcp]==0.8.1"], check=True, env={**os.environ, "VIRTUAL_ENV": str(older)})
+old_py, project, user = older / bindir.name / py.name, work / "app", work / "upgrade"
+(project / "docs").mkdir(parents=True)
+upgraded = {k: v.replace(str(home), str(user)) if k != "PATH" else v for k, v in env.items()}
+user.mkdir()
+
+
+def memory(python, *args):
+    done = subprocess.run([str(python), "-m", "titrate.cli", "memory", *args], env=upgraded, cwd=project, capture_output=True,
+                          text=True, encoding="utf-8", timeout=180)
+    return done.stdout + done.stderr
+
+
+def titles(python):
+    try:
+        return sorted(note["title"] for note in json.loads(memory(python, "read", "list"))["items"])
+    except (ValueError, KeyError):
+        return []
+
+
+memory(old_py, "on")
+subprocess.run([str(old_py), "-c", "from titrate.memory.api import Memory\nfrom titrate.memory.settings import load\nm = Memory(load())\n"
+                "m.write('Pin Kafka clients to 3.7', 'Newer ones break billing.', global_note=True)\nm.close()"],
+               env=upgraded, cwd=project, check=True, timeout=180)
+settings = next(user.rglob("titrate.toml"))
+before = settings.read_bytes()
+check(titles(old_py) == titles(py) == ["Pin Kafka clients to 3.7"], "notes saved by 0.8.1 are found after an upgrade")
+check(settings.read_bytes() == before, "the upgrade leaves the settings as they are")
+memory(py, "add", "Deploy on Tuesdays")
+check(titles(old_py) == ["Deploy on Tuesdays", "Pin Kafka clients to 3.7"], "0.8.1 finds a note saved by this version")
+memory(py, "forget", "Deploy on Tuesdays")
+check(titles(old_py) == titles(py) == ["Pin Kafka clients to 3.7"], "a forgotten note is gone in both")
 
 print(f"\n{len(failures)} failed" if failures else "\nall scenarios passed")
 sys.exit(1 if failures else 0)

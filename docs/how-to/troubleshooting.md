@@ -19,7 +19,7 @@ The folder where uv puts commands is not on your `PATH` yet. Run this, then open
 uv tool update-shell
 ```
 
-If you only ever ran `uvx titrate-ai`, nothing was installed. Install it with `uv tool install "titrate-ai[mcp]"`.
+If you only ever ran `uvx titrate-ai`, nothing was installed. Install it with `uv tool install titrate-ai`.
 
 ## No skill hints appear in Claude Code
 
@@ -41,7 +41,7 @@ titrate uninstall --keep-data
 ## The MCP tools are missing in my AI tool
 
 1. **Restart the tool.** Most read their MCP settings only when they start. Claude Desktop has to be quit completely, not just closed.
-2. **Check that MCP support is installed.** If `titrate doctor` says "not available (install the extra: titrate-ai[mcp])", run `uv tool install "titrate-ai[mcp]"`.
+2. **Check that the server starts.** If `titrate doctor` says the MCP server does not load, run `titrate mcp` in a terminal to see why. Installing again with `uv tool install --force titrate-ai` usually repairs it.
 3. **Use the full path.** Some tools start without your `PATH`. Replace `titrate` in the entry with the path from `which titrate` (macOS, Linux) or `where titrate` (Windows).
 4. **Look for an entry to paste.** Titrate does not rewrite a settings file that has comments in it. It prints the entry instead, and [Connect other MCP tools](connect-mcp-tools.md) has the shape for each tool.
 

@@ -26,7 +26,7 @@ Only Claude Code lets a tool add context before each request, so automatic hints
 | Way | Needs | Status |
 |---|---|---|
 | One-line installer (`install.sh`, `install.ps1`) | nothing; installs uv if needed | available |
-| `uv tool install "titrate-ai[mcp]"` or `pip install "titrate-ai[mcp]"` | uv or Python 3.11+ | available |
+| `uv tool install titrate-ai` or `pip install titrate-ai` | uv or Python 3.11+ | available |
 | `uvx titrate-ai` (no install) | uv | available |
 | Claude Code plugin | Claude Code and uv | available |
 | `npx titrate-ai` | Node.js and uv | available |

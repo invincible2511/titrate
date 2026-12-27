@@ -40,7 +40,7 @@ npx titrate-ai route "plan my week"               # which skill a request would 
 
 This package is a small launcher. It runs the [titrate-ai](https://pypi.org/project/titrate-ai/) Python package of \
 the same version through uv, and is published from GitHub with provenance. To install the `titrate` command itself, \
-use `uv tool install "titrate-ai[mcp]"`, Homebrew or Scoop: see \
+use `uv tool install titrate-ai`, Homebrew or Scoop: see \
 [Install](https://invincible2511.github.io/titrate/get-started/).
 
 ## Links

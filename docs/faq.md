@@ -37,9 +37,13 @@ No. There are skills for teachers, job seekers, small business owners, mechanics
 
 The skills are the same kind of file. The difference is how one is found. Your tool puts a list of all its skills into every session; Titrate keeps the list outside and names one when it fits. With five skills that hardly matters. With a hundred it does. See [How it compares](comparison.md).
 
+## I only want the memory. Do I need all of Titrate?
+
+No. Install [Titrate Second Brain](https://invincible2511.github.io/titrate-second-brain/) on its own: the same notes, search and pointers, without the skills and the rest. Titrate uses that very package.
+
 ## Will it slow my AI tool down?
 
-Barely. On a Windows laptop the check before each request added about 0.15 seconds on top of starting Python.
+Barely. On a Windows laptop the check before each request adds about 0.15 seconds on top of starting Python.
 
 ## Can I add my own skills?
 
