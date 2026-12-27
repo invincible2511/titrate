@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "titrate-ai"
-version = "0.8.0"
+version = "0.9.0.dev0"
 description = "The free, open source toolkit that finds the right skill for a task, remembers your decisions, coordinates your AI sessions and helps prevent overload. For Claude Code, Cursor and any MCP client."
 readme = "README.md"
 requires-python = ">=3.11"
