@@ -1,14 +1,20 @@
 # titrate-ai
 
-**Exactly enough context.** Titrate gives Claude Code, Cursor and any other MCP tool 120 tested skills that load only when a task needs them, so every session stays lean.
+**Skills, memory, teamwork and protection for your AI tools.** Titrate is the free, open source toolkit that finds the right skill for a task, remembers your decisions, coordinates your AI sessions, and helps keep heavy work from overloading your computer. It works with Claude Code, Cursor and any other MCP tool, and it runs on your computer.
 
 - **120 skills** in 20 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, researchers, paralegals, and HR and recruiting, plus curated skills for developers and operations. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
 - **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.
-- **Memory, if you want it**: `titrate memory on` keeps notes as plain Markdown files on your machine. Claude Code gets a short pointer when a note clearly matches a request, and any MCP client can search the notes.
-- **A dashboard for your AI sessions**: `titrate ui` shows who is at work, which files each session holds and what every feature costs, and lets you decide when two want the same file.
+- **Your own skills and agents**: `titrate new skill` starts one from a template, and it is found like the others.
+- **21 specialist agents**, optional, for Claude Code and OpenCode: a code reviewer, a debugger, a codebase scout and more, each working in its own context.
+- **Memory**, optional: your decisions stay as plain Markdown notes on your machine. Claude Code gets a short pointer when a note clearly matches a request, and any MCP client can search them. When Claude Code compacts a long session, Titrate can ask it to keep your decisions and next steps.
+- **Teamwork between sessions**, optional: AI sessions in one project see each other, claim the files they work on, leave messages and hand work over. A session is warned, never blocked, when another one holds a file.
+- **Protection from overload**, optional: when several sessions run builds and tests at once, the gate holds commands back while your computer is nearly out of memory. Automatic in Claude Code, and `titrate run` for everything else.
+- **A guard for risky commands**, optional, in Claude Code: commands that match your rules are stopped. A safety net for mistakes, not a security boundary.
+- **A cheaper model for simple chores**, optional: hand them to a hosted or local model you choose.
+- **A dashboard**: `titrate ui` shows who is at work, which files each session holds and what every feature costs, and lets you decide when two want the same file.
 - **Measured accuracy**, guarded by tests that fail if a release gets worse.
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
-- **Private**: no account, no telemetry, nothing leaves your machine.
+- **Private**: no account and no telemetry. Skills and notes are matched on your machine; only the cheaper model, if you set one up, is sent the files you give it.
 
 ## Use
 

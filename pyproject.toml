@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "titrate-ai"
 version = "0.8.0.dev0"
-description = "Tested AI skills for Claude Code and any MCP client, loaded only when a task needs them, with optional local memory."
+description = "The free, open source toolkit that finds the right skill for a task, remembers your decisions, coordinates your AI sessions and helps prevent overload. For Claude Code, Cursor and any MCP client."
 readme = "README.md"
 requires-python = ">=3.11"
 # Code is MIT. Bundled skills come from ai-skills-library: original text CC BY 4.0, curated skills MIT or Apache-2.0.
@@ -59,9 +59,10 @@ packages = ["src/titrate"]
 "library/terse" = "titrate/_content/terse"
 
 [tool.hatch.build.targets.sdist]
+# The leading slash means the top folder only; without it, names like README.md match in every folder.
 include = [
-    "src", "tests", "tools", "library/skills", "library/curated", "library/evals/triggers", "library/terse",
-    "library/agents", "library/evals/agents",
-    "LICENSE", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md", "README.md", "CHANGELOG.md",
-    "requirements-dev.txt", "ruff.toml",
+    "/src", "/tests", "/tools", "/library/skills", "/library/curated", "/library/evals/triggers", "/library/terse",
+    "/library/agents", "/library/evals/agents",
+    "/LICENSE", "/library/LICENSE-CONTENT", "/library/THIRD_PARTY_NOTICES.md", "/README.md", "/CHANGELOG.md",
+    "/requirements-dev.txt", "/ruff.toml",
 ]

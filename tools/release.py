@@ -87,7 +87,7 @@ def _version_texts(python: str, npm: str) -> dict[str, str]:
 def npm_readme() -> str:
     """The npm README, from the main README's opening line and Features list."""
     readme = _read("README.md")
-    intro = re.search(r"^\*\*Exactly enough context\.\*\*.*$", readme, re.M)
+    intro = re.search(r"^\*\*[^*]+\.\*\* Titrate .*$", readme, re.M)
     features = re.search(r"^## Features\n\n(.*?)\n+^## ", readme, re.M | re.S)
     if not intro or not features:
         raise ValueError("README.md needs its opening line and a Features section")

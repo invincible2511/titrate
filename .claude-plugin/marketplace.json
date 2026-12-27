@@ -1,7 +1,7 @@
 {
   "name": "titrate",
   "owner": {"name": "invincible2511"},
-  "description": "Titrate: tested AI skills that load only when a task needs them.",
+  "description": "Titrate: skills, memory, teamwork and protection for your AI tools.",
   "plugins": [
     {
       "name": "titrate",

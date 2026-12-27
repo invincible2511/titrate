@@ -4,7 +4,7 @@ export default {
 	repo: 'invincible2511/titrate',
 	base: '/titrate',
 	description:
-		'Exactly enough context. Tested AI skills that load only when a task needs them, for Claude Code, OpenCode and any MCP client.',
+		'The free, open source toolkit that finds the right skill, remembers your decisions and coordinates your sessions in Claude Code, Cursor and any MCP tool.',
 	/** Where version numbers come from: 'release' asks GitHub, 'changelog' reads CHANGELOG.md, null shows none. */
 	version: 'release',
 	edit: true,

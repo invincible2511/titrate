@@ -1,4 +1,4 @@
-"""Titrate: exactly enough context. Tested AI skills that load only when a task needs them."""
+"""Titrate: skills, memory, teamwork and protection for your AI tools."""
 
 
 def __getattr__(name: str) -> str:
