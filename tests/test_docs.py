@@ -13,9 +13,11 @@ def test_command_reference_matches_the_code():
 
 
 def test_every_docs_page_is_in_the_navigation():
-    nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
-    pages = [p.relative_to(ROOT / "docs").as_posix() for p in (ROOT / "docs").rglob("*.md")]
-    assert [p for p in pages if p not in nav] == []
+    import re
+
+    nav = set(re.findall(r"slug: '([^']+)'", (ROOT / "web" / "site.mjs").read_text(encoding="utf-8")))
+    pages = {p.relative_to(ROOT / "docs").with_suffix("").as_posix() for p in (ROOT / "docs").rglob("*.md")}
+    assert {re.sub(r"/index$", "", p) for p in pages - {"index"}} == nav
 
 
 def test_the_support_page_lists_every_tool_titrate_install_connects(tmp_path):
@@ -32,7 +34,8 @@ def test_pages_give_the_real_number_of_skills():
     from titrate.skills import discover
 
     count = len(discover())
-    for page in (ROOT / "README.md", ROOT / "docs" / "index.md", ROOT / "docs" / "concepts" / "tokens.md"):
+    top = ROOT / "web" / "src" / "home" / "Top.astro"
+    for page in (ROOT / "README.md", ROOT / "docs" / "index.md", ROOT / "docs" / "concepts" / "tokens.md", top):
         said = {int(n) for n in re.findall(r"\b(\d+) (?:tested )?skills\b", page.read_text(encoding="utf-8"))}
         assert said == {count}, f"{page.name} says {sorted(said)} skills; the library has {count}"
 
@@ -58,3 +61,35 @@ def test_the_home_page_gives_the_measured_precision():
     accuracy = (ROOT / "docs" / "concepts" / "accuracy.md").read_text(encoding="utf-8")
     precision = re.search(r"\| Precision \| ([\d.]+%)", accuracy).group(1)
     assert precision in (ROOT / "docs" / "index.md").read_text(encoding="utf-8")
+
+
+def test_the_home_page_shows_the_measured_token_costs():
+    import re
+
+    top = (ROOT / "web" / "src" / "home" / "Top.astro").read_text(encoding="utf-8")
+    listing, tools, hook = (int(n) for n in re.findall(r"tokens: (\d+) }", top))
+    page = (ROOT / "docs" / "concepts" / "tokens.md").read_text(encoding="utf-8")
+    assert f"about {listing:,} tokens" in page and f"| about {tools} |" in page and hook == 0
+
+
+def test_the_example_on_the_home_page_gives_real_answers():
+    import json
+
+    from titrate.router import build_index, load_examples, route
+    from titrate.skills import content_root, discover
+
+    index = build_index(discover(mine=False), load_examples(content_root()))
+    for example in json.loads((ROOT / "web" / "src" / "home" / "demo.json").read_text(encoding="utf-8")):
+        hits = route(index, example["ask"])
+        assert (hits[0].name if hits else None) == example["skill"], example["ask"]
+
+
+def test_every_command_is_explained_in_a_guide():
+    """The command reference is generated; this reminds us to write the guide when a new command arrives."""
+    import re
+
+    commands = re.findall(r"^\| \[`(titrate [a-z-]+)`\]", (ROOT / "docs" / "reference" / "cli.md").read_text(encoding="utf-8"), re.M)
+    guides = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "docs").rglob("*.md")
+                       if "reference" not in p.parts and "project" not in p.parts)
+    commands.remove("titrate hook")   # AI tools run it, people do not
+    assert commands and [c for c in commands if not re.search(rf"\b{c}\b", guides)] == []

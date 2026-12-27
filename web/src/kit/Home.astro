@@ -1,0 +1,16 @@
+---
+/** The top of the home page. Each site brings its own src/home/Top.astro. */
+import Top from '../home/Top.astro';
+import site from '../../site.mjs';
+---
+
+<nav class="small" aria-label="Pages">
+	{site.nav.map(({ label, to }) => <a href={`${site.base}/${to}`}>{label}</a>)}
+</nav>
+<Top />
+
+<style>
+	.small { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; }
+	.small a { padding-block: 0.4rem; color: var(--sl-color-text-accent); text-decoration: none; }
+	@media (min-width: 72rem) { .small { display: none; } }
+</style>

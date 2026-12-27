@@ -1,0 +1,44 @@
+---
+import EditLink from 'virtual:starlight/components/EditLink';
+import Pagination from 'virtual:starlight/components/Pagination';
+import site from '../../site.mjs';
+import Helpful from './Helpful.astro';
+import Star from './Star.astro';
+
+const { entry } = Astro.locals.starlightRoute;
+const page = !entry.data.hero && entry.id !== '404';
+const family = [
+	['Titrate', 'titrate', 'Skills that load only when a task needs them'],
+	['AI Skills Library', 'ai-skills-library', 'Free skills to download or paste'],
+	['Titrate Second Brain', 'titrate-second-brain', 'Local memory for AI tools'],
+];
+---
+
+<footer>
+	{page && <Helpful />}
+	{page && <div class="edit"><EditLink /></div>}
+	{page && <Pagination />}
+	<div class="end">
+		<nav aria-label="Our projects">
+			{family.map(([name, path, about]) => (
+				<a href={`https://invincible2511.github.io/${path}/`} aria-current={site.base === `/${path}` ? 'true' : undefined}>
+					<strong>{name}</strong><span>{about}</span>
+				</a>
+			))}
+		</nav>
+		<div class="like"><Star /><p>Free and open source. This site has no analytics and no cookies.</p></div>
+	</div>
+</footer>
+
+<style>
+	footer { display: flex; flex-direction: column; gap: 1.5rem; }
+	.edit { font-size: 0.9rem; }
+	.edit:empty { display: none; }
+	.end { margin-top: 2rem; padding-block: 2rem 1rem; border-top: 1px solid var(--sl-color-hairline); display: grid; gap: 1.75rem; }
+	.end nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem 2rem; }
+	.end nav a { display: grid; gap: 0.15rem; text-decoration: none; color: var(--sl-color-gray-3); font-size: 0.9rem; line-height: 1.45; }
+	.end nav strong { color: var(--sl-color-white); font-size: 1rem; }
+	.end nav a:hover strong { text-decoration: underline; text-underline-offset: 0.2em; }
+	.like { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; font-size: 0.9rem; color: var(--sl-color-gray-3); }
+	.like p { margin: 0; }
+</style>

@@ -1,0 +1,37 @@
+---
+/** "Was this page helpful?" Nothing is recorded: "No" opens a GitHub issue that already names the page. */
+import site from '../../site.mjs';
+
+const { title } = Astro.locals.starlightRoute.entry.data;
+const address = new URL(Astro.url.pathname, Astro.site);
+const issue = new URL(`https://github.com/${site.repo}/issues/new`);
+issue.searchParams.set('title', `Docs: ${title}`);
+issue.searchParams.set('body', `Page: ${address}\n\nWhat was missing, wrong or hard to follow?\n\n`);
+---
+
+<section class="helpful print:hidden" aria-label="Feedback">
+	<p>Was this page helpful?</p>
+	<div class="answers">
+		<button class="go" type="button">Yes</button>
+		<a class="go" href={issue.href} target="_blank" rel="noopener">No, tell us why<span class="sr-only"> (opens GitHub)</span></a>
+	</div>
+	<p class="thanks" role="status"></p>
+</section>
+
+<script>
+	const box = document.querySelector('.helpful');
+	box?.querySelector('button')?.addEventListener('click', () => {
+		box.querySelector<HTMLElement>('.answers')!.hidden = true;
+		const thanks = box.querySelector<HTMLElement>('.thanks')!;
+		thanks.textContent = 'Good to know, thank you. A star on GitHub helps other people find it.';
+	});
+</script>
+
+<style>
+	.helpful { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--sl-color-hairline); }
+	.helpful p { margin: 0; }
+	.helpful p:first-child { font-weight: 600; color: var(--sl-color-white); }
+	.answers { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+	.answers[hidden], .thanks:empty { display: none; }
+	.answers .go { min-height: 2.25rem; padding: 0.3rem 0.9rem; font-size: 0.95rem; }
+</style>

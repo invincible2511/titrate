@@ -1,0 +1,6 @@
+[
+  { "ask": "write a firm but polite email to my landlord about the broken heating", "skill": "drafting-difficult-emails", "about": "Asks for the facts, then drafts the email in two tones, with subject lines." },
+  { "ask": "my car makes a grinding noise when I brake", "skill": "diagnosing-vehicle-symptoms", "about": "Ranks the likely causes and gives the check that confirms or rules out each one." },
+  { "ask": "build a rubric for a year 8 history essay", "skill": "creating-assessment-rubrics", "about": "Turns the task into criteria, levels and a version for students." },
+  { "ask": "what is the capital of France", "skill": null, "about": "Nothing is added to the context, so it costs no tokens." }
+]

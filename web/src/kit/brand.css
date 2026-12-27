@@ -1,0 +1,146 @@
+/* Shared by Titrate, AI Skills Library and Titrate Second Brain.
+   Made for long reading: soft grounds, no pure black or white, muted links. The strong colours stay in the logo. */
+@font-face {
+	font-family: 'Atkinson Hyperlegible Next';
+	src: url('../fonts/atkinson-latin-ext.woff2') format('woff2');
+	font-weight: 200 800;
+	font-display: swap;
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+	font-family: 'Atkinson Hyperlegible Next';
+	src: url('../fonts/atkinson-latin.woff2') format('woff2');
+	font-weight: 200 800;
+	font-display: swap;
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+	--sl-font: 'Atkinson Hyperlegible Next';
+	--sl-color-white: #eef0f5;
+	--sl-color-gray-1: #e3e6ee;
+	--sl-color-gray-2: #d6dae3;
+	--sl-color-gray-3: #a3aaba;
+	--sl-color-gray-4: #6d7585;
+	--sl-color-gray-5: #363c48;
+	--sl-color-gray-6: #22262f;
+	--sl-color-black: #191c23;
+	--sl-color-accent-low: #2b3450;
+	--sl-color-accent: #4a62c4;
+	--sl-color-accent-high: #c8d2f7;
+	--sl-color-text-accent: #a9b9ee;
+	--sl-color-bg-nav: #191c23;
+	--sl-color-bg-sidebar: #191c23;
+	--sl-color-hairline: #2b303b;
+	--sl-color-hairline-light: #30353f;
+	--sl-color-hairline-shade: #2b303b;
+	--panel: #20242c;
+	--act: #a9b9ee;
+	--act-ink: #181c25;
+	--act-wash: #2b3450;
+	--sl-text-h2: 1.6rem;
+	--sl-text-h3: 1.25rem;
+	--sl-text-h4: 1.05rem;
+	--sl-line-height: 1.7;
+	--sl-sidebar-width: 17.5rem;
+	--sl-content-width: 46rem;
+}
+:root[data-theme='light'] {
+	--sl-color-white: #1f2430;
+	--sl-color-gray-1: #262b37;
+	--sl-color-gray-2: #2f3543;
+	--sl-color-gray-3: #566074;
+	--sl-color-gray-4: #7c869a;
+	--sl-color-gray-5: #ccd2de;
+	--sl-color-gray-6: #eceff5;
+	--sl-color-gray-7: #f2f4f8;
+	--sl-color-black: #f8f9fb;
+	--sl-color-accent-low: #e4e9fa;
+	--sl-color-accent: #3450bd;
+	--sl-color-accent-high: #1f3794;
+	--sl-color-text-accent: #2f4bb8;
+	--sl-color-bg-nav: #f8f9fb;
+	--sl-color-bg-sidebar: #f8f9fb;
+	--sl-color-hairline: #e1e5ec;
+	--sl-color-hairline-light: #dce1ea;
+	--sl-color-hairline-shade: #e1e5ec;
+	--panel: #ffffff;
+	--act: #3450bd;
+	--act-ink: #ffffff;
+	--act-wash: #e4e9fa;
+}
+@media (min-width: 50em) {
+	:root { --sl-text-h1: 2.3rem; --sl-text-h2: 1.65rem; --sl-text-h3: 1.3rem; --sl-text-h4: 1.1rem; }
+}
+
+/* moving between pages fades instead of flashing */
+@media (prefers-reduced-motion: no-preference) {
+	@view-transition { navigation: auto; }
+	::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
+	html { scroll-behavior: smooth; }
+}
+
+.page > .header { background: color-mix(in srgb, var(--sl-color-bg-nav) 88%, transparent); backdrop-filter: blur(12px); }
+.sl-markdown-content :is(h1, h2, h3, h4) { letter-spacing: -0.012em; text-wrap: balance; font-weight: 700; }
+.sl-markdown-content :is(h2, h3):not(:first-child) { margin-top: 2.2em; }
+.sl-markdown-content img { border-radius: 0.6rem; border: 1px solid var(--sl-color-hairline-light); }
+.sl-markdown-content table { font-size: 0.95rem; }
+.sl-markdown-content :is(th, td) { vertical-align: top; }
+
+/* a home page: headings on the left, text beside them */
+@media (min-width: 60rem) {
+	[data-has-hero] .sl-markdown-content { display: grid; grid-template-columns: 16rem minmax(0, 46rem); column-gap: 1rem; }
+	[data-has-hero] .sl-markdown-content > * { grid-column: 2; }
+	[data-has-hero] .sl-markdown-content > :is(h2, .sl-heading-wrapper) { grid-column: 1; height: 0; margin-top: 0 !important; padding-inline-end: 1.5rem; }
+	[data-has-hero] .sl-markdown-content > :is(h2, .sl-heading-wrapper) + * { margin-top: 0.25rem; }
+	[data-has-hero] .sl-markdown-content > :has(+ :is(h2, .sl-heading-wrapper)) { margin-bottom: 3.5rem; }
+}
+
+/* the page that is open, in the list of pages */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:is(:hover, :focus) {
+	background: var(--act-wash);
+	color: var(--sl-color-white);
+}
+
+.go {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-height: 2.75rem;
+	padding: 0.5rem 1.15rem;
+	border: 1px solid var(--sl-color-gray-4);
+	border-radius: 0.5rem;
+	color: var(--sl-color-white);
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.25;
+	text-decoration: none;
+	background: transparent;
+	cursor: pointer;
+}
+.go:hover { background: var(--sl-color-gray-6); }
+.go.first { background: var(--act); border-color: var(--act); color: var(--act-ink); }
+.go.first:hover { background: var(--sl-color-accent-high); border-color: var(--sl-color-accent-high); }
+:is(.go, .star, .demo input + span):focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+
+/* notes: a quiet box, the colour stays in the edge and the title */
+.sl-markdown-content .starlight-aside { background: var(--panel); border: 1px solid var(--sl-color-hairline-light); border-inline-start: 0.25rem solid var(--sl-color-asides-border); border-radius: 0.5rem; }
+.sl-markdown-content .starlight-aside code { background: var(--sl-color-bg-inline-code); }
+
+/* "you ask, it answers": the small live example on a home page */
+.demo { background: var(--panel); border: 1px solid var(--sl-color-hairline-light); border-radius: 0.9rem; padding: 1.4rem; margin: 0; min-width: 0; }
+.demo fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 0.3rem; min-width: 0; }
+.demo legend { padding: 0; margin-bottom: 0.6rem; font-weight: 700; color: var(--sl-color-white); }
+.demo label { position: relative; display: block; cursor: pointer; }
+.demo input[type='radio'] { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.demo label span { display: block; padding: 0.5rem 0.8rem; border-radius: 0.5rem; color: var(--sl-color-gray-3); line-height: 1.4; }
+.demo label:hover span { color: var(--sl-color-white); }
+.demo input:checked + span { background: var(--act-wash); color: var(--sl-color-white); }
+.demo input:focus-visible + span { outline: 2px solid var(--act); outline-offset: 1px; }
+.demo .out { display: grid; margin-top: 1rem; padding-top: 1.1rem; border-top: 1px solid var(--sl-color-hairline-light); }
+.demo article { grid-area: 1 / 1; visibility: hidden; }
+.demo article h2 { font-size: 1.1rem; line-height: 1.3; margin: 0 0 0.4rem; color: var(--sl-color-white); overflow-wrap: anywhere; }
+.demo article p { margin: 0 0 0.5rem; line-height: 1.55; }
+.demo .small { font-size: 0.875rem; color: var(--sl-color-gray-3); margin: 0.9rem 0 0; line-height: 1.5; }

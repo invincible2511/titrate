@@ -1,0 +1,50 @@
+---
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+import site from '../../site.mjs';
+import latest from '../release.json';
+import Star from './Star.astro';
+
+const here = Astro.url.pathname;
+const root = `${site.base}/`;
+---
+
+<div class="bar">
+	<div class="name">
+		<SiteTitle />
+		{latest && <a class="version" href={latest.notes} title={`What is new in version ${latest.version}`}>v{latest.version}</a>}
+	</div>
+	<nav class="main" aria-label="Site">
+		{site.nav.map(({ label, to }) => (
+			<a href={root + to} aria-current={here === root + to ? 'page' : here.startsWith(root + to) ? 'true' : undefined}>{label}</a>
+		))}
+	</nav>
+	<div class="tools">
+		<Search />
+		<div class="wide"><Star /></div>
+		<div class="wide"><ThemeSelect /></div>
+	</div>
+</div>
+
+<style>
+	.bar { display: flex; align-items: center; gap: 1.25rem; height: 100%; }
+	.name { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+	.name :global(.site-title) { color: var(--sl-color-white); font-size: 1.15rem; font-weight: 700; gap: 0.6rem; }
+	.name :global(.site-title img) { height: 1.75rem; }
+	.version { padding: 0.1rem 0.45rem; border-radius: 0.35rem; background: var(--sl-color-gray-6); color: var(--sl-color-gray-3); font-size: 0.8rem; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
+	.version:hover { color: var(--sl-color-white); }
+	.main { display: none; gap: 0.15rem; }
+	.main a { padding: 0.4rem 0.7rem; border-radius: 0.45rem; color: var(--sl-color-gray-3); text-decoration: none; white-space: nowrap; }
+	.main a:hover { color: var(--sl-color-white); }
+	.main a[aria-current] { color: var(--sl-color-white); background: var(--sl-color-gray-6); }
+	.tools { display: flex; align-items: center; gap: 0.9rem; margin-inline-start: auto; }
+	.wide { display: none; }
+	@media (min-width: 50rem) { .wide { display: flex; } }
+	@media (min-width: 50rem) and (max-width: 87.99rem) { .tools :global(.star .long) { display: none; } }
+	@media (min-width: 72rem) {
+		.main { display: flex; }
+		.tools :global(site-search button[data-open-modal]) { min-width: 13rem; }
+	}
+	@media (max-width: 24rem) { .version { display: none; } }
+</style>

@@ -10,3 +10,12 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: ci
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: monthly
+    groups:
+      website:
+        patterns: ["*"]
+    commit-message:
+      prefix: docs

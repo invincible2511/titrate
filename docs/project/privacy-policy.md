@@ -4,7 +4,7 @@ description: "Titrate's privacy policy: it collects nothing. What is stored on y
 
 # Privacy policy
 
-Last updated: 23 December 2026.
+Last updated: 27 December 2026.
 
 ## What Titrate collects
 
@@ -20,7 +20,7 @@ Titrate works inside AI tools made by others. When your AI tool reads a skill, t
 
 ## This website
 
-This documentation is hosted on GitHub Pages. GitHub may log visits as described in [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). This site adds no analytics or tracking of its own.
+This documentation is hosted on GitHub Pages. GitHub may log visits as described in [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). This site adds no analytics, cookies or tracking of its own. To show the number of stars, your browser asks GitHub's public API for it, at most once an hour, and keeps the number and your choice of light or dark in its own storage.
 
 ## Changes
 

@@ -1,6 +1,3 @@
-# Built documentation site
-/site/
-
 # Python
 __pycache__/
 *.py[cod]
