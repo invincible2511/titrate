@@ -2,7 +2,7 @@
 
 Memory keeps your own notes, such as decisions, runbooks, root causes and preferences, as Markdown files on your computer, with a search index beside them. It is off until you turn it on. Notes never leave your machine: there is no account, no server elsewhere and no network call.
 
-Memory began as [knowledge-mcp](https://github.com/invincible2511/knowledge-mcp) and keeps its note format, so you can bring your knowledge-mcp notes along.
+Memory began as knowledge-mcp and keeps its note format, so you can bring your knowledge-mcp notes along.
 
 Your AI tools search, read and save notes through Titrate's MCP server, and you can do the same from the command line.
 

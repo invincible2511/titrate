@@ -103,12 +103,17 @@ def cmd_hook(args: argparse.Namespace) -> int:
 
         return check(text)
 
+    def gate(text: str) -> str:
+        from .gate import claude_code as admit
+
+        return admit(text)
+
     def coord(text: str) -> str:
         from .coord_hook import claude_code as follow
 
         return follow(text)
 
-    handler = {None: claude_code, "precompact": precompact, "guard": guard, "coord": coord}.get(args.event)
+    handler = {None: claude_code, "precompact": precompact, "guard": guard, "coord": coord, "gate": gate}.get(args.event)
     if handler is None:
         return 0   # an event from a newer release: doing nothing beats blocking it
     try:
@@ -222,7 +227,7 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     home = Path.home()
     exe = args.exe
-    features = tuple(f for f in ("compact", "guard", "coord") if getattr(args, f))
+    features = tuple(f for f in ("compact", "guard", "coord", "gate") if getattr(args, f))
     agents, error = _parse_agents(args.agents) if args.agents is not None else ([], "")
     if error:
         print(f"titrate: {error}", file=sys.stderr)
@@ -424,25 +429,53 @@ def cmd_coord(args: argparse.Namespace) -> int:
         return 2
 
 
-def _turn_coord(on: bool, coord) -> int:
+def _turn(table: str, on: bool) -> bool:
+    """Set enabled in one of the settings' tables, keeping everything else in the file; False, and why, if it cannot."""
     from .config import SettingsError, load_settings, set_flag, settings_path
     from .router import write_atomic
 
     path = settings_path()
     try:
-        if coord.enabled(load_settings(strict=True)) is not on:
-            text = set_flag(path.read_bytes().decode("utf-8") if path.exists() else None, "coord", "enabled", on)
+        now = load_settings(strict=True).get(table, {})
+        if not isinstance(now, dict):
+            raise ValueError(f"{table} must be a table: [{table}]")
+        if now.get("enabled", False) is not on:
+            text = set_flag(path.read_bytes().decode("utf-8") if path.exists() else None, table, "enabled", on)
             path.parent.mkdir(parents=True, exist_ok=True)
             write_atomic(path, text, newline="")
-    except (SettingsError, ValueError, OSError, AttributeError, TypeError) as exc:
-        print(f"titrate: coord was not turned {'on' if on else 'off'}: {exc}", file=sys.stderr)
-        return 2
-    if on:
-        print("Coord is on: titrate mcp offers the coord tools the next time your AI tools start.")
-        print("To have Claude Code claim the files it edits and warn about clashes: titrate install --coord")
-    else:
-        print("Coord is off: its hooks stay quiet, and its MCP tools go the next time your AI tools start.")
+    except (SettingsError, ValueError, OSError) as exc:
+        print(f"titrate: {table} was not turned {'on' if on else 'off'}: {exc}", file=sys.stderr)
+        return False
+    return True
+
+
+def cmd_gate(args: argparse.Namespace) -> int:
+    from . import gate
+
+    if args.action != "status":
+        on = args.action == "on"
+        if not _turn("gate", on):
+            return 2
+        print("Gate is on; the Claude Code hook it needs is added by: titrate install --gate" if on
+              else "Gate is off: every command starts at once. titrate run still waits for room.")
+        return 0
+    try:
+        print(f"Gate: {'on' if gate.enabled() else 'off'}, {gate.describe(gate.report())}")
+    except Exception as exc:
+        print(f"titrate: this machine's memory could not be read ({exc}), so the gate lets everything through",
+              file=sys.stderr)
+        return 1
     return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    from .gate import run
+
+    argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
+    if not argv:
+        print("titrate: name a command to run, such as: titrate run -- npm test", file=sys.stderr)
+        return 2
+    return run(argv, None if args.wait is None else max(0.0, args.wait) * 60)
 
 
 def _coord(args: argparse.Namespace, coord) -> int:
@@ -450,7 +483,15 @@ def _coord(args: argparse.Namespace, coord) -> int:
 
     here, action = Path.cwd(), args.coord_command
     if action in ("on", "off"):
-        return _turn_coord(action == "on", coord)
+        on = action == "on"
+        if not _turn("coord", on):
+            return 2
+        if on:
+            print("Coord is on: titrate mcp offers the coord tools the next time your AI tools start.")
+            print("To have Claude Code claim the files it edits and warn about clashes: titrate install --coord")
+        else:
+            print("Coord is off: its hooks stay quiet, and its MCP tools go the next time your AI tools start.")
+        return 0
     paths = [str(here / p) for p in getattr(args, "paths", [])]   # as typed in this folder, not the project root
     if action == "status":
         sessions = coord.status(here)["sessions"]
@@ -561,6 +602,18 @@ def _add_coord(sub) -> None:
     coord.set_defaults(func=cmd_coord)
 
 
+def _add_gate(sub) -> None:
+    gate = sub.add_parser("gate", help="hold heavy commands back while this machine is short of memory or busy")
+    gate.add_argument("action", nargs="?", choices=["status", "on", "off"], default="status",
+                      help="status (the default), or turn the Claude Code hook on or off")
+    gate.set_defaults(func=cmd_gate)
+    run = sub.add_parser("run", help="run a heavy command once this machine has room for it, at low priority")
+    run.add_argument("--wait", type=float, metavar="MINUTES",
+                     help="how long to wait for room (default: 10, or 1 inside Claude Code)")
+    run.add_argument("argv", nargs=argparse.REMAINDER, metavar="command", help="the command and its arguments, after --")
+    run.set_defaults(func=cmd_run)
+
+
 def _add_memory(sub) -> None:
     memory = sub.add_parser("memory", help="your own notes, searchable on this machine (off by default)")
     actions = memory.add_subparsers(dest="memory_command", metavar="action", required=True, parser_class=_Parser,
@@ -629,7 +682,7 @@ def build_parser() -> argparse.ArgumentParser:
     new.set_defaults(func=cmd_new)
     hook = sub.add_parser("hook", help="run as an AI tool hook (reads the event from stdin)")
     hook.add_argument("tool", choices=["claude-code"])
-    hook.add_argument("event", nargs="?", help="the Claude Code event: precompact, guard or coord (default: a prompt)")
+    hook.add_argument("event", nargs="?", help="the Claude Code event: precompact, guard, coord or gate (default: a prompt)")
     hook.set_defaults(func=cmd_hook)
     serve = sub.add_parser("mcp", help="run as an MCP server over stdio: find_skill, get_skill, memory and coord when they are on, and chore with a model ladder")
     serve.add_argument("--http", nargs="?", const="", metavar="[HOST:]PORT",
@@ -652,6 +705,8 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument("--guard", action="store_true", help="Claude Code: stop shell commands that match your [guard] rules")
     inst.add_argument("--coord", action="store_true", help="turn coord on, and in Claude Code warn when two sessions "
                       "work on the same files")
+    inst.add_argument("--gate", action="store_true", help="Claude Code: hold heavy commands back while this machine is "
+                      "short of memory or busy")
     inst.add_argument("--packs", help="comma-separated packs to route to, or 'all' (default: keep the saved choice)")
     inst.add_argument("--exe", help="path of the titrate command for hooks and MCP (default: found on PATH)")
     inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")
@@ -674,6 +729,7 @@ def build_parser() -> argparse.ArgumentParser:
     uninst.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     uninst.set_defaults(func=cmd_uninstall)
     _add_coord(sub)
+    _add_gate(sub)
     _add_memory(sub)
     return parser
 

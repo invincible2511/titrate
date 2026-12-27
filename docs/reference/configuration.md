@@ -25,11 +25,12 @@ mcp = true
 | `mcp` | Whether MCP server entries were chosen at install. |
 | `[guard]` | Rules that stop Claude Code running matching shell commands, once `titrate install --guard` has added the guard hook; see [Guard risky commands](../how-to/connect-claude-code.md#guard-risky-commands). A project's titrate.toml can add rules too. |
 | `[coord]` | `enabled = true` offers the coord tools over MCP and lets the Claude Code coord hooks take part; off when left out. `titrate coord on` and `off` change it. See [Work in several sessions](../how-to/work-in-several-sessions.md). |
+| `[gate]` | `enabled = true` lets the Claude Code gate hook hold heavy commands back; `titrate gate on` and `off` change it. `heavy` is how many heavy commands may run at once, from 1 to 64; left out, it follows from your processors and memory. See [Keep heavy commands from overloading your machine](../how-to/protect-your-machine.md). |
 | `trusted_projects` | Folders whose project files Titrate uses without checking who owns them, such as `["//nas/team", "\\\\wsl.localhost\\Ubuntu\\home\\me\\work"]`; see [The project file](#the-project-file). Only this file can set it. |
 | `[memory]` | Your notes, off by default; see [Memory](#memory). |
 | `[ladder]` | A cheaper or local model for simple chores: `base_url`, `model` and optionally `api_key_env`, the name of the environment variable holding its key. Off when left out; see [Use the model ladder](../how-to/use-the-model-ladder.md). |
 
-You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it. `titrate install` writes the whole file again, so comments in it are not kept; `titrate memory on` and `off` change only the `enabled` line, `titrate memory recall on` and `off` only the `recall` line, and `titrate coord on` and `off` only coord's `enabled` line, keeping everything else.
+You can edit the file by hand. If it cannot be read, `titrate install` stops and says so rather than overwrite it. `titrate install` writes the whole file again, so comments in it are not kept; `titrate memory on` and `off` change only the `enabled` line, `titrate memory recall on` and `off` only the `recall` line, and `titrate coord on` and `titrate gate on` (or `off`) only the `enabled` line of their own table, keeping everything else.
 
 ## The project file
 

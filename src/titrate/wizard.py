@@ -99,6 +99,8 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
                         " tokens per compaction)", "compact", False))
         connect.append(("Warn when two Claude Code sessions work on the same files (0 tokens while you run one)",
                         "coord", False))
+        connect.append(("Hold heavy commands back while this computer is short of memory (0 tokens until one is held back)",
+                        "gate", False))
     every = discover_agents() if installer.agent_targets(home) else []
     if every:
         connect.append((f"{len(every)} specialist agents for Claude Code and OpenCode, such as a code reviewer and a "

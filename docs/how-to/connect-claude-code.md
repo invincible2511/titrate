@@ -115,6 +115,10 @@ The guard checks commands Claude runs with its Bash and PowerShell tools, and le
 
 `titrate install --coord` lets Claude Code sessions in one project see each other, claim the files they edit and leave messages. It costs no tokens while you run one session, unless another one left it a handoff note. See [Work in several sessions](work-in-several-sessions.md). If you go back to Titrate 0.6 or earlier, run `titrate uninstall` first.
 
+## Keep heavy commands in check
+
+`titrate install --gate` holds a heavy command back while this machine is short of memory or already busy with others. See [Keep heavy commands from overloading your machine](protect-your-machine.md). If you go back to Titrate 0.6 or earlier, run `titrate uninstall` first.
+
 ## Setting it up by hand
 
 If you prefer, add the router hook from [What the hook looks like](#what-the-hook-looks-like) yourself, and add the MCP server with Claude Code's own command:

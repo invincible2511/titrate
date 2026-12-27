@@ -59,6 +59,7 @@ def connection_files(home: Path) -> dict[str, tuple[str, list[Path]]]:
     found = {"Claude Code hook": ("hook", claude), "Claude Code compaction hook": ("hook:precompact", claude),
              "Claude Code guard hook": ("hook:guard", claude),
              "Claude Code coord hooks": ("hook:coord", claude),
+             "Claude Code gate hooks": ("hook:gate", claude),
              "Claude Code MCP": ("mcp", [home / ".claude.json"]),
              "Claude Code plugin": ("plugin", [claude_dir(home) / "settings.json"])}
     for target in mcp_targets(home, "titrate"):
@@ -116,7 +117,7 @@ def detect_tools(home: Path) -> list[dict]:
     return found
 
 
-HOOK_EVENTS = ("precompact", "guard", "coord")   # what may follow `titrate hook claude-code`; nothing means the router
+HOOK_EVENTS = ("precompact", "guard", "coord", "gate")   # what may follow `titrate hook claude-code`; nothing means the router
 
 
 def _hook_event(kind: str) -> list[str]:
@@ -265,6 +266,18 @@ def memory_report() -> dict:
     return out
 
 
+def gate_report() -> dict | None:
+    """The machine's memory and the heavy commands running, when the gate is on; a problem is reported, never raised."""
+    from . import gate
+
+    if not gate.enabled():
+        return None
+    try:
+        return gate.report()
+    except Exception as exc:
+        return {"problem": str(exc) or type(exc).__name__}
+
+
 def coord_report(start: Path) -> dict:
     """The sessions at work in this project; a problem is reported, never raised."""
     from . import coord
@@ -347,6 +360,9 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
     }
     if coord is not None:
         data["coord"] = coord
+    gate = gate_report()
+    if gate is not None:
+        data["gate"] = gate
     if ladder is not None:
         data["ladder"] = {"model": ladder["model"], "host": ladder["host"], **ledger()}
     if ladder_problem:
@@ -479,6 +495,15 @@ def render(data: dict) -> str:
         lines.append(render_coord(data["coord"], bool(hooked)))
     elif hooked:
         lines.append("Coord: off, though its Claude Code hooks are connected (turn it on with: titrate coord on)")
+    hooked = data["connections"].get("Claude Code gate hooks")
+    if "gate" in data:
+        from .gate import describe
+
+        g = data["gate"]
+        lines.append("Gate: on, " + (f"but lets everything through: {g['problem']}" if "problem" in g else describe(g))
+                     + ("" if hooked else "; not connected, run titrate install --gate"))
+    elif hooked:
+        lines.append("Gate: off, though its Claude Code hooks are connected (turn it on with: titrate gate on)")
     if "ladder" in data:
         lad = data["ladder"]
         n, saved = lad.get("chores", 0), -(-lad.get("file_chars", 0) // CHARS_PER_TOKEN)

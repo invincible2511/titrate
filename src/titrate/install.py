@@ -31,7 +31,8 @@ HOOK_ARGS = ["hook", "claude-code"]
 HOOK_TIMEOUT = 10   # seconds; the router answers in well under one
 PROMPT = "UserPromptSubmit"
 COORD_ARGS = [*HOOK_ARGS, "coord"]
-# Claude Code hooks Titrate can add: the event, with ":coord" after it for a second hook on the same event, then the
+GATE_ARGS = [*HOOK_ARGS, "gate"]
+# Claude Code hooks Titrate can add: the event, with ":coord" or ":gate" after it for one more hook on it, then the
 # matcher, if any, and the arguments after `titrate`. On one event each hook has its own arguments, so one handler is
 # never mistaken for another, and the router's stay as earlier releases wrote them.
 CLAUDE_HOOKS = {
@@ -42,6 +43,14 @@ CLAUDE_HOOKS = {
     "UserPromptSubmit:coord": (None, COORD_ARGS),
     "PreToolUse:coord": ("Edit|MultiEdit|Write|NotebookEdit|mcp__.*coord_join", COORD_ARGS),
     "SessionEnd:coord": (None, COORD_ARGS),
+    "PreToolUse:gate": ("Bash|PowerShell", GATE_ARGS),
+    "PostToolUse:gate": ("Bash|PowerShell", GATE_ARGS),
+    "PostToolUseFailure:gate": ("Bash|PowerShell", GATE_ARGS),
+}
+HOOK_FIELDS = {   # where a hook differs from the usual timeout, or need not be waited for
+    "PreToolUse:gate": {"timeout": 60, "statusMessage": "Checking that this machine has room"},
+    "PostToolUse:gate": {"async": True},
+    "PostToolUseFailure:gate": {"async": True},
 }
 # Optional Claude Code features: the settings key, the hooks it needs, and what install says it adds.
 FEATURES = {
@@ -49,6 +58,8 @@ FEATURES = {
     "guard": (("PreToolUse",), "stop shell commands that match your guard rules"),
     "coord": (tuple(h for h in CLAUDE_HOOKS if h.endswith(":coord")),
               "let sessions in one project see each other, claim the files they edit and leave messages"),
+    "gate": (tuple(h for h in CLAUDE_HOOKS if h.endswith(":gate")),
+             "hold heavy commands back while this machine is short of memory or busy with others"),
 }
 KEPT = "kept, because it changed after Titrate added it"
 DONE = {"removed", "nothing to remove", "file is gone", KEPT}
@@ -159,7 +170,7 @@ def add_claude_hook(home: Path, exe: str, event: str = PROMPT) -> dict:
         return {**record, "status": "already there"}
     backup = _backup(path, "Claude Code")
     matcher, args = CLAUDE_HOOKS[event]
-    handler = {"type": "command", "command": exe, "args": args, "timeout": HOOK_TIMEOUT}
+    handler = {"type": "command", "command": exe, "args": args, "timeout": HOOK_TIMEOUT, **HOOK_FIELDS.get(event, {})}
     groups.append({**({"matcher": matcher} if matcher else {}), "hooks": [handler]})
     _write_json(path, data)
     return {**record, "status": "added", "backup": backup}
@@ -477,11 +488,12 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
         settings["packs"] = packs
     if hook or mcp or features or agents:   # saving packs alone leaves the recorded connections as they are
         settings.update({"hook": hook, "mcp": mcp})
-    if "coord" in features:
-        table = settings.get("coord", {})
-        if not isinstance(table, dict):
-            raise config.SettingsError("coord in your settings must be a table: [coord]")
-        settings["coord"] = {**table, "enabled": True}
+    for name in ("coord", "gate"):
+        if name in features:
+            table = settings.get(name, {})
+            if not isinstance(table, dict):
+                raise config.SettingsError(f"{name} in your settings must be a table: [{name}]")
+            settings[name] = {**table, "enabled": True}
     config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched
     steps = []
     if hook and claude_dir(home).exists():

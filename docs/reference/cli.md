@@ -18,6 +18,8 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | [`titrate sync`](#titrate-sync) | apply this project's shared titrate.toml: packs and instruction files |
 | [`titrate uninstall`](#titrate-uninstall) | remove Titrate from your AI tools; keep or delete your data |
 | [`titrate coord`](#titrate-coord) | let AI sessions in one project see each other, claim files and leave notes |
+| [`titrate gate`](#titrate-gate) | hold heavy commands back while this machine is short of memory or busy |
+| [`titrate run`](#titrate-run) | run a heavy command once this machine has room for it, at low priority |
 | [`titrate memory`](#titrate-memory) | your own notes, searchable on this machine (off by default) |
 
 ## titrate list
@@ -85,7 +87,7 @@ titrate hook [-h] {claude-code} [event]
 | Option | Meaning |
 |---|---|
 | `tool` |  |
-| `event` | the Claude Code event: precompact, guard or coord (default: a prompt) |
+| `event` | the Claude Code event: precompact, guard, coord or gate (default: a prompt) |
 
 ## titrate mcp
 
@@ -126,7 +128,7 @@ Connect Titrate to the AI tools found on this machine.
 
 ```text
 titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--guard]
-                       [--coord] [--packs PACKS] [--exe EXE] [--dry-run] [--yes]
+                       [--coord] [--gate] [--packs PACKS] [--exe EXE] [--dry-run] [--yes]
 ```
 
 | Option | Meaning |
@@ -137,6 +139,7 @@ titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--gu
 | `--agents` | Claude Code and OpenCode: add the library's agents, or only these comma-separated ones |
 | `--guard` | Claude Code: stop shell commands that match your [guard] rules |
 | `--coord` | turn coord on, and in Claude Code warn when two sessions work on the same files |
+| `--gate` | Claude Code: hold heavy commands back while this machine is short of memory or busy |
 | `--packs` | comma-separated packs to route to, or 'all' (default: keep the saved choice) |
 | `--exe` | path of the titrate command for hooks and MCP (default: found on PATH) |
 | `--dry-run` | show what would change and stop |
@@ -312,6 +315,31 @@ titrate coord leave [-h] [--key KEY]
 | Option | Meaning |
 |---|---|
 | `--key` | your session key (default: the TITRATE_COORD_KEY environment variable) |
+
+## titrate gate
+
+Hold heavy commands back while this machine is short of memory or busy.
+
+```text
+titrate gate [-h] [{status,on,off}]
+```
+
+| Option | Meaning |
+|---|---|
+| `action` | status (the default), or turn the Claude Code hook on or off |
+
+## titrate run
+
+Run a heavy command once this machine has room for it, at low priority.
+
+```text
+titrate run [-h] [--wait MINUTES] ...
+```
+
+| Option | Meaning |
+|---|---|
+| `--wait` | how long to wait for room (default: 10, or 1 inside Claude Code) |
+| `command` | the command and its arguments, after -- |
 
 ## titrate memory
 
