@@ -115,7 +115,7 @@ def _add_coord_tools(server) -> None:
 
 
 def _add_memory_tools(server, memory) -> None:
-    """Fewer arguments than knowledge-mcp's tools: every definition is paid for in every session, and `namespaces`
+    """Few arguments: every definition is paid for in every session, and `namespaces`
     would let a caller read other projects' notes. Empty strings stand for "not given", which keeps the schemas short;
     an empty type must never reach the store, where it means notes without a type."""
     import anyio
@@ -179,7 +179,7 @@ def _exit_cleanly(*_) -> None:
 def main(address: tuple[str, int] | None = None) -> int:
     """Serve over stdio, or over streamable HTTP at /mcp when address (from cli.parse_address) is given."""
     try:
-        # one HTTP server serves every AI tool, so it keeps the writer lock for its lifetime, as knowledge-mcp does
+        # one HTTP server serves every AI tool, so it keeps the writer lock for its lifetime
         memory = open_memory(hold=address is not None)
     except Exception as exc:  # only HTTP opens the store here: its lock is busy, or its folder cannot be opened
         print(f"titrate: memory could not be opened: {exc}", file=sys.stderr)

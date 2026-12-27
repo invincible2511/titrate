@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def _lock(fd: int) -> bool:
-    """Take the writer lock without waiting. flock on POSIX, as knowledge-mcp does, so the two exclude each other."""
+    """Take the writer lock without waiting. flock on POSIX."""
     if os.name == "nt":
         import msvcrt
 

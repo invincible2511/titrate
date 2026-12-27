@@ -146,8 +146,6 @@ For the threat these rules answer and the risks that remain, see [Memory securit
 
 `titrate sync` and `titrate sync --check` name a `notes` value they ignore, and change nothing for it. `titrate doctor` shows the folder and how many team notes it holds while memory is on.
 
-knowledge-mcp does not read team folders. If it shares your store and updates the index, team notes drop out until Titrate next updates the index.
-
 ## Safety
 
 A cloned project is treated as untrusted. Titrate only reads `titrate.toml`, never runs anything from it, ignores keys and names it does not know, and never writes through a link that leads outside the project or to your own settings file. If the file cannot be read, the router acts as if it were not there, and `titrate sync` stops with an error instead of changing anything.

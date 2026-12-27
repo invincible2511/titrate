@@ -47,7 +47,7 @@ Elsewhere:
 
 - On Linux and macOS, the folders Titrate creates for its own files get mode `0700` and the files `0600`, so only your account (and root) can open them. That covers the data folder and everything Titrate creates in it (`index.db` with its `-wal` and `-shm`, `usage.db`, `team-folders.json`, the lock, stamp and drill files), the cache folder with the seen files, the folders inside `backup_dir` with the note copies and snapshots, and the folder of copies of AI tool settings that `titrate install` keeps. Each mode is set as the file or folder is created, before anything is written to it.
 - Notes Titrate writes are written through a temporary file only you can read, so they end up `0600` too. Files you add yourself keep their own permissions.
-- Titrate never changes the permissions of something that already exists. A `data_dir` that already exists, such as knowledge-mcp's, keeps its own, and so do the files already in it; on Linux and macOS, `titrate memory check` and `titrate doctor` warn when other users can list that folder or read a file in it, and show the `chmod` command that makes it private. Folders above the data and cache folders that Titrate creates on the way, such as `~/.config`, get your usual permissions.
+- Titrate never changes the permissions of something that already exists. A `data_dir` that already exists keeps its own, and so do the files already in it; on Linux and macOS, `titrate memory check` and `titrate doctor` warn when other users can list that folder or read a file in it, and show the `chmod` command that makes it private. Folders above the data and cache folders that Titrate creates on the way, such as `~/.config`, get your usual permissions.
 - On Windows, Titrate sets no permissions and leaves the ACLs as they are. The default folders are inside your user profile, which by default only your account, administrators and the system can open.
 - `backup_dir` is a folder you create. Put it on a disk and in a folder only you can read.
 
@@ -66,7 +66,7 @@ Once an AI tool reads a note, its text becomes part of what the tool sends to it
 
 **Every AI tool you connect.** Each tool connected over stdio starts its own `titrate mcp` as a child process that runs as you, and gets all five memory tools. There is no per-tool permission: every connected tool can search, read and write.
 
-**Project scoping keeps sessions focused, not apart.** A tool sees the notes of the project its `project_dir` maps to, that project's team notes, and `global`. But the tool chooses `project_dir`, so it can pass any folder on the machine and see that project's notes. Treat every connected tool as able to read all your notes. Titrate leaves out knowledge-mcp's `namespaces` argument, so reaching another project at least needs a real folder that maps to it.
+**Project scoping keeps sessions focused, not apart.** A tool sees the notes of the project its `project_dir` maps to, that project's team notes, and `global`. But the tool chooses `project_dir`, so it can pass any folder on the machine and see that project's notes. Treat every connected tool as able to read all your notes. The memory tools have no argument that names another project, so reaching one at least needs a real folder that maps to it.
 
 **What a tool can write.** `memory_write` only creates new files; it never edits or deletes one. A tool chooses a note's title and text, never its path: the file name is the date and the title reduced to lowercase letters, digits and dashes, at most 60 characters, and namespace folder names are encoded so they cannot hold `..` or a path separator. A team note goes into the project's team folder and nowhere else; you review it before committing it.
 
@@ -80,10 +80,6 @@ Once an AI tool reads a note, its text becomes part of what the tool sends to it
 - It listens only on a loopback address, `127.0.0.1` by default, or another such as `::1`. It refuses any other address. `localhost` is taken as `127.0.0.1`, so a name lookup can never point it elsewhere.
 - It refuses requests whose `Host` or `Origin` header names another site, so a web page open in your browser cannot reach it by pointing a domain at `127.0.0.1` (DNS rebinding). A page served from this machine is not stopped by this.
 - It keeps the store's writer lock for as long as it runs. Stop it with Ctrl+C, which closes the store cleanly.
-
-### Sharing a store with knowledge-mcp
-
-If you point `data_dir` at knowledge-mcp's folder, both programs use the same files and the same lock. knowledge-mcp is a separate program and Titrate's rules do not apply to what it serves: its tools take the `namespaces` argument that Titrate leaves out, the data notice described below is added by Titrate's tools, and knowledge-mcp does not read team folders. If it updates the index, team notes drop out until Titrate next updates it.
 
 ## Notes are untrusted text
 

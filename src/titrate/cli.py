@@ -11,7 +11,7 @@ import titrate
 
 from .skills import CURATED, discover, roles
 
-HTTP_PORT = 8766  # `titrate mcp --http`; knowledge-mcp listens on 8765, so both can run
+HTTP_PORT = 8766  # `titrate mcp --http`
 
 
 def cmd_list(args: argparse.Namespace) -> int:
@@ -719,8 +719,8 @@ def _add_memory(sub) -> None:
     review.add_argument("--json", action="store_true", help="the report as JSON, for AI tools and scripts")
     review.add_argument("--days", type=_days, metavar="N", help="list notes not opened for N days (default: fade_days,"
                         " or 180 when fading is off)")
-    imp = actions.add_parser("import", help="copy the notes of a knowledge-mcp data folder into memory")
-    imp.add_argument("path", help="the knowledge-mcp data folder, the one holding notes/ and index.db")
+    imp = actions.add_parser("import", help="copy the notes of another memory folder into memory")
+    imp.add_argument("path", help="the other memory folder, the one holding notes/ and index.db")
     read = actions.add_parser("read", help="read-only JSON view of the notes (works beside a running server)")
     read.json_errors = True
     ops = read.add_subparsers(dest="op", required=True, parser_class=_Parser, help="meta, list, search or get")

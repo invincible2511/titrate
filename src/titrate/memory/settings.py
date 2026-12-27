@@ -1,7 +1,6 @@
 """Memory settings: the [memory] table of titrate.toml, all paths expanded, sane defaults for a single user.
 
-Same meaning as knowledge-mcp's config.toml, so a store can be shared with it: `[memory]` holds its top-level keys and
-`[memory.projects.<name>]` its `[projects.<name>]` tables.
+`[memory]` holds the keys for the whole store and `[memory.projects.<name>]` those for one project.
 """
 
 from __future__ import annotations

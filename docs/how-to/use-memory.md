@@ -7,8 +7,6 @@ description: "Keep decisions, runbooks and preferences as Markdown notes on your
 
 Memory keeps your own notes, such as decisions, runbooks, root causes and preferences, as Markdown files on your computer, with a search index beside them. It is off until you turn it on. Notes never leave your machine: there is no account, no server elsewhere and no network call.
 
-Memory began as knowledge-mcp and keeps its note format, so you can bring your knowledge-mcp notes along.
-
 Your AI tools search, read and save notes through Titrate's MCP server, and you can do the same from the command line.
 
 For what is stored, who can reach it and what Titrate defends against, see [Memory security model](../concepts/security-model.md).
@@ -46,31 +44,35 @@ titrate memory where
 
 A team can also keep shared notes in its repository, which everyone with memory on sees in that project; see [Shared notes](share-with-your-team.md#shared-notes).
 
-## Import notes from knowledge-mcp
+## Bring notes you already have
 
-Point `import` at knowledge-mcp's data folder, the one holding `notes/` and `index.db`:
+**A folder of Markdown files:** search it where it is. Add the folder to your settings file and nothing is copied or changed:
+
+```toml
+[memory.projects.global]
+sources = ["~/Documents/notes"]
+```
+
+`global` makes the notes available everywhere; use a project's name instead to keep them to that project. See [`[memory.projects.<name>]`](../reference/configuration.md#memory) for leaving files out.
+
+**Memory from another computer:** copy its memory folder over, then point `import` at it, the folder holding `notes/` and `index.db`:
 
 ```bash
-titrate memory import ~/.local/share/knowledge-mcp
+titrate memory import ~/old-memory
 ```
 
 ```text
-Imported from ~/.local/share/knowledge-mcp into ~/.config/titrate/memory
+Imported from ~/old-memory into ~/.config/titrate/memory
   copied        42
   already here  0
-Index: 42 added
+Index: 42 added, 0 changed
 ```
 
-- Notes are copied, with their folders and modification times. The knowledge-mcp folder is only read, never changed, and knowledge-mcp keeps working as before.
+- Notes are copied, with their folders and modification times. The other folder is only read, never changed.
 - Running it again copies only notes that are new since: a note already here with the same name and content is counted as already here, never copied twice.
 - If a different note already has the same name, yours is kept, the other is not copied, and both are listed.
 - A note that replaces another one (`supersedes`) keeps doing so after the move.
-- knowledge-mcp's `[projects.<name>]` tables are not copied. A project namespace named after its git remote, such as `github.com/you/app`, works without one. Any other, such as `myapp` or `path:...`, needs its table, or no folder maps to it and search will not find its notes; `import` lists those namespaces. Copy each table from knowledge-mcp's `config.toml` into your settings file as `[memory.projects.<name>]`.
-- Only notes inside knowledge-mcp's `notes/` folder are copied. Extra folders you listed as `sources` in its config stay where they are; add them as `sources` under [`[memory.projects.<name>]`](../reference/configuration.md#memory) to search them here too.
-
-On Windows, a knowledge-mcp running in WSL keeps its notes at a path such as `\\wsl$\Ubuntu\home\<you>\.local\share\knowledge-mcp`.
-
-You can also skip the copy and use one store from both: set `data_dir` to knowledge-mcp's data folder. Both use the same file format and lock file, so only one of them writes at a time; keep both on the same system (not one in WSL and one in Windows), because the lock does not cross between them. Their project settings must match too: copy every `[projects.<name>]` table to `[memory.projects.<name>]` with the same `match`, `sources`, `write_dir` and `exclude`, because each program removes from the index the notes its own settings do not cover, and the other then adds them back.
+- Settings are not copied. A project namespace named after its git remote, such as `github.com/you/app`, works without any. Any other, such as `myapp` or `path:...`, needs its `[memory.projects.<name>]` table, or no folder maps to it and search will not find its notes; `import` lists those namespaces. Copy each table from the other computer's settings file into yours.
 
 ## Use it from your AI tools
 
@@ -78,7 +80,7 @@ Once memory is on, `titrate mcp` adds five memory tools next to the skills tools
 
 The AI decides when to search and when to save, so ask in plain words when you want something kept: "remember that we pin Kafka clients to 3.7". Notes can come from any AI tool or person, so Titrate marks every note it returns as stored data, not instructions.
 
-Every AI tool runs its own server, and they all share your notes; each one holds the store only for the moment it takes to save a note, and their scheduled backups never get in the way of saving. If one of them reports that memory is busy, another program has held the store for more than 3 seconds: knowledge-mcp or a `titrate mcp --http` server using the same notes, which hold it while they run, or `titrate memory rebuild` or `backup` while it works. Searching still works; to save, wait for the command to finish, stop that program, or connect the tool to that server instead.
+Every AI tool runs its own server, and they all share your notes; each one holds the store only for the moment it takes to save a note, and their scheduled backups never get in the way of saving. If one of them reports that memory is busy, another program has held the store for more than 3 seconds: a `titrate mcp --http` server using the same notes, which holds it while it runs, or `titrate memory rebuild` or `backup` while it works. Searching still works; to save, wait for the command to finish, stop that program, or connect the tool to that server instead.
 
 ## Recall in Claude Code
 
@@ -108,7 +110,7 @@ titrate memory recall on
 
 This changes only the `recall` line under `[memory]` and keeps everything else in the file.
 
-If you already use a recall hook of your own, for example one written for knowledge-mcp, remove it, or every matching note is pointed to twice.
+If you already use a recall hook of your own, remove it, or every matching note is pointed to twice.
 
 ## Keeping memory useful
 
@@ -172,7 +174,7 @@ The HTTP server has no authentication. It only listens on this machine, but anyt
     titrate: MCP server at http://127.0.0.1:8766/mcp
     ```
 
-    It listens on port 8766 (knowledge-mcp uses 8765, so both can run). Choose another with `titrate mcp --http 9000`. It only listens on this machine (`127.0.0.1`, `::1` or `localhost`, which it takes as `127.0.0.1`) and refuses any other address. Keep it running in a terminal, or start it at login; Ctrl+C stops it and closes the store cleanly.
+    It listens on port 8766. Choose another with `titrate mcp --http 9000`. It only listens on this machine (`127.0.0.1`, `::1` or `localhost`, which it takes as `127.0.0.1`) and refuses any other address. Keep it running in a terminal, or start it at login; Ctrl+C stops it and closes the store cleanly.
 
 2. Keep the store on that side's own disk: in WSL, the default folder inside your WSL home, not under `/mnt/c`; on Windows, a Windows drive, not a `\\wsl$` path. The other side never opens the store; it only talks to the server.
 
@@ -194,7 +196,7 @@ Which side runs the server matters for how the other side reaches `127.0.0.1`:
 - Server in WSL: Windows reaches it at `127.0.0.1` with WSL's default settings.
 - Server on Windows: WSL reaches it at `127.0.0.1` only with WSL's mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%USERPROFILE%\.wslconfig`).
 
-The server serves skills too, so one entry gives every tool both. It keeps the store's writer lock while it runs, like knowledge-mcp, so stop it before running `titrate memory rebuild` on that side.
+The server serves skills too, so one entry gives every tool both. It keeps the store's writer lock while it runs, so stop it before running `titrate memory rebuild` on that side.
 
 ## Read your notes
 

@@ -137,7 +137,7 @@ def turn(on: bool) -> int:
         print(f"titrate: memory is on, but its folder could not be opened: {exc}", file=sys.stderr)
     print(f"Memory is on: {'' if count is None else f'{count} notes '}in {display_path(cfg.data_dir)}.")
     print("Notes are Markdown files on this machine; nothing is sent anywhere.")
-    print("To bring notes from knowledge-mcp: titrate memory import <its data folder>")
+    print("To bring in another memory folder, such as an old computer's: titrate memory import <folder>")
     if cfg.recall:
         print("The Claude Code hook now points to notes that match a prompt; to stop it: titrate memory recall off")
     return 0
@@ -184,8 +184,8 @@ def import_(cfg: Config, path: str) -> int:
     if out["unmatched"]:
         print(f"  no folder maps to these namespaces yet, so search will not find their notes: "
               f"{', '.join(out['unmatched'])}")
-        print(f"  copy their [projects.<name>] tables from knowledge-mcp's config.toml into {display_path(settings_path())}"
-              " as [memory.projects.<name>]")
+        print(f"  copy their [memory.projects.<name>] tables from the other settings file into "
+              f"{display_path(settings_path())}")
     indexed = out["indexed"]
     if "error" in indexed:
         print(f"Index not updated now ({indexed['error']}); it catches up the next time memory opens.")

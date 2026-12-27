@@ -39,7 +39,7 @@ MAX_NOTES = 1000
 MAX_NOTE_BYTES = 256 * 1024
 MAX_ENTRIES = 10_000   # files and folders looked at in one walk, so a huge folder never slows a refresh
 MAX_FOLDERS = 256
-ID = re.compile(r"([^:/]+):([A-Za-z0-9_-]*)-[0-9a-f]{10}/(.+)")   # any note id, as knowledge-mcp writes them
+ID = re.compile(r"([^:/]+):([A-Za-z0-9_-]*)-[0-9a-f]{10}/(.+)")   # any note id
 
 
 class Team(NamedTuple):

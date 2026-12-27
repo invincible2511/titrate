@@ -319,7 +319,7 @@ def test_memory_write_tool_takes_team(make_cfg, tmp_path):
 
 # Store compatibility, sync and doctor
 
-def test_the_store_layout_stays_knowledge_mcp_compatible(make_cfg, tmp_path):
+def test_the_store_layout_stays_compatible(make_cfg, tmp_path):
     cfg = make_cfg()
     repo = make_repo(tmp_path)
     nid = search(cfg, repo)["results"][0]["id"]

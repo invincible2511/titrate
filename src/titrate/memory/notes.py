@@ -1,6 +1,6 @@
 """Markdown notes: front matter parsing and durable writes. The files are the master copy.
 
-Same format as knowledge-mcp, so one store can serve both.
+The format is stable: notes and stores written by older versions keep working.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 FIELDS = ("description", "type", "owner", "date", "supersedes", "tags")
-TMP_PREFIX = ".kmcp-"  # shared with knowledge-mcp; cleanup only ever touches names with this prefix
+TMP_PREFIX = ".kmcp-"  # cleanup only ever touches names with this prefix; older stores may hold some, so it stays
 LIST_FIELDS = ("supersedes", "tags")
 
 

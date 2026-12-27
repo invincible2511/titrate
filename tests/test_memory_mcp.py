@@ -89,7 +89,7 @@ def test_note_content_is_marked_as_stored_data(make_cfg):
 
 def test_write_while_another_program_holds_the_lock(make_cfg):
     cfg = make_cfg()
-    holder = Store(cfg)  # as knowledge-mcp or `titrate mcp --http` would
+    holder = Store(cfg)  # as `titrate mcp --http` would
     try:
         holder.write("global", "Held", "wombat", {})
 
@@ -105,7 +105,7 @@ def test_write_while_another_program_holds_the_lock(make_cfg):
     assert "wombat" in note["text"]
     assert refused.isError
     message = refused.content[0].text
-    assert "knowledge-mcp" in message and "titrate mcp --http" in message and "not saved" in message
+    assert "titrate mcp --http" in message and "not saved" in message
     assert "search and read still work" in message
 
 
@@ -188,8 +188,7 @@ def test_http_needs_a_real_port(address):
         cli.parse_address(address)
 
 
-def test_the_default_port_is_in_the_help_and_is_not_knowledge_mcps():
-    assert cli.HTTP_PORT != 8765
+def test_the_default_port_is_in_the_help():
     import argparse
 
     parser = cli.build_parser()

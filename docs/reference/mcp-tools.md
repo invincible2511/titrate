@@ -71,7 +71,7 @@ The key tells sessions apart, also on one shared `titrate mcp --http` server. On
 
 These five tools appear only when memory is on (`enabled = true` under [`[memory]`](configuration.md#memory); see [Use memory](../how-to/use-memory.md)), so they cost nothing until you turn it on. If the settings file cannot be read, the skills tools still work, the memory tools are left out, and the server prints one line saying why on stderr.
 
-They return the same results as knowledge-mcp's `search`, `get`, `recent`, `write` and `status` tools, plus the `notice` field below. They take fewer arguments: `owner`, `include_superseded` and `namespaces` are left out, because every argument costs tokens in every session, and because `namespaces` would let an AI tool read other projects' notes. `titrate memory read` still has `--superseded` and `--ns`. An argument left empty means not given.
+They take few arguments, because every argument costs tokens in every session, and none of them names another project, which would let an AI tool read that project's notes. `titrate memory read` has more: `--superseded` and `--ns`. An argument left empty means not given.
 
 Pass `project_dir`, the AI tool's absolute working folder, to every call. It picks the project's namespace, so results come from that project and from `global`; without it, only `global` notes are visible.
 
@@ -167,13 +167,13 @@ Returns `notice`, `namespace`, `counts`, `free_gb`, `warnings`, `recovered`, `ba
 
 ### Several AI tools at once
 
-Each AI tool starts its own `titrate mcp`, and they all share one store. Only one program may write to a store at a time, so a server takes the store's writer lock just while it saves a note or updates the index, and lets go straight after; that takes well under a second, except when the index first takes in many notes. Several Titrate servers, and knowledge-mcp, can run side by side.
+Each AI tool starts its own `titrate mcp`, and they all share one store. Only one program may write to a store at a time, so a server takes the store's writer lock just while it saves a note or updates the index, and lets go straight after; that takes well under a second, except when the index first takes in many notes. Several Titrate servers can run side by side.
 
-While it runs, a server looks every 5 minutes for notes added or edited by hand, and makes the backup set by `backup_dir` and `backup_every_hours` when one is due. The backup reads the index without the writer lock, so notes can still be saved while it runs. Only one Titrate process backs up at a time, servers and `titrate memory backup` alike; knowledge-mcp does not take part, so a backup of its own at the same moment is safe but repeats the work. A round whose index update failed or was skipped makes no backup, so a stale snapshot never passes the backup check.
+While it runs, a server looks every 5 minutes for notes added or edited by hand, and makes the backup set by `backup_dir` and `backup_every_hours` when one is due. The backup reads the index without the writer lock, so notes can still be saved while it runs. Only one Titrate process backs up at a time, servers and `titrate memory backup` alike. A round whose index update failed or was skipped makes no backup, so a stale snapshot never passes the backup check.
 
-If another program keeps the writer lock for more than 3 seconds, `memory_write` returns an error saying so, and the note is not saved. The usual holders are knowledge-mcp or a `titrate mcp --http` server using the same notes, both of which keep it while they run, and `titrate memory rebuild` or `titrate memory backup` while they work. Searching and reading keep working from the index as it stands.
+If another program keeps the writer lock for more than 3 seconds, `memory_write` returns an error saying so, and the note is not saved. The usual holders are a `titrate mcp --http` server using the same notes, which keeps it while it runs, and `titrate memory rebuild` or `titrate memory backup` while they work. Searching and reading keep working from the index as it stands.
 
-`titrate mcp --http` keeps the lock for as long as it runs, as knowledge-mcp does, so connect your AI tools to it rather than starting stdio servers on the same notes.
+`titrate mcp --http` keeps the lock for as long as it runs, so connect your AI tools to it rather than starting stdio servers on the same notes.
 
 ### Over HTTP
 

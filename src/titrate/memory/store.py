@@ -1,6 +1,6 @@
 """SQLite FTS5 index over the Markdown sources. The index is derived data and can always be rebuilt.
 
-Schema, index format, ids, lock file and backup layout match knowledge-mcp, so one store can serve both.
+Schema, ids, lock file and backup layout are a contract: other versions and programs open the same store.
 """
 
 from __future__ import annotations
@@ -286,7 +286,7 @@ class Store:
             if not _lock(self._lock_fd):
                 os.close(self._lock_fd)
                 self._lock_fd = None
-                raise LockedError(f"another process (a Titrate or knowledge-mcp server) holds "
+                raise LockedError(f"another process (probably a Titrate server) holds "
                                   f"{shown(cfg.data_dir / 'writer.lock')}")
         self.recovered: str | None = None
         self.index_warnings: list[str] = []

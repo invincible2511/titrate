@@ -499,7 +499,7 @@ titrate memory review [-h] [--json] [--days N]
 
 ### titrate memory import
 
-Copy the notes of a knowledge-mcp data folder into memory.
+Copy the notes of another memory folder into memory.
 
 ```text
 titrate memory import [-h] path
@@ -507,7 +507,7 @@ titrate memory import [-h] path
 
 | Option | Meaning |
 |---|---|
-| `path` | the knowledge-mcp data folder, the one holding notes/ and index.db |
+| `path` | the other memory folder, the one holding notes/ and index.db |
 
 ### titrate memory read
 

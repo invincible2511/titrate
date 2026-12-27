@@ -1,6 +1,6 @@
-"""What the rest of Titrate calls: the memory tools, importing a knowledge-mcp store, and a read-only overview.
+"""What the rest of Titrate calls: the memory tools, importing another store, and a read-only overview.
 
-Memory's methods return the same payloads as knowledge-mcp's MCP tools, so a client sees no difference.
+Memory's methods return exactly what the MCP tools send.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from .settings import GLOBAL, Config, is_namespace_folder, shown, source_key, un
 from .store import SCHEMA_VERSION, TRANSIENT_ERRORS, LockedError, Store, exposed, file_lock, fs_now, iter_markdown
 
 WRITE_WAIT = 3.0     # seconds; another stdio server holds the writer lock only for one write or refresh
-LOOP_SECONDS = 300   # background refresh and backup check, as knowledge-mcp
+LOOP_SECONDS = 300   # background refresh and backup check
 
 
 class Memory:
@@ -116,9 +116,9 @@ def _damage(e: BaseException | None) -> bool:
 class ServerMemory:
     """Memory behind `titrate mcp`, with Memory's methods.
 
-    hold: keep the writer lock for the server's lifetime, as knowledge-mcp does; for one HTTP server shared by every
+    hold: keep the writer lock for the server's lifetime; for one HTTP server shared by every
     AI tool. Otherwise each AI tool runs its own stdio server, so a server takes the lock only around a write or a
-    refresh, opening the store for that one call, and several servers (and knowledge-mcp) share one store. Reads
+    refresh, opening the store for that one call, and several servers share one store. Reads
     always use a read-only view of the index; while another program holds the lock, the holder keeps it current.
     Backups run outside the writer lock, so a write never waits for one.
     """
@@ -138,7 +138,7 @@ class ServerMemory:
         if hold:
             self._held = self._take(time.monotonic() + WRITE_WAIT)
             if self._held is None:
-                raise LockedError(f"another program holds {self._lock_file()}, probably knowledge-mcp or another "
+                raise LockedError(f"another program holds {self._lock_file()}, probably another "
                                   "`titrate mcp --http`; stop it, or run `titrate mcp` without --http")
 
     def _lock_file(self) -> str:
@@ -305,7 +305,7 @@ class ServerMemory:
             if mem is None:
                 raise LockedError(
                     f"memory is busy: {self._lock_file()} has been held for over {WRITE_WAIT:g} seconds, probably by "
-                    "knowledge-mcp or a `titrate mcp --http` server using the same notes, by a `titrate memory` "
+                    "a `titrate mcp --http` server using the same notes, by a `titrate memory` "
                     "command such as rebuild or backup, or by a Titrate server indexing many new notes. The note was "
                     "not saved; search and read still work.")
             out = mem.write(*args, **kw)
@@ -313,7 +313,7 @@ class ServerMemory:
             return out
 
     def tick(self) -> None:
-        """One round of knowledge-mcp's background loop: refresh the index, then back up and drill when one is due."""
+        """One round of the background loop: refresh the index, then back up and drill when one is due."""
         self.harvest()
         with self._writer() as mem:
             if mem is None:
@@ -374,7 +374,7 @@ class ServerMemory:
 
 
 def is_store(folder: Path) -> bool:
-    """A knowledge-mcp (or Titrate memory) data folder: notes/ beside index.db, or notes/global."""
+    """A memory data folder: notes/ beside index.db, or notes/global."""
     return (folder / "notes").is_dir() and ((folder / "index.db").is_file() or (folder / "notes" / GLOBAL).is_dir())
 
 
@@ -401,7 +401,7 @@ def _move_ids(data: bytes, folder_keys: dict[str, str], known: set[tuple[str, st
 
 
 def import_notes(cfg: Config, source: str | Path) -> dict:
-    """Copy the notes of a knowledge-mcp data folder into this store, then index them. Never changes the source.
+    """Copy the notes of another memory data folder into this store, then index them. Never changes the source.
 
     A note already here with the same name and content counts as unchanged, so running it again adds nothing; one
     with the same name and different content is left as it is and listed under conflicts.
@@ -410,7 +410,7 @@ def import_notes(cfg: Config, source: str | Path) -> dict:
     if src == cfg.data_dir.resolve():
         raise ValueError(f"{shown(src)} is already this memory store")
     if not is_store(src):
-        raise ValueError(f"{shown(src)} is not a knowledge-mcp data folder (one with notes/ beside index.db)")
+        raise ValueError(f"{shown(src)} is not a memory folder (one with notes/ beside index.db)")
     target = cfg.data_dir / "notes"
     folders, skipped = [], []
     for d in sorted((src / "notes").iterdir()):
@@ -458,7 +458,7 @@ def import_notes(cfg: Config, source: str | Path) -> dict:
             indexed = store.refresh(force=True)
         finally:
             store.close()
-    # knowledge-mcp's [projects.X] tables are not copied; without one, nothing maps a folder to such a namespace
+    # the other store's [memory.projects.X] tables are not copied; without one, nothing maps a folder to such a namespace
     unmatched = sorted(ns for ns in (unsafe_name(name) for name, files in found.items() if files)
                        if ns != GLOBAL and ns not in cfg.projects and not _REMOTE.fullmatch(ns))
     return {"source": str(src), "copied": copied, "unchanged": unchanged, "conflicts": conflicts,

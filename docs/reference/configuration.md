@@ -105,7 +105,7 @@ exclude = ["**/drafts/**", "**/backup-*/**"]
 | `write_dir` | Where new notes for this project are saved instead of `data_dir/notes/<name>`. It must already exist. |
 | `exclude` | Globs for files to leave out of the index, such as drafts and backup copies. `**/` spans folders and `*` stays within one. A glob starting with `/`, `~` or a drive letter is matched against the full path; any other glob against the path inside the source. Excluded files are still backed up. |
 
-Paths accept `~` and environment variables. A project name with dots or slashes needs quotes: `[memory.projects."github.com/me/myapp"]`. The meaning of every key is the same as in knowledge-mcp's `config.toml`, where `[memory]` holds its top-level keys and `[memory.projects.<name>]` its `[projects.<name>]` tables.
+Paths accept `~` and environment variables. A project name with dots or slashes needs quotes: `[memory.projects."github.com/me/myapp"]`.
 
 ## Where Titrate keeps its files
 

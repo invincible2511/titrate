@@ -1809,7 +1809,7 @@ def test_an_existing_data_folder_keeps_its_mode_and_check_and_doctor_warn(make_c
     cfg = make_cfg()
     cfg.data_dir.mkdir(mode=0o755)
     Store(cfg).close()
-    (cfg.data_dir / "index.db").chmod(0o644)   # as an older Titrate or knowledge-mcp left it
+    (cfg.data_dir / "index.db").chmod(0o644)   # as an older Titrate left it
     assert cli.main(["memory", "check"]) == 0
     assert cfg.data_dir.stat().st_mode & 0o777 == 0o755   # never changed behind the user's back
     warning = storemod.exposed(cfg.data_dir)
