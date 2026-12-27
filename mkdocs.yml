@@ -11,6 +11,10 @@ docs_dir: docs
 theme:
   name: material
   custom_dir: overrides
+  logo: assets/logo-header.svg
+  favicon: assets/logo.svg
+  font:
+    text: Atkinson Hyperlegible Next
   language: en
   features:
     - navigation.tabs
@@ -26,18 +30,21 @@ theme:
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: teal
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/weather-night
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: teal
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
+
+extra_css:
+  - assets/brand.css
 
 markdown_extensions:
   - admonition

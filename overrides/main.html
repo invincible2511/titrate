@@ -6,8 +6,9 @@
   {% set about = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{ config.site_name }}">
-  <meta property="og:title" content="{{ title | striptags }}">
-  <meta property="og:description" content="{{ about }}">
+  <meta property="og:title" content="{{ title | striptags | e }}">
+  <meta property="og:description" content="{{ about | e }}">
+  <meta property="og:image" content="{{ config.site_url }}assets/social.png">
   {% if page and page.canonical_url %}<meta property="og:url" content="{{ page.canonical_url }}">{% endif %}
-  <meta name="twitter:card" content="summary">
+  <meta name="twitter:card" content="summary_large_image">
 {% endblock %}

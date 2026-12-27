@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/invincible2511/titrate/main/docs/assets/logo.svg" width="88" height="88" alt="">
+
 # Titrate
 
 [![PyPI](https://img.shields.io/pypi/v/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
