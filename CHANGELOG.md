@@ -4,6 +4,8 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-27
+
 ### Security
 
 - On Windows, Titrate no longer starts a program from the current folder in place of an installed one. Windows looks in the current folder first, so a cloned repository that held a `git.exe`, `claude.exe`, `codex.exe`, `uvx.exe` or `titrate.exe` could get it run, by the memory tools, `titrate install`, the npm launcher or the hook that runs before Claude Code compacts a session. Programs are now looked for only in the folders of `PATH`. If you ran `titrate install` inside a repository you do not trust, run it again after updating.
