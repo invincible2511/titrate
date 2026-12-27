@@ -1,6 +1,6 @@
 # The website
 
-The pages are the Markdown files in [`../docs`](../docs). This folder turns them into the website with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build).
+The pages are the Markdown files in `../docs`. This folder turns them into the website with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build).
 
 ```bash
 cd web

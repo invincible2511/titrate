@@ -30,6 +30,7 @@ export default defineConfig({
 				styleOverrides: { borderRadius: '0.5rem', borderColor: 'var(--sl-color-hairline-light)', frames: { shadowColor: 'transparent', editorActiveTabIndicatorTopColor: 'transparent' } },
 			},
 			head: [
+				{ tag: 'script', content: "try { if (localStorage.getItem('page-list') === 'hidden') document.documentElement.setAttribute('data-list-hidden', ''); } catch {}" },
 				{ tag: 'meta', attrs: { property: 'og:image', content: `${origin}${site.base}/assets/social.png` } },
 				{ tag: 'meta', attrs: { name: 'theme-color', content: '#f8f9fb', media: '(prefers-color-scheme: light)' } },
 				{ tag: 'meta', attrs: { name: 'theme-color', content: '#191c23', media: '(prefers-color-scheme: dark)' } },

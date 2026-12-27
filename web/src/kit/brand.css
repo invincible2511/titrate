@@ -96,6 +96,15 @@
 	[data-has-hero] .sl-markdown-content > :has(+ :is(h2, .sl-heading-wrapper)) { margin-bottom: 3.5rem; }
 }
 
+/* the page list can be hidden: a narrow strip stays, so the text gets wider but never touches the edge */
+@media (min-width: 50rem) {
+	:root { --list-bar: 3rem; --list-strip: 3.75rem; }
+	.page .sidebar-pane { inset-block-start: calc(var(--sl-nav-height) + var(--list-bar)); }
+	.page .sidebar-content { padding-top: 0.25rem; }
+	[data-list-hidden] .page .sidebar-pane { display: none; }
+	:root[data-list-hidden][data-has-sidebar] { --sl-content-inline-start: var(--list-strip); --sl-content-width: 60rem; }
+}
+
 /* the page that is open, in the list of pages */
 .sidebar-content a[aria-current='page'],
 .sidebar-content a[aria-current='page']:is(:hover, :focus) {

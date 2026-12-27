@@ -4,6 +4,7 @@ import SiteTitle from 'virtual:starlight/components/SiteTitle';
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
 import site from '../../site.mjs';
 import latest from '../release.json';
+import ListToggle from './ListToggle.astro';
 import Star from './Star.astro';
 
 const here = Astro.url.pathname;
@@ -26,6 +27,7 @@ const root = `${site.base}/`;
 		<div class="wide"><ThemeSelect /></div>
 	</div>
 </div>
+{Astro.locals.starlightRoute.hasSidebar && <ListToggle />}
 
 <style>
 	.bar { display: flex; align-items: center; gap: 1.25rem; height: 100%; }

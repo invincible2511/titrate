@@ -1,0 +1,44 @@
+---
+/** Hides the page list on wide screens, so the text can use the room. astro.config.mjs restores the choice before the page is drawn. */
+---
+
+<div class="list">
+	<span>Contents</span>
+	<button type="button" aria-label="Page list" aria-controls="starlight__sidebar" aria-expanded="true" title="Hide the page list">
+		<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" /><path class="arrow" d="m16 9.5-2.5 2.5 2.5 2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+	</button>
+</div>
+
+<script>
+	const page = document.documentElement;
+	const button = document.querySelector<HTMLButtonElement>('.list button')!;
+	const show = (open: boolean) => {
+		page.toggleAttribute('data-list-hidden', !open);
+		button.setAttribute('aria-expanded', String(open));
+		button.title = `${open ? 'Hide' : 'Show'} the page list`;
+	};
+	show(!page.hasAttribute('data-list-hidden'));
+	button.addEventListener('click', () => {
+		const open = page.hasAttribute('data-list-hidden');
+		show(open);
+		if (open) document.querySelector('.sidebar-content [aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+		try {
+			open ? localStorage.removeItem('page-list') : localStorage.setItem('page-list', 'hidden');
+		} catch {
+			// Storage is switched off: the choice lasts for this page.
+		}
+	});
+</script>
+
+<style>
+	.list { display: none; }
+	button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: 0.45rem; background: none; color: var(--sl-color-gray-3); cursor: pointer; }
+	button:hover { background: var(--sl-color-gray-6); color: var(--sl-color-white); }
+	button:focus-visible { outline: 2px solid var(--act); outline-offset: -2px; }
+	@media (min-width: 50rem) {
+		.list { position: absolute; inset-inline-start: 0; top: calc(100% + 1px); width: var(--sl-sidebar-width); height: var(--list-bar); padding-inline: 1.5rem 2rem; display: flex; align-items: center; justify-content: space-between; background: var(--sl-color-bg-sidebar); border-inline-end: 1px solid var(--sl-color-hairline-shade); color: var(--sl-color-gray-3); font-size: 0.95rem; }
+		:global([data-list-hidden]) .list { width: var(--list-strip); padding-inline: 0; justify-content: center; background: none; border: 0; }
+		:global([data-list-hidden]) .list span { display: none; }
+		:global([data-list-hidden]) .arrow { transform: translateX(29.5px) scaleX(-1); }
+	}
+</style>
