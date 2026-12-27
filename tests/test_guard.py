@@ -111,13 +111,13 @@ def test_rules_survive_install_rewriting_the_settings(settings):
 
 
 def test_the_hook_command_and_install(settings, tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    monkeypatch.setattr(install.Path, "home", lambda: home)   # first: macOS keeps settings under it
     settings({"rm": "rm -rf"})
     monkeypatch.setattr("sys.stdin", io.StringIO(event("rm -rf build", tmp_path)))
     assert cli.main(["hook", "claude-code", "guard"]) == 0
     assert '"deny"' in capsys.readouterr().out
-    home = tmp_path / "home"
-    (home / ".claude").mkdir(parents=True)
-    monkeypatch.setattr(install.Path, "home", lambda: home)
     install.install(home, EXE, hook=False, mcp=False, packs=None, features=("guard",))
     group = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]
     assert group["matcher"] == "Bash|PowerShell" and group["hooks"][0]["args"] == ["hook", "claude-code", "guard"]
