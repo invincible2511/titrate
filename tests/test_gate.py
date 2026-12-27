@@ -9,8 +9,9 @@ import time
 from pathlib import Path
 
 import pytest
+from second_brain import locks
 
-from titrate import cli, config, gate, install, locks
+from titrate import cli, config, gate, install
 from titrate.pressure import GB
 
 REPO = Path(__file__).resolve().parents[1]

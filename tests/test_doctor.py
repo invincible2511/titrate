@@ -106,7 +106,7 @@ def test_report_shows_costs_tools_and_budget(home, monkeypatch):
 def test_report_without_the_mcp_extra_says_so(home, monkeypatch):
     monkeypatch.setattr(doctor, "mcp_tokens", lambda **_: None)
     data = doctor.report(home=home, budget=10)
-    assert data["mcp_extra_installed"] is False
+    assert data["mcp_measured"] is False
     assert "MCP tools (standing)" not in data["token_costs"]
     text = doctor.render(data)
     assert "not available" in text and "their cost was not counted" in text

@@ -166,14 +166,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(f"titrate: {exc}", file=sys.stderr)
         return 2
-    try:
-        return serve(address)
-    except ModuleNotFoundError as exc:
-        if not (exc.name == "mcp" or (exc.name or "").startswith("mcp.")):
-            raise
-        print('titrate: the MCP server needs an extra package. Install it with: pip install "titrate-ai[mcp]"',
-              file=sys.stderr)
-        return 2
+    return serve(address)
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -263,7 +256,7 @@ def cmd_install(args: argparse.Namespace) -> int:
     if error:
         print(f"titrate: {error}", file=sys.stderr)
         return 2
-    connect = args.hook or args.mcp or features or agents   # with none, install only saves the pack choice
+    connect = args.hook or args.mcp or features or agents or args.memory   # with none, install only saves the pack choice
     if not exe and (args.hook or args.mcp or features):   # agents are plain files and need no lasting command
         exe, reason = find_executable()
         if not exe:
@@ -275,7 +268,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         return 2
     if packs == "all":
         packs = ALL_SKILLS
-    steps = plan(home, hook=args.hook, mcp=args.mcp, features=features, agents=agents)
+    steps = plan(home, hook=args.hook, mcp=args.mcp, features=features, agents=agents, memory=args.memory)
     print("Titrate will:" if steps or not connect else "No supported AI tools found to connect.")
     for step in steps:
         print(f"  - {step}")
@@ -286,13 +279,26 @@ def cmd_install(args: argparse.Namespace) -> int:
         print("Nothing changed.")
         return 1
     try:
-        changes = install(home, exe, hook=args.hook, mcp=args.mcp, packs=packs, features=features, agents=agents)
+        changes = install(home, exe, hook=args.hook, mcp=args.mcp, packs=packs, features=features, agents=agents,
+                          memory=args.memory)
     except SettingsError as exc:
         print(f"titrate: {exc}", file=sys.stderr)
         return 2
     for line in report_lines(changes):
         print(line)
+    if args.memory:
+        _say_if_twice()
     return 0
+
+
+def _say_if_twice() -> None:
+    from pathlib import Path
+
+    from .install import TWICE, second_brain_connections
+
+    places = second_brain_connections(Path.home())
+    if places:
+        print(TWICE.format(", ".join(places)))
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
@@ -433,9 +439,13 @@ def cmd_setup(args: argparse.Namespace) -> int:
 
 
 def cmd_memory(args: argparse.Namespace) -> int:
-    from .memory.cli import run
+    from second_brain.commands import run
 
-    return run(args)
+    args.command = args.memory_command
+    code = run(args)
+    if args.command == "on" and code == 0:
+        _say_if_twice()
+    return code
 
 
 def _clock(at: float) -> str:
@@ -703,7 +713,24 @@ def _add_gate(sub) -> None:
 def _add_memory(sub) -> None:
     memory = sub.add_parser("memory", help="your own notes, searchable on this machine (off by default)")
     actions = memory.add_subparsers(dest="memory_command", metavar="action", required=True, parser_class=_Parser,
-                                    help="on, off, recall, where, check, rebuild, backup, drill, read, review or import")
+                                    help="add, forget, on, off, recall, where, check, rebuild, backup, drill, read, review or"
+                                         " import")
+    add = actions.add_parser("add", help="save a note, from the words you give or from piped text")
+    add.add_argument("text", nargs="*", help="the note; leave it out to read piped text")
+    add.add_argument("--file", metavar="PATH", help="save the text of this file")
+    add.add_argument("--title", help="its title (default: a heading, or the first line)")
+    add.add_argument("--type", help="its type, such as decision or runbook")
+    add.add_argument("--tags", metavar="A,B", help="its tags, separated by commas")
+    place = add.add_mutually_exclusive_group()
+    place.add_argument("--global", dest="globally", action="store_true",
+                       help="for every project (default: this folder's project, if it is one)")
+    place.add_argument("--team", action="store_true", help="into the project's shared notes folder")
+    add.add_argument("--anyway", action="store_true", help="save it even when a note already says the same")
+    forget = actions.add_parser("forget", help="move a note to the trash folder, or put one back")
+    forget.add_argument("note", nargs="*", help="its title, file name or id")
+    which = forget.add_mutually_exclusive_group()
+    which.add_argument("--undo", action="store_true", help="put back the latest forgotten note, or the one you name")
+    which.add_argument("--list", action="store_true", help="show the forgotten notes")
     actions.add_parser("on", help="turn memory on")
     actions.add_parser("off", help="turn memory off; your notes stay where they are")
     recall = actions.add_parser("recall", help="turn note pointers in the Claude Code hook on or off (on by default)")
@@ -719,8 +746,8 @@ def _add_memory(sub) -> None:
     review.add_argument("--json", action="store_true", help="the report as JSON, for AI tools and scripts")
     review.add_argument("--days", type=_days, metavar="N", help="list notes not opened for N days (default: fade_days,"
                         " or 180 when fading is off)")
-    imp = actions.add_parser("import", help="copy the notes of another memory folder into memory")
-    imp.add_argument("path", help="the other memory folder, the one holding notes/ and index.db")
+    imp = actions.add_parser("import", help="copy the notes of another memory folder, or of a backup, into memory")
+    imp.add_argument("path", help="the other memory folder, the one holding notes/ and index.db, or a backup_dir")
     read = actions.add_parser("read", help="read-only JSON view of the notes (works beside a running server)")
     read.json_errors = True
     ops = read.add_subparsers(dest="op", required=True, parser_class=_Parser, help="meta, list, search or get")
@@ -798,6 +825,7 @@ def build_parser() -> argparse.ArgumentParser:
                       "work on the same files")
     inst.add_argument("--gate", action="store_true", help="Claude Code: hold heavy commands back while this machine is "
                       "short of memory or busy")
+    inst.add_argument("--memory", action="store_true", help="turn memory on: your own notes, found again by your AI tools")
     inst.add_argument("--packs", help="comma-separated packs to route to, or 'all' (default: keep the saved choice)")
     inst.add_argument("--exe", help="path of the titrate command for hooks and MCP (default: found on PATH)")
     inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")

@@ -17,7 +17,9 @@ import secrets
 import time
 from pathlib import Path
 
-from . import locks, router
+from second_brain import locks
+
+from . import router
 from .config import config_dir, load_settings
 from .redact import redact
 

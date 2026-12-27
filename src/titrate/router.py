@@ -15,9 +15,10 @@ import json
 import math
 import os
 import re
-import sys
 import time
 from pathlib import Path
+
+from second_brain.files import cache_dir, display_path, network_path, plain_path, which  # noqa: F401  (from here too)
 
 from .skills import MINE, SkillInfo, content_root, discover, mine_dir, skill_files
 
@@ -71,24 +72,6 @@ def request_text(prompt: str) -> str:
         pasted = " ".join(PASTE.findall(prompt))
         own += " " + " ".join(pasted.split()[:40])
     return NOISE.sub(" ", own)
-
-
-def plain_path(path: Path | str) -> str:
-    """The absolute path without the Windows extended-length prefix, as tools and people expect it."""
-    text = str(path)
-    prefix = chr(92) * 2 + "?" + chr(92)
-    return text[len(prefix):] if text.startswith(prefix) else text
-
-
-def display_path(path: Path | str) -> str:
-    """A shorter path for people to read: the home folder shown as ~. Not for tools, which need absolute paths."""
-    text = plain_path(path)
-    home = str(Path.home())
-    if len(home) <= 3 or len(text) < len(home):     # a root home such as / or C: would shorten every path
-        return text
-    head = text[: len(home)]
-    at_boundary = len(text) == len(home) or text[len(home)] in ("/", chr(92))
-    return "~" + text[len(home):] if at_boundary and os.path.normcase(head) == os.path.normcase(home) else text
 
 
 def load_examples(root: Path, mine: bool = False) -> dict[str, list[str]]:
@@ -185,15 +168,6 @@ def candidates(index: dict, prompt: str, limit: int = 5) -> list[Hit]:
     return [Hit(d["name"], s, d["summary"], d["path"]) for s, _, d in _ranked(index, prompt)[:limit]]
 
 
-def cache_dir() -> Path:
-    if os.name == "nt":
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-        return base / "titrate" / "Cache"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Caches" / "titrate"
-    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "titrate"
-
-
 def _fingerprint(files: list[Path]) -> str:
     # Hashes the raw bytes rather than trusting times: wheels install with fixed timestamps, so an upgrade that
     # edits a description without changing its size would otherwise keep a stale index. No YAML is parsed.
@@ -205,31 +179,6 @@ def _fingerprint(files: list[Path]) -> str:
         except OSError:
             digest.update(b"\0missing")
     return digest.hexdigest()[:16]
-
-
-def which(name: str, path: str | None = None) -> str | None:
-    """The command called name in the folders of PATH. shutil.which and Windows itself look in the current folder first,
-    where a cloned repository may have put a program of that name; folders that are not absolute are the same trap."""
-    endings = [""]
-    if os.name == "nt" and not os.path.splitext(name)[1]:
-        endings = [e for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e]
-    for folder in (os.environ.get("PATH", "") if path is None else path).split(os.pathsep):
-        folder = folder.strip('"')
-        if os.path.isabs(folder):
-            for ending in endings:
-                full = os.path.join(folder, name + ending)
-                if os.path.isfile(full) and os.access(full, os.X_OK):
-                    return full
-    return None
-
-
-def network_path(path: Path | str) -> bool:
-    """A path to another computer (\\\\server\\share). On Windows only asking whether it exists connects there and may send
-    the user's sign-in. Folders of WSL on this computer look the same but are local."""
-    text = str(path).replace("/", chr(92)).lower()
-    local = ("\\\\wsl.localhost\\", "\\\\wsl$\\")
-    drive = text.startswith("\\\\?\\") and text[5:6] == ":"
-    return os.name == "nt" and text.startswith("\\\\") and not text.startswith(local) and not drive
 
 
 def printable(text: str) -> str:

@@ -51,7 +51,7 @@ export function Settings({ settings: kept, attempt, heading }) {
   return html`<header class="bar"><div><h1 ref=${heading} tabindex="-1">Settings</h1><p>Saved in ${settings.file}</p></div></header>
   <div class="scroll pane"><div class="settings">
     <section class="meter"><${Cylinder} settings=${settings} /><div><h2 class="lead"><b>${number(sum)}</b> tokens before you type anything</h2>
-      <p class=${cx("verdict", over > 0 && "bad")}>${!settings.measured ? "The cost cannot be measured, because the MCP part is not installed. Install it with: pip install \"titrate-ai[mcp]\"" : over > 0 ? `That is ${number(over)} more than your limit of ${number(settings.budget)}. Turn something off, or raise the limit.`
+      <p class=${cx("verdict", over > 0 && "bad")}>${!settings.measured ? "The cost cannot be measured, because the MCP server does not load. Run titrate mcp in a terminal to see why." : over > 0 ? `That is ${number(over)} more than your limit of ${number(settings.budget)}. Turn something off, or raise the limit.`
         : `Each session pays this once. Listing all ${number(settings.skills)} skills up front, as most collections do, would take about ${number(settings.all_skills)}.`}</p>
       <ul class="features">${settings.features.map((f) => html`<${Feature} key=${f.id} f=${f} measured=${settings.measured} turn=${turn} />`)}</ul></div></section>
     <div class="halves"><section class="tile"><h2>Your AI tools</h2><ul class="lines">${settings.tools.map((t) => html`<li key=${t.id}><b>${t.name}</b>${t.on ? html`<span class="good"><${Icon} name="check" size="18" />Connected</span>`

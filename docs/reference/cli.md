@@ -147,7 +147,8 @@ Connect Titrate to the AI tools found on this machine.
 
 ```text
 titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--guard]
-                       [--coord] [--gate] [--packs PACKS] [--exe EXE] [--dry-run] [--yes]
+                       [--coord] [--gate] [--memory] [--packs PACKS] [--exe EXE] [--dry-run]
+                       [--yes]
 ```
 
 | Option | Meaning |
@@ -159,6 +160,7 @@ titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--gu
 | `--guard` | Claude Code: stop shell commands that match your [guard] rules |
 | `--coord` | turn coord on, and in Claude Code warn when two sessions work on the same files |
 | `--gate` | Claude Code: hold heavy commands back while this machine is short of memory or busy |
+| `--memory` | turn memory on: your own notes, found again by your AI tools |
 | `--packs` | comma-separated packs to route to, or 'all' (default: keep the saved choice) |
 | `--exe` | path of the titrate command for hooks and MCP (default: found on PATH) |
 | `--dry-run` | show what would change and stop |
@@ -410,7 +412,42 @@ titrate memory [-h] action ...
 
 | Option | Meaning |
 |---|---|
-| `action` | on, off, recall, where, check, rebuild, backup, drill, read, review or import |
+| `action` | add, forget, on, off, recall, where, check, rebuild, backup, drill, read, review or import |
+
+### titrate memory add
+
+Save a note, from the words you give or from piped text.
+
+```text
+titrate memory add [-h] [--file PATH] [--title TITLE] [--type TYPE] [--tags A,B]
+                          [--global | --team] [--anyway]
+                          [text ...]
+```
+
+| Option | Meaning |
+|---|---|
+| `text` | the note; leave it out to read piped text |
+| `--file` | save the text of this file |
+| `--title` | its title (default: a heading, or the first line) |
+| `--type` | its type, such as decision or runbook |
+| `--tags` | its tags, separated by commas |
+| `--global` | for every project (default: this folder's project, if it is one) |
+| `--team` | into the project's shared notes folder |
+| `--anyway` | save it even when a note already says the same |
+
+### titrate memory forget
+
+Move a note to the trash folder, or put one back.
+
+```text
+titrate memory forget [-h] [--undo | --list] [note ...]
+```
+
+| Option | Meaning |
+|---|---|
+| `note` | its title, file name or id |
+| `--undo` | put back the latest forgotten note, or the one you name |
+| `--list` | show the forgotten notes |
 
 ### titrate memory on
 
@@ -499,7 +536,7 @@ titrate memory review [-h] [--json] [--days N]
 
 ### titrate memory import
 
-Copy the notes of another memory folder into memory.
+Copy the notes of another memory folder, or of a backup, into memory.
 
 ```text
 titrate memory import [-h] path
@@ -507,7 +544,7 @@ titrate memory import [-h] path
 
 | Option | Meaning |
 |---|---|
-| `path` | the other memory folder, the one holding notes/ and index.db |
+| `path` | the other memory folder, the one holding notes/ and index.db, or a backup_dir |
 
 ### titrate memory read
 

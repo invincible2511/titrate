@@ -4,8 +4,10 @@ import time
 from pathlib import Path
 
 import pytest
+from second_brain import owner
+from second_brain import project as checks
 
-from titrate import catalog, cli, config, doctor, hooks, owner, project
+from titrate import catalog, cli, config, doctor, hooks, project
 
 EMAIL = "I need to write a firm but polite email to my landlord about the broken heating"
 RUBRIC = "write a marking rubric for my year 9 persuasive essay task"
@@ -104,7 +106,7 @@ def test_a_file_that_is_not_utf8_counts_as_none(repo):
 
 # Only the user's own project file counts: anyone may create files in a shared folder above a project
 
-OTHER = "owned by another user" + project.TRUST_HINT
+OTHER = "owned by another user" + checks.TRUST_HINT
 
 
 def test_a_file_at_a_drive_root_is_never_looked_at(repo, monkeypatch):
@@ -120,7 +122,7 @@ def volume(tmp_path, monkeypatch):
     """tmp_path/vol as a mount point: another file system from tmp_path."""
     vol = (tmp_path / "vol").resolve()
     (vol / "proj").mkdir(parents=True)
-    monkeypatch.setattr(project, "_dev", lambda f: 2 if f == vol or vol in f.parents else 1)
+    monkeypatch.setattr(checks, "_dev", lambda f: 2 if f == vol or vol in f.parents else 1)
     return vol
 
 
@@ -221,10 +223,10 @@ def test_the_skip_reasons_tell_a_share_and_a_drive_without_owners_from_another_u
 
 
 def test_the_two_walks_of_one_prompt_share_one_check(repo, monkeypatch):
-    monkeypatch.setattr(project, "VERDICT_SECONDS", 2.0)
+    monkeypatch.setattr(checks, "VERDICT_SECONDS", 2.0)
     write(repo / "titrate.toml", 'packs = ["teacher"]\n')
-    calls, real = [], project._check
-    monkeypatch.setattr(project, "_check", lambda *a: calls.append(a) or real(*a))
+    calls, real = [], checks._check
+    monkeypatch.setattr(checks, "_check", lambda *a: calls.append(a) or real(*a))
     assert project.effective_packs(repo) == ["teacher"] and project.find_project(repo)
     assert len(calls) == 1
     write(repo / "new.toml", 'packs = ["student"]\n')

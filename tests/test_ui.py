@@ -609,7 +609,8 @@ def test_features_cost_what_doctor_measures(api):
     pytest.importorskip("mcp")
     mcp_tokens, found = measured, features(api)
     assert found["skills"]["tokens"] == mcp_tokens() and found["memory"]["tokens"] == mcp_tokens(memory=True) - mcp_tokens()
-    assert found["skills"]["tokens"] + found["memory"]["tokens"] + found["coord"]["tokens"] == mcp_tokens(memory=True, coord=True)
+    parts = sum(found[name]["tokens"] for name in ("skills", "memory", "coord"))
+    assert abs(parts - mcp_tokens(memory=True, coord=True)) <= 2   # each part is rounded up
     assert [i for i, f in found.items() if f["on"]] == ["skills"]
 
 

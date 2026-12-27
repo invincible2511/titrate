@@ -25,6 +25,7 @@ class ScriptedAsker:
         return self._next("select", message, [v for _, v in choices])
 
     def checkbox(self, message, choices):
+        self.checked = [v for _, v, on in choices if on]
         return self._next("checkbox", message, [v for _, v, _ in choices])
 
 
@@ -36,7 +37,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.setattr(install.Path, "home", lambda: home)
     monkeypatch.setattr(install, "find_executable", lambda: (EXE, ""))
-    monkeypatch.setattr(wizard, "mcp_tokens", lambda: 292)
+    monkeypatch.setattr(wizard, "mcp_tokens", lambda memory=False: 965 if memory else 292)
     return home
 
 
@@ -60,10 +61,33 @@ def test_all_skills_means_no_pack_filter(home):
 
 
 def test_connect_options_only_offer_what_is_possible(home, monkeypatch):
-    monkeypatch.setattr(install, "mcp_available", lambda: False)
-    ask = ScriptedAsker([wizard.ALL], True)                          # no Claude Code, no MCP extra
+    ask = ScriptedAsker([wizard.ALL], [], True)                      # no Claude Code
     assert wizard.run(ask, out=lambda _: None, home=home) == 0
-    assert [kind for kind, _, _ in ask.asked] == ["checkbox", "confirm"]
+    assert ask.asked[1][2] == ["mcp", "memory"]
+
+
+def test_memory_is_offered_ticked_and_brings_the_mcp_server(home):
+    (home / ".cursor").mkdir()
+    ask, lines = ScriptedAsker([wizard.ALL], ["memory"], True), []
+    assert wizard.run(ask, out=lines.append, home=home) == 0
+    assert ask.checked == ["mcp", "memory"] and any("turn memory on" in line for line in lines)
+    assert config.load_settings()["memory"] == {"enabled": True}
+    assert (home / ".cursor" / "mcp.json").exists()
+
+
+def test_unticking_memory_leaves_it_off(home):
+    assert wizard.run(ScriptedAsker([wizard.ALL], ["mcp"], True), out=lambda _: None, home=home) == 0
+    assert "memory" not in config.load_settings()
+
+
+def test_memory_is_left_to_a_second_brain_connected_on_its_own(home):
+    (home / ".cursor").mkdir()
+    entry = {"mcpServers": {"second-brain": {"command": "/opt/second-brain", "args": ["mcp"]}}}
+    (home / ".cursor" / "mcp.json").write_text(json.dumps(entry), encoding="utf-8")
+    ask, lines = ScriptedAsker([wizard.ALL], ["mcp"], True), []
+    assert wizard.run(ask, out=lines.append, home=home) == 0
+    assert ask.asked[1][2] == ["mcp"] and any("already keeps your notes here (Cursor MCP)" in line for line in lines)
+    assert "second-brain" in json.loads((home / ".cursor" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]
 
 
 def test_saying_no_changes_nothing(home):
@@ -105,8 +129,7 @@ def test_choosing_all_clears_an_earlier_choice_of_packs(home):
 
 
 def test_an_empty_choice_asks_again(home, monkeypatch):
-    monkeypatch.setattr(install, "mcp_available", lambda: False)
-    ask = ScriptedAsker([], ["student"], True)                       # no Claude Code, no MCP: no connect question
+    ask = ScriptedAsker([], ["student"], [], True)
     lines = []
     assert wizard.run(ask, out=lines.append, home=home) == 0
     assert "Pick at least one, or All skills." in lines

@@ -23,6 +23,8 @@ import time
 import tomllib
 from pathlib import Path
 
+from second_brain.connect import claude_state
+
 from . import config
 from .doctor import app_config_dir
 from .router import which, write_atomic
@@ -61,6 +63,8 @@ FEATURES = {
     "gate": (tuple(h for h in CLAUDE_HOOKS if h.endswith(":gate")),
              "hold heavy commands back while this machine is short of memory or busy with others"),
 }
+COMMANDS = {"titrate", "titrate-ai"}   # not every name with titrate in front: titrate-second-brain connects itself
+INSTALL_COMMAND = "uv tool install titrate-ai"
 KEPT = "kept, because it changed after Titrate added it"
 DONE = {"removed", "nothing to remove", "file is gone", KEPT}
 ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
@@ -97,14 +101,33 @@ def mcp_targets(home: Path, exe: str) -> list[dict]:
 
 def find_executable() -> tuple[str | None, str]:
     """An absolute path to a lasting `titrate` command, or None with the reason."""
-    exe = which("titrate")
-    if not exe:
-        return None, "the titrate command is not on PATH; install it with: uv tool install titrate-ai"
-    lowered = exe.replace(os.sep, "/").lower()
-    if "/archive-v0/" in lowered or "/uv/cache/" in lowered or "/.cache/uv/" in lowered:
-        return None, "titrate is running from a temporary uvx environment; install it for good with: uv tool install titrate-ai"
-    # absolute(), not resolve(): a package manager's symlink keeps working after upgrades, its target may not.
-    return str(Path(exe).absolute()), ""
+    # Every folder on PATH, not the first match: uvx and npx put their own short-lived copy in front of an installed one.
+    found = [exe for folder in os.environ.get("PATH", "").split(os.pathsep) for exe in [which("titrate", path=folder)] if exe]
+    lasting = next((exe for exe in found if not _temporary(exe)), None) or _uv_command()
+    if lasting:
+        # absolute(), not resolve(): a package manager's symlink keeps working after upgrades, its target may not.
+        return str(Path(lasting).absolute()), ""
+    if found:
+        return None, f"titrate is running from a temporary uvx environment; install it for good with: {INSTALL_COMMAND}"
+    return None, f"the titrate command is not on PATH; install it with: {INSTALL_COMMAND}"
+
+
+def _temporary(exe: str) -> bool:
+    path = exe.replace(os.sep, "/").lower()
+    return any(part in path for part in ("/archive-v0/", "/uv/cache/", "/.cache/uv/", "/_npx/"))
+
+
+def _uv_command() -> str | None:
+    """The command `uv tool install` made, also while its folder is not on PATH yet, as right after installing uv."""
+    uv = which("uv")
+    if not uv:
+        return None
+    try:
+        folder = subprocess.run([uv, "tool", "dir", "--bin"], capture_output=True, encoding="utf-8", errors="replace",
+                                timeout=30).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return which("titrate", path=folder) if folder else None
 
 
 def _read_json(path: Path) -> tuple[dict | None, str]:
@@ -138,10 +161,12 @@ def _write_json(path: Path, data: dict) -> None:
     write_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
+def _is_ours(command) -> bool:
+    return Path(str(command)).stem.lower() in COMMANDS
+
+
 def _is_our_hook(handler, event: str = PROMPT) -> bool:
-    if not isinstance(handler, dict) or handler.get("args") != CLAUDE_HOOKS[event][1]:
-        return False
-    return Path(str(handler.get("command", ""))).stem.lower().startswith("titrate")
+    return isinstance(handler, dict) and handler.get("args") == CLAUDE_HOOKS[event][1] and _is_ours(handler.get("command", ""))
 
 
 def _event(hook: str) -> str:
@@ -166,12 +191,16 @@ def add_claude_hook(home: Path, exe: str, event: str = PROMPT) -> dict:
     groups = _event_groups(data, _event(event)) if data is not None else None
     if groups is None:
         return {**record, "status": "skipped", "reason": problem or "has hooks in an unexpected shape"}
-    if any(_is_our_hook(h, event) for g in groups for h in g.get("hooks", [])):
+    ours = [h for g in groups for h in g.get("hooks", []) if _is_our_hook(h, event)]
+    if ours and all(h["command"] == exe for h in ours):
         return {**record, "status": "already there"}
     backup = _backup(path, "Claude Code")
-    matcher, args = CLAUDE_HOOKS[event]
-    handler = {"type": "command", "command": exe, "args": args, "timeout": HOOK_TIMEOUT, **HOOK_FIELDS.get(event, {})}
-    groups.append({**({"matcher": matcher} if matcher else {}), "hooks": [handler]})
+    for handler in ours:   # the command moved, after a reinstall for example
+        handler["command"] = exe
+    if not ours:
+        matcher, args = CLAUDE_HOOKS[event]
+        handler = {"type": "command", "command": exe, "args": args, "timeout": HOOK_TIMEOUT, **HOOK_FIELDS.get(event, {})}
+        groups.append({**({"matcher": matcher} if matcher else {}), "hooks": [handler]})
     _write_json(path, data)
     return {**record, "status": "added", "backup": backup}
 
@@ -227,7 +256,7 @@ def _is_our_entry(entry) -> bool:
         return False
     command = entry.get("command")
     parts = command if isinstance(command, list) else [command, *(entry.get("args") or [])]
-    return bool(parts) and Path(str(parts[0])).stem.lower().startswith("titrate") and list(parts[1:]) == ["mcp"]
+    return bool(parts) and _is_ours(parts[0]) and list(parts[1:]) == ["mcp"]
 
 
 def add_json_mcp(target: dict) -> dict:
@@ -301,6 +330,14 @@ def claude_mcp(action: str, exe: str = "") -> dict:
             return {**record, "status": "nothing to remove"}
         return {**record, "status": "skipped", "reason": "the claude command is not on PATH"}
     if action == "add":
+        data, _ = _read_json(claude_state(Path.home()))
+        entry = (_container(data or {}, ["mcpServers"], create=False) or {}).get("titrate")
+        if _is_our_entry(entry):
+            if entry["command"] == exe:
+                return {**record, "status": "already there"}
+            gone = claude_mcp("remove")   # the command moved, and the CLI refuses to replace an entry
+            if gone["status"] not in DONE:
+                return gone
         cmd = [claude, "mcp", "add", "--transport", "stdio", "--scope", "user", "titrate", "--", exe, "mcp"]
     else:
         cmd = [claude, "mcp", "remove", "titrate", "--scope", "user"]
@@ -345,13 +382,6 @@ def codex_mcp(action: str, path: Path, exe: str = "") -> dict:
         cmd = [codex, "mcp", "remove", "titrate"]
     # CODEX_HOME pins the CLI to the config.toml checked above, which is also the one uninstall finds recorded.
     return _run_mcp_cli(record, action, cmd, env={**os.environ, "CODEX_HOME": str(path.parent)})
-
-
-def mcp_available() -> bool:
-    """MCP entries are only useful when `titrate mcp` can run, which needs the optional extra."""
-    import importlib.util
-
-    return importlib.util.find_spec("mcp") is not None
 
 
 def _uses_claude_mcp(home: Path) -> bool:
@@ -435,7 +465,8 @@ def _uses_codex_mcp(home: Path) -> bool:
     return codex_dir(home).exists() and bool(which("codex"))
 
 
-def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = (), agents: list | None = None) -> list[str]:
+def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = (), agents: list | None = None,
+         memory: bool = False) -> list[str]:
     """What install would do, in plain words, without changing anything."""
     steps = []
     if hook and claude_dir(home).exists():
@@ -447,15 +478,15 @@ def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = (), agen
     if agents:
         steps += [f"{tool}: add {len(agents)} agent{'s' * (len(agents) != 1)} to {folder}"
                   for tool, folder in agent_targets(home)]
-    if mcp and not mcp_available():
-        steps.append('MCP servers: skipped, the MCP extra is not installed (reinstall with "titrate-ai[mcp]")')
-    elif mcp:
+    if mcp:
         if _uses_claude_mcp(home):
             steps.append("Claude Code: add the titrate MCP server (claude mcp add --scope user)")
         if _uses_codex_mcp(home):
             steps.append(f"Codex: add the titrate MCP server to {codex_dir(home) / 'config.toml'} (codex mcp add)")
         steps += [f"{t['tool']}: add the titrate MCP server to {t['file']}"
                   for t in mcp_targets(home, "titrate") if t["folder"].exists()]
+    if memory:
+        steps.append("turn memory on: your own notes, as Markdown files on this computer")
     return steps
 
 
@@ -476,12 +507,13 @@ def _record(change: dict) -> None:
 
 
 def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str | None,
-            features: tuple[str, ...] = (), agents: list | None = None) -> list[dict]:
+            features: tuple[str, ...] = (), agents: list | None = None, memory: bool = False) -> list[dict]:
     """Connect the installed tools. Raises config.SettingsError, before changing anything, if titrate.toml is broken.
 
     packs: a list limits routing to those packs, ALL_SKILLS clears any earlier limit, None keeps what was saved.
     features: optional Claude Code features from FEATURES to add.
     agents: library agents to write into Claude Code and OpenCode.
+    memory: turn memory on. False leaves it as it is.
     """
     settings = config.load_settings(strict=True)
     if packs == ALL_SKILLS:
@@ -490,8 +522,8 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
         settings["packs"] = packs
     if hook or mcp or features or agents:   # saving packs alone leaves the recorded connections as they are
         settings.update({"hook": hook, "mcp": mcp})
-    for name in ("coord", "gate"):
-        if name in features:
+    for name in ("coord", "gate", "memory"):
+        if name in features or name == "memory" and memory:
             table = settings.get(name, {})
             if not isinstance(table, dict):
                 raise config.SettingsError(f"{name} in your settings must be a table: [{name}]")
@@ -512,8 +544,6 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
 
 def mcp_steps(home: Path, exe: str) -> list[tuple]:
     """(tool, what adds the MCP server to it) for each installed tool that Titrate can connect."""
-    if not mcp_available():
-        return []
     steps = []
     if _uses_claude_mcp(home):
         steps.append(("Claude Code", lambda: claude_mcp("add", exe)))
@@ -566,9 +596,24 @@ def report_lines(changes: list[dict]) -> list[str]:
     return lines
 
 
+def second_brain_connections(home: Path) -> list[str]:
+    """Where the second brain is connected as a program of its own. With Titrate's memory on as well, notes and tools
+    would come twice there."""
+    from second_brain.connect import connections
+
+    try:
+        return [place for place, on in connections(home).items() if on]
+    except Exception:   # only for advice
+        return []
+
+
+TWICE = ("Titrate Second Brain is connected here on its own too ({}), so notes and tools come twice. Keep one: "
+         "`titrate memory off`, or `second-brain uninstall --keep-data`.")
+
+
 def memory_folders() -> list[tuple[Path, int, bool]]:
     """Existing folders that hold memory notes: (folder, how many notes, inside Titrate's own folder)."""
-    from .memory.settings import default_data_dir, load
+    from second_brain.settings import default_data_dir, load
 
     try:
         folders = [load(config.load_settings()).data_dir]

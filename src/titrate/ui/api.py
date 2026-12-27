@@ -353,7 +353,7 @@ class Api:
         raise Refused("This cannot be turned on or off here.")
 
     def _memory(self, on: bool) -> dict:
-        from ..memory.settings import load
+        from second_brain.settings import load
 
         saved = config.load_settings()
         if on:
@@ -363,6 +363,9 @@ class Api:
             except Exception as exc:
                 raise Refused(f"Memory cannot start with your settings: {exc}", 409) from exc
         self._change("memory", "enabled", on)
+        twice = install.second_brain_connections(self.home) if on else []
+        if twice:
+            return {"ok": True, "note": install.TWICE.format(", ".join(twice)), "warn": True}
         return {"ok": True, "note": LATER if on else "Your notes stay where they are."}
 
     def _hooks(self, name: str) -> str:

@@ -13,14 +13,15 @@ import sys
 import tomllib
 from pathlib import Path
 
+from second_brain.doctor import MEMORY_SAMPLE, _team_line, memory_report, team_report
+from second_brain.doctor import render_memory as _render_memory
+
 from .router import cache_dir, display_path, printable, which
 from .skills import content_root, discover, terse_forms
 
 CHARS_PER_TOKEN = 4
 HOOK_POINTER_TOKENS = 40   # one "[skills] name: summary. Read <path>" line, only on requests that need a skill
 # a typical note pointer: a project note (their ids are the longest) with a 24-character title
-MEMORY_SAMPLE = ("github%2Ecom%2Fyou%2Fapp:github2Ecom2Fyou2Fapp-227701d59d/kafka-client-version.md",
-                 "Pin Kafka clients to 3.7", "2026-01-01")
 MAX_CONFIG_BYTES = 5 * 1024 * 1024
 
 
@@ -88,8 +89,8 @@ def listing_tokens(skills, forms: dict[str, str] | None = None) -> int:
 
 
 def mcp_tokens(memory: bool = False, ladder: bool = False, coord: bool = False) -> int | None:
-    """Standing cost of the MCP tool definitions, with the memory and coord tools when they are on, or None when the MCP
-    extra is missing or cannot load.
+    """Standing cost of the MCP tool definitions and the server's instructions, with the memory and coord tools when they are on, or None when
+    the server cannot load.
 
     The server is built around an empty catalog and no store, so measuring loads no skills and opens no notes.
     """
@@ -101,9 +102,9 @@ def mcp_tokens(memory: bool = False, ladder: bool = False, coord: bool = False) 
         server = build_server(catalog=object(), memory=object() if memory else None, ladder=ladder,
                               coord=coord)
         tools = asyncio.run(server.list_tools())
-    except Exception:   # the extra is missing or cannot load; doctor reports it rather than failing
+    except Exception:   # doctor reports it rather than failing
         return None
-    return tokens(json.dumps([t.model_dump(exclude_none=True) for t in tools]))
+    return tokens(json.dumps([t.model_dump(exclude_none=True) for t in tools]) + (server.instructions or ""))
 
 
 def detect_tools(home: Path) -> list[dict]:
@@ -226,45 +227,6 @@ def project_report(start: Path, memory_on: bool = False) -> dict | None:
     return out
 
 
-def team_report(root: Path, rel: str) -> dict:
-    """The team notes folder with its note count, as a refresh would index it, or the reason it is not read."""
-    out: dict = {"folder": rel}
-    try:
-        from .memory import team
-        from .memory.settings import load
-        from .memory.store import SkippedName, iter_team, team_exclude
-        from .project import notes_folder
-
-        shared = team.Team("", root, rel, notes_folder(root, rel))   # only the folder is walked here
-        errors: list[OSError] = []
-        out["notes"] = sum(1 for _ in iter_team(shared, errors, team_exclude(load(), shared)))
-        out["left_out"] = sum(isinstance(e, SkippedName) for e in errors)
-    except Exception as exc:   # doctor only reports
-        out["problem"] = str(exc) or type(exc).__name__
-    return out
-
-
-def memory_report() -> dict:
-    """Off, or on with its note count, folder, index health and recall's ledger. Read only; a problem is reported,
-    never raised."""
-    try:
-        from .memory.api import overview
-        from .memory.settings import load
-
-        cfg = load()
-        out = overview(cfg)
-    except Exception as exc:
-        return {"enabled": None, "error": str(exc) or type(exc).__name__}
-    if out.get("recall"):
-        try:
-            from .memory.review import ledger, snapshot
-
-            out["ledger"] = ledger(cfg, snapshot(cfg, cache_dir()))
-        except Exception:   # the ledger is a nicety; the Memory line stands without it
-            pass
-    return out
-
-
 def gate_report() -> dict | None:
     """The machine's memory and the heavy commands running, when the gate is on; a problem is reported, never raised."""
     from . import gate
@@ -290,6 +252,8 @@ def coord_report(start: Path) -> dict:
 
 def report(home: Path | None = None, budget: int | None = None, start: Path | None = None) -> dict:
     import titrate
+
+    from .install import second_brain_connections
 
     home = home or Path.home()
     root = content_root()
@@ -353,8 +317,9 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         "connections": detect_connections(home),
         "cache_folder": display_path(cache),
         "cache_bytes": cache_size(cache),
-        "mcp_extra_installed": mcp is not None,
+        "mcp_measured": mcp is not None,
         "memory": memory,
+        "second_brain": second_brain_connections(home) if memory.get("enabled") else [],
         "agents": {"available": len(agents), "installed": installed},
     }
     if coord is not None:
@@ -395,14 +360,8 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
 
 
 def render_memory(m: dict) -> str:
-    line = _memory_state(m)
-    line += f"; its MCP tools add ~{m['mcp_tokens']:,} tokens" if m.get("mcp_tokens") else ""
-    line += f"\n  Warning: {m['exposed']}" if m.get("exposed") else ""
-    if m.get("ledger", {}).get("pointers"):
-        from .memory.review import ledger_line
-
-        line += f"\n  {ledger_line(m['ledger'])} (details: titrate memory review)"
-    return line
+    state, *more = _render_memory(m).split("\n")
+    return "\n".join([state + (f"; its MCP tools add ~{m['mcp_tokens']:,} tokens" if m.get("mcp_tokens") else ""), *more])
 
 
 def render_coord(c: dict, hooked: bool) -> str:
@@ -415,39 +374,12 @@ def render_coord(c: dict, hooked: bool) -> str:
             + ("" if hooked else "; Claude Code hooks not connected, run titrate install --coord"))
 
 
-def _memory_state(m: dict) -> str:
-    if "error" in m:
-        return f"Memory: settings not readable ({m['error']})"
-    if not m["enabled"]:
-        return "Memory: off (turn it on with: titrate memory on)"
-    where = display_path(m["data_dir"])
-    if m["index"] == "ok":
-        return f"Memory: on, {m['notes']:,} note{'s' * (m['notes'] != 1)} in {where}, index ok, {_recall(m)}"
-    if m["index"] == "missing":
-        return f"Memory: on, in {where}, index not built yet (titrate memory rebuild), {_recall(m)}"
-    return (f"Memory: on, in {where}, index {m['index']}; it is rebuilt from the notes when memory next opens,"
-            f" {_recall(m)}")
-
-
-def _recall(m: dict) -> str:
-    return "recall on" if m.get("recall") else "recall off (titrate memory recall on)"
-
-
-def _team_line(n: dict) -> str:
-    if "problem" in n:
-        return f"{n['folder']}, not read: {n['problem']}"
-    if "notes" not in n:
-        return f"{n['folder']}, not read while memory is off"
-    left = f", {n['left_out']} left out (see memory_status)" if n.get("left_out") else ""
-    return f"{n['folder']}, {n['notes']:,} team note{'s' * (n['notes'] != 1)}{left}"
-
-
 def render(data: dict) -> str:
     lines = [f"Titrate {data['version']}: {data['skills']} skills in {data['skills_folder']}", "", "Token cost"]
     for label, value in data["token_costs"].items():
         lines.append(f"  {label:<28} ~{value:,} tokens")
-    if not data["mcp_extra_installed"]:
-        lines.append('  MCP tools                    not available (install the extra: titrate-ai[mcp])')
+    if not data["mcp_measured"]:
+        lines.append("  MCP tools                    could not be measured, because the MCP server does not load")
     lines += ["", "AI tools found"]
     if data["tools_found"]:
         for t in data["tools_found"]:
@@ -519,4 +451,8 @@ def render(data: dict) -> str:
         lines.append(f"Budget: standing cost ~{b['standing_cost']:,} of {b['tokens']:,} tokens, {verdict}")
         if not b["mcp_measured"]:
             lines.append("  (MCP tools not available, so their cost was not counted)")
+    if data["second_brain"]:
+        from .install import TWICE
+
+        lines.append(TWICE.format(", ".join(data["second_brain"])))
     return printable("\n".join(lines))   # a cloned repository chose some of these names

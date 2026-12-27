@@ -9,8 +9,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from second_brain import locks
 
-from titrate import coord, locks
+from titrate import coord
 
 
 @pytest.fixture

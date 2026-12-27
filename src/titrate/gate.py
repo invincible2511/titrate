@@ -27,7 +27,9 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import locks, pressure, router
+from second_brain import locks
+
+from . import pressure, router
 from .config import config_dir, load_settings
 
 SHELL_TOOLS = ("Bash", "PowerShell")

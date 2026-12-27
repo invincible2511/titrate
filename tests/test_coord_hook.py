@@ -8,8 +8,9 @@ import time
 from pathlib import Path
 
 import pytest
+from second_brain import locks
 
-from titrate import cli, config, coord, coord_hook, locks
+from titrate import cli, config, coord, coord_hook
 
 
 @pytest.fixture(autouse=True)

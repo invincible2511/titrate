@@ -5,11 +5,11 @@ import sys
 import tomllib
 
 import pytest
+from second_brain import settings
+from second_brain.settings import GLOBAL, Exclude
+from second_brain.store import Store
 
 from titrate import cli, config, doctor
-from titrate.memory import settings
-from titrate.memory.settings import GLOBAL, Exclude
-from titrate.memory.store import Store
 
 
 def saved() -> dict:
@@ -18,7 +18,7 @@ def saved() -> dict:
 
 def test_flat_settings_render_exactly_as_before():
     text = config.render_settings({"packs": ["teacher"], "hook": True, "mcp": False})
-    assert text == ('# Titrate settings. Read by the router hook and the MCP server.\n\n'
+    assert text == ('# Titrate settings. Read by the recall hook and the MCP server.\n\n'
                     'packs = ["teacher"]\nhook = true\nmcp = false\n')
 
 
@@ -37,7 +37,7 @@ def test_memory_tables_round_trip_and_leave_other_settings_alone():
         "mcp": False,
     }
     text = config.render_settings(data)
-    assert text.startswith('# Titrate settings. Read by the router hook and the MCP server.\n\n'
+    assert text.startswith('# Titrate settings. Read by the recall hook and the MCP server.\n\n'
                            'packs = ["software-developer"]\nhook = true\nmcp = false\n\n[memory]\n')
     assert '[memory.projects."github.com/o/r"]' in text and "[memory.projects.empty]" in text
     assert tomllib.loads(text) == data
@@ -180,7 +180,7 @@ def test_doctor_says_memory_is_off():
 
 def test_doctor_shows_notes_folder_and_index_health(make_cfg):
     cfg = make_cfg()
-    assert "index not built yet" in doctor.render_memory(doctor.memory_report())
+    assert "no notes yet" in doctor.render_memory(doctor.memory_report())
     assert not cfg.data_dir.exists()  # doctor only reads
     s = Store(cfg)
     s.write(GLOBAL, "One", "wombat", {})
@@ -210,7 +210,7 @@ def test_the_hook_never_loads_memory_or_sqlite_when_memory_or_recall_is_off(make
     event = json.dumps({"prompt": "write unit tests for my parser", "session_id": "s", "cwd": os.getcwd()})
     code = ("import io, sys\nfrom titrate import cli\nsys.stdin = io.StringIO(sys.argv[1])\n"
             "cli.main(['hook', 'claude-code'])\n"
-            "print(sorted(m for m in sys.modules if m.startswith('titrate.memory') or m == 'sqlite3'))")
+            "print(sorted(m for m in sys.modules if m in ('second_brain.store', 'second_brain.recall', 'second_brain.settings', 'sqlite3')))")
     out = subprocess.run([sys.executable, "-c", code, event], capture_output=True, text=True, check=True).stdout
     assert out.strip().splitlines()[-1] == "[]"
 

@@ -320,14 +320,6 @@ def test_skipped_deletion_is_reported_plainly(home):
     assert any(line.startswith("Did not delete your settings yet") for line in report)
 
 
-def test_mcp_is_skipped_without_the_extra(home, monkeypatch):
-    (home / ".cursor").mkdir()
-    monkeypatch.setattr(install, "mcp_available", lambda: False)
-    assert any("MCP extra is not installed" in step for step in install.plan(home, hook=True, mcp=True))
-    assert install.install(home, EXE, hook=True, mcp=True, packs=None) == []
-    assert not (home / ".cursor" / "mcp.json").exists()
-
-
 def test_paste_snippet_has_the_full_nesting(home):
     folder = home / ".config" / "opencode"
     folder.mkdir(parents=True)
@@ -473,3 +465,53 @@ def test_install_command_takes_compact_and_a_later_install_keeps_it(home, capsys
     assert "Claude Code (hook PreCompact): added" in capsys.readouterr().out
     assert cli.main(["install", "--exe", EXE, "--yes", "--no-mcp"]) == 0
     assert set(read(home / ".claude" / "settings.json")["hooks"]) == {"UserPromptSubmit", "PreCompact"}
+
+
+def test_hooks_follow_the_command_when_it_moves(home):
+    (home / ".claude").mkdir()
+    install.install(home, "/old/titrate", hook=True, mcp=False, packs=None, features=("coord",))
+    path = home / ".claude" / "settings.json"
+    other = {"type": "command", "command": "/x/titrate-second-brain", "args": install.HOOK_ARGS}   # connects itself
+    data = read(path)
+    data["hooks"]["UserPromptSubmit"].append({"hooks": [other]})
+    path.write_text(json.dumps(data), encoding="utf-8")
+    install.install(home, EXE, hook=True, mcp=False, packs=None, features=("coord",))
+    commands = [h["command"] for groups in read(path)["hooks"].values() for g in groups for h in g["hooks"]]
+    assert "/old/titrate" not in commands and commands.count(EXE) == 5 and other["command"] in commands
+    again = install.install(home, EXE, hook=True, mcp=False, packs=None, features=("coord",))
+    assert {c["status"] for c in again} == {"already there"}
+
+
+@pytest.mark.parametrize("command, status, ran", [(EXE, "already there", []), ("/old/titrate", "added", ["remove", "add"]),
+                                                  ("/mine/server", "added", ["add"])])
+def test_claude_codes_entry_follows_the_command_too(home, monkeypatch, command, status, ran):
+    (home / ".claude.json").write_text(json.dumps({"mcpServers": {"titrate": {"command": command, "args": ["mcp"]}}}), encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(install, "which", lambda name: "/bin/claude")
+    monkeypatch.setattr(install.subprocess, "run", lambda cmd, **kw: calls.append(cmd[2]) or subprocess.CompletedProcess(cmd, 0, "", ""))
+    assert install.claude_mcp("add", EXE)["status"] == status
+    assert calls == ran   # for an entry that is not Titrate's, the claude command itself says no
+
+
+def test_a_lasting_command_is_found_behind_a_temporary_one(tmp_path, monkeypatch):
+    name = "titrate.exe" if install.os.name == "nt" else "titrate"
+    folders = [tmp_path / "uv" / "cache" / "archive-v0" / "x", tmp_path / "npm" / "_npx" / "y", tmp_path / "bin"]
+    for folder in folders:
+        folder.mkdir(parents=True)
+        (folder / name).write_text("x", encoding="utf-8")
+        (folder / name).chmod(0o755)
+    monkeypatch.setenv("PATH", install.os.pathsep.join(map(str, folders)))
+    assert install.Path(install.find_executable()[0]) == folders[2] / install.Path(install.find_executable()[0]).name
+    monkeypatch.setenv("PATH", install.os.pathsep.join(map(str, folders[:2])))
+    assert install.find_executable()[0] is None and "temporary" in install.find_executable()[1]
+
+
+def test_doctor_and_memory_on_say_when_notes_come_twice(home, capsys):
+    from titrate import doctor
+
+    (home / ".cursor").mkdir()
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {"second-brain": {"command": "/b/second-brain", "args": ["mcp"]}}}), encoding="utf-8")
+    assert "twice" not in doctor.render(doctor.report(home=home))
+    assert cli.main(["memory", "on"]) == 0
+    assert "on its own too (Cursor MCP)" in capsys.readouterr().out
+    assert "on its own too (Cursor MCP)" in doctor.render(doctor.report(home=home))

@@ -2,9 +2,9 @@ import os
 import re
 
 import pytest
+from second_brain.settings import GLOBAL, default_data_dir
 
 from titrate import cli, config, install, wizard
-from titrate.memory.settings import GLOBAL, default_data_dir
 from titrate.router import display_path
 
 no_modes = pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="no POSIX file modes to enforce")

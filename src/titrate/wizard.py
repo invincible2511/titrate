@@ -58,15 +58,12 @@ def pack_choices() -> list[tuple[str, str]]:
     return [(f"{titles.get(g, g)} ({n})", g) for g, n in counts.items()]
 
 
-INSTALL_COMMAND = 'uv tool install "titrate-ai[mcp]"'
-
-
 def install_command(out) -> str | None:
     """Install a lasting `titrate` command with uv. Only called after the user confirmed the plan."""
     uv = which("uv")
-    result = subprocess.run([uv, "tool", "install", "titrate-ai[mcp]"], text=True) if uv else None
+    result = subprocess.run([uv, "tool", "install", "titrate-ai"], text=True) if uv else None
     if result is None or result.returncode != 0:
-        out(f"Could not install the titrate command. Run this yourself, then `titrate install`: {INSTALL_COMMAND}")
+        out(f"Could not install the titrate command. Run this yourself, then `titrate install`: {installer.INSTALL_COMMAND}")
         return None
     exe, reason = installer.find_executable()
     if not exe:
@@ -91,7 +88,6 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     packs = installer.ALL_SKILLS if ALL in picked else picked
 
     has_claude = installer.claude_dir(home).exists()
-    mcp_ready = installer.mcp_available()
     connect = []
     if has_claude:
         connect.append(("Automatic hints in Claude Code (router hook, 0 tokens until a skill fits)", "hook", True))
@@ -105,20 +101,28 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     if every:
         connect.append((f"{len(every)} specialist agents for Claude Code and OpenCode, such as a code reviewer and a "
                         f"debugger (about {agent_tokens(every)} tokens per session)", "agents", False))
-    if mcp_ready:
-        connect.append((f"MCP server for your MCP tools (about {mcp_tokens() or 300} tokens per session)", "mcp", True))
-    chosen = ask.checkbox("How should Titrate connect?", connect) if connect else []
-    hook, mcp = "hook" in chosen, "mcp" in chosen
+    skills_cost = mcp_tokens() or 300
+    connect.append((f"MCP server for your MCP tools (about {skills_cost} tokens per session)", "mcp", True))
+    own = installer.second_brain_connections(home)
+    if own:   # its notes and tools would come twice
+        out(f"Titrate Second Brain already keeps your notes here ({', '.join(own)}), so Titrate leaves memory to it.")
+        out("")
+    else:
+        connect.append((f"Memory: your own notes, found again by all your AI tools and kept on this computer (about "
+                        f"{(mcp_tokens(memory=True) or 970) - skills_cost} tokens per session, through the MCP server)", "memory", True))
+    chosen = ask.checkbox("How should Titrate connect?", connect)
+    memory = "memory" in chosen
+    hook, mcp = "hook" in chosen, "mcp" in chosen or memory
     features = tuple(f for f in installer.FEATURES if f in chosen)
     agents = every if "agents" in chosen else []
 
     exe, reason = installer.find_executable() if (hook or mcp or features) else ("titrate", "")
     needs_command = exe is None
-    steps = installer.plan(home, hook=hook, mcp=mcp, features=features, agents=agents)
+    steps = installer.plan(home, hook=hook, mcp=mcp, features=features, agents=agents, memory=memory)
     out("")
     out("Titrate will:")
     if needs_command:
-        out(f"  - install a lasting titrate command ({reason}): {INSTALL_COMMAND}")
+        out(f"  - install a lasting titrate command ({reason}): {installer.INSTALL_COMMAND}")
     for step in steps or ["connect nothing yet (no supported tools chosen)"]:
         out(f"  - {step}")
     out("  - save your choice of skills")
@@ -128,11 +132,11 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     if needs_command:
         exe = install_command(out)
         if exe is None:   # keep the choice of skills, so `titrate install` later only has to connect the tools
-            installer.install(home, "titrate", hook=False, mcp=False, packs=packs)
+            installer.install(home, "titrate", hook=False, mcp=False, packs=packs, memory=memory)
             out("Saved your choice of skills; your AI tools are not connected yet.")
             return 2
     for line in installer.report_lines(installer.install(home, exe, hook=hook, mcp=mcp, packs=packs, features=features,
-                                                          agents=agents)):
+                                                          agents=agents, memory=memory)):
         out(f"  {line}")
     out("")
     out("Done. Check any time with: titrate doctor")

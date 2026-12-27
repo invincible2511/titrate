@@ -9,9 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from second_brain import namespaces, review
 
 from titrate import doctor, hooks, install, project, router
-from titrate.memory import namespaces, review
 
 WIN = os.name == "nt"
 windows = pytest.mark.skipif(not WIN, reason="only Windows looks there")
@@ -72,7 +72,7 @@ def test_a_project_file_made_to_be_slow_is_not_parsed(tmp_path):
     path = tmp_path / "titrate.toml"
     path.write_text("a." * 7000 + "a = 1\n", encoding="utf-8")
     started = time.perf_counter()
-    assert project.notes_setting(path) is None and project.read_project(path) == {}
+    assert project.read_notes(path) is None and project.read_project(path) == {}
     assert time.perf_counter() - started < 0.5
 
 

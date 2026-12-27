@@ -32,8 +32,9 @@ def git_repo():
 def make_cfg(tmp_path):
     """Memory settings in the (temporary) titrate.toml, turned on; extra adds [memory.projects.<name>] tables.
     Every string becomes a TOML literal string, so Windows paths need no escaping."""
+    from second_brain import settings
+
     from titrate.config import settings_path
-    from titrate.memory import settings
 
     def make(extra: str = "", backup: bool = True, enabled: bool = True) -> settings.Config:
         text = (f"[memory]\nenabled = {'true' if enabled else 'false'}\ndata_dir = '{tmp_path / 'data'}'\n"
@@ -50,7 +51,7 @@ def make_cfg(tmp_path):
 
 @pytest.fixture
 def store_for(make_cfg):
-    from titrate.memory.store import Store
+    from second_brain.store import Store
 
     opened = []
 
@@ -70,6 +71,6 @@ def store_for(make_cfg):
 @pytest.fixture(autouse=True)
 def fresh_project_checks(monkeypatch):
     # tests change owners, homes and settings between calls; the hook's short memory of checks must not hide that
-    from titrate import project
+    from second_brain import project
 
     monkeypatch.setattr(project, "VERDICT_SECONDS", 0)

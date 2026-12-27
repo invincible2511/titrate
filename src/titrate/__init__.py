@@ -1,4 +1,16 @@
-"""Titrate: skills, memory, teamwork and protection for your AI tools."""
+"""Titrate: skills, memory, teamwork and protection for your AI tools.
+
+The memory is the titrate-second-brain package. Inside Titrate it goes by Titrate's names: its settings and notes are in
+Titrate's own folder, and its messages name commands that exist here. They are set in this file because it runs before
+anything else of Titrate can use the package.
+"""
+
+from second_brain import product as _names
+
+_names.NAME, _names.TITLE = "titrate", "Titrate"
+_names.COMMAND, _names.SERVE = "titrate memory", "titrate mcp"
+_names.FOLDER, _names.SETTINGS, _names.PROJECT = "titrate", "titrate.toml", "titrate.toml"
+_names.ON = False
 
 
 def __getattr__(name: str) -> str:

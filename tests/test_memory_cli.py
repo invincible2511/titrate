@@ -2,10 +2,11 @@ import json
 import re
 from pathlib import Path
 
+from second_brain import commands as memory_cli
+from second_brain.settings import GLOBAL
+
 from titrate import cli
 from titrate.config import settings_path
-from titrate.memory import cli as memory_cli
-from titrate.memory.settings import GLOBAL
 
 ISO_UTC = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
 
