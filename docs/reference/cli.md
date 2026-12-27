@@ -211,6 +211,46 @@ Who is here and what they hold.
 titrate coord status [-h]
 ```
 
+### titrate coord log
+
+What the sessions here did, and the messages of the last seven days.
+
+```text
+titrate coord log [-h] [--limit N]
+```
+
+| Option | Meaning |
+|---|---|
+| `--limit` | the newest N entries (default: 20) |
+
+### titrate coord pause
+
+Stop all sharing in this project until you resume it.
+
+```text
+titrate coord pause [-h]
+```
+
+### titrate coord resume
+
+End the pause, and let stopped sessions back in.
+
+```text
+titrate coord resume [-h]
+```
+
+### titrate coord stop
+
+Put one session out of coord and release its claims; its other work goes on.
+
+```text
+titrate coord stop [-h] name
+```
+
+| Option | Meaning |
+|---|---|
+| `name` | its name from status |
+
 ### titrate coord join
 
 Join this project and get a session key.

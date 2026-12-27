@@ -100,6 +100,9 @@ What Titrate does not do: detect or filter instructions inside notes. Marking te
 - The Claude Code hook shows only session names, which are limited to lowercase letters, digits and dashes, and the paths of files that exist. It never shows a reason, a message or a made-up path; the AI reads those with a tool, and the result says they are information, not instructions.
 - The coord tools only record claims and messages. They never run a command, open one of your files, or approve anything.
 - Each session has its own key, and only the key's hash is stored, so one session cannot send as another by knowing its name. Programs running as you can still read and change the files behind it: this separates sessions, it is not a defence against malware.
+- A session cannot call itself `user`, `system`, `admin` or the like. A message whose sender has left is marked `(left)`, because another session may have taken the name since. On the command line every line of a message after the first is indented, so that none can pass for one Titrate printed.
+- Known kinds of secrets, and the sessions' own keys, are taken out of messages and reasons before they are stored, and a path that holds one is refused. This catches accidents: well-known formats, and values written as `password=...` or `"token": "..."`. It misses secrets in other formats, in plain sentences without a digit or symbol, and anything disguised.
+- What each session did is kept in a log, without message texts. You can pause a project, put one session out or turn coord off, and that works at once. The MCP tools offer none of this to a session. An AI tool that may run any command could still run `titrate coord resume`; its refusal tells it not to, and your tool's permission prompts are what stops it.
 - Claims warn and never block, so a session cannot lock you out of your files.
 
 ## Team notes from cloned repositories

@@ -34,7 +34,7 @@ def over_stdio(talk, servers: int = 1, timeout: float = 90):
         async with contextlib.AsyncExitStack() as stack:
             sessions = []
             for _ in range(servers):
-                read, write = await stack.enter_async_context(stdio_client(params))
+                read, write = await stack.enter_async_context(stdio_client(params, sys.__stderr__))
                 session = await stack.enter_async_context(ClientSession(read, write))
                 await session.initialize()
                 sessions.append(session)

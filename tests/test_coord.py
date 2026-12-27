@@ -394,7 +394,7 @@ def test_damaged_state_file_moved_aside(project):
     state = folder / "state.json"
     bad = folder / "state.json.bad"
     state.write_text("not json", encoding="utf-8")
-    assert coord.status(project) == {"project": coord.project_key(project), "sessions": []}
+    assert coord.status(project) == {"project": coord.project_key(project), "sessions": [], "paused": False}
     assert state.exists() and not bad.exists()   # looking never moves the file
 
     session = join(project, "a")

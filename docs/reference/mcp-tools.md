@@ -56,12 +56,12 @@ These five tools appear only when coord is on (`titrate coord on`; see [Work in 
 | Tool | Arguments | What it does |
 |---|---|---|
 | `coord_join` | `project_dir`, optional `name` | Joins the project. Returns the session's `name`, its `key` for the other tools, and `others`: who is here and what they hold. |
-| `coord_claim` | `key`, `paths`, optional `reason` and `minutes` (30, up to 480) | Claims files or folders. Returns `claimed`, and `conflicts` for paths another session holds, which are not claimed. |
+| `coord_claim` | `key`, `paths`, optional `reason` and `minutes` (30, up to 480) | Claims files or folders, up to 100 at a time. Returns `claimed`, and `conflicts` for paths another session holds, which are not claimed. |
 | `coord_release` | `key`, optional `paths` | Releases those claims, or all of the session's. |
-| `coord_send` | `key`, `to`, `text`, optional `handoff` | Sends a message to a session by name, or to `all`. A handoff always goes to all and releases the session's claims. |
+| `coord_send` | `key`, `to`, `text`, optional `handoff` | Sends a message to a session by name, or to `all`. A handoff always goes to all and releases the session's claims. Known kinds of secrets are taken out first, and `removed` names them. |
 | `coord_inbox` | `key` | Returns new `messages`, marks them read, and lists `others`. |
 
-The key tells sessions apart, also on one shared `titrate mcp --http` server. Only its hash is stored.
+The key tells sessions apart, also on one shared `titrate mcp --http` server. Only its hash is stored. While you have [paused or stopped](../how-to/work-in-several-sessions.md#see-what-happened-pause-or-stop) coord, the tools refuse and say so; only `coord_release` still works during a pause.
 
 ## Memory tools
 

@@ -413,7 +413,16 @@ def _clock(at: float) -> str:
     return time.strftime("%H:%M", time.localtime(at))
 
 
+def _notice(shown) -> None:
+    """Said before any words another session chose: the AI in a session reads this output too."""
+    from .coord import NOTICE
+
+    if any(shown):
+        print(NOTICE)
+
+
 def _held(conflicts: list[dict]) -> None:
+    _notice(c["reason"] for c in conflicts)
     for c in conflicts:
         why = f": {c['reason']}" if c["reason"] else ""
         print(f"{c['path']} is held by {c['held_by']} until {_clock(c['until'])}{why}")
@@ -478,6 +487,33 @@ def cmd_run(args: argparse.Namespace) -> int:
     return run(argv, None if args.wait is None else max(0.0, args.wait) * 60)
 
 
+def _indented(text: str) -> str:
+    """So that no line of a message can pass for one that Titrate printed."""
+    return text.replace("\n", "\n    ")
+
+
+def _removed(sent: dict) -> None:
+    if sent["removed"]:
+        print(f"Taken out before sending: {', '.join(sent['removed'])}", file=sys.stderr)
+
+
+def _coord_log(entries: list[dict]) -> None:
+    import time
+
+    done = {"join": "joined", "leave": "left", "claim": "claimed", "release": "released", "note": "wrote to",
+            "handoff": "handed over to", "pause": "paused coord", "resume": "resumed coord", "stop": "stopped"}
+    _notice(e["text"] for e in entries)
+    for e in entries:
+        what = e.get("paths") or e.get("to") or e.get("name") or ""
+        line = f"{e['who']} {done.get(e['action'], e['action'])} {', '.join(map(str, what)) if isinstance(what, list) else what}"
+        line += f" and {e['more']} more" if e.get("more") else ""
+        if e.get("text"):
+            line += f": {_indented(e['text'])}"
+        print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(e['at']))} {line.rstrip()}")
+    if not entries:
+        print("Nothing has happened in this project yet")
+
+
 def _coord(args: argparse.Namespace, coord) -> int:
     from pathlib import Path
 
@@ -490,11 +526,29 @@ def _coord(args: argparse.Namespace, coord) -> int:
             print("Coord is on: titrate mcp offers the coord tools the next time your AI tools start.")
             print("To have Claude Code claim the files it edits and warn about clashes: titrate install --coord")
         else:
-            print("Coord is off: its hooks stay quiet, and its MCP tools go the next time your AI tools start.")
+            print("Coord is off: its hooks stay quiet and its MCP tools refuse, and go the next time your AI tools start.")
         return 0
     paths = [str(here / p) for p in getattr(args, "paths", [])]   # as typed in this folder, not the project root
+    if action == "pause":
+        coord.pause(here)
+        print("Coord is paused in this project. Carry on with: titrate coord resume")
+        return 0
+    if action == "resume":
+        print("Coord goes on in this project" if coord.resume(here) else "Coord was not paused in this project")
+        return 0
+    if action == "stop":
+        coord.stop(here, args.name)
+        print(f"{args.name} is out of coord and its claims are released. Let it back in with: titrate coord resume")
+        return 0
+    if action == "log":
+        _coord_log(coord.log(here, args.limit))
+        return 0
     if action == "status":
-        sessions = coord.status(here)["sessions"]
+        now = coord.status(here)
+        sessions = now["sessions"]
+        if now["paused"]:
+            print("Paused by you; carry on with: titrate coord resume")
+        _notice(c["reason"] for s in sessions for c in s["claims"])
         if not sessions:
             print("No sessions have joined in this project")
         for s in sessions:
@@ -527,17 +581,18 @@ def _coord(args: argparse.Namespace, coord) -> int:
         released = coord.release(key, paths or None)
         print("\n".join(f"Released {path}" for path in released) or "Nothing to release")
     elif action == "send":
-        coord.send(key, args.to, args.text)
+        _removed(coord.send(key, args.to, args.text))
         print(f"Sent to {args.to}")
     elif action == "inbox":
         messages = coord.inbox(key, unread_only=not args.all)
+        _notice(m["text"] for m in messages)
         for m in messages:
             kind = " (handoff)" if m["kind"] == "handoff" else ""
-            print(f"{_clock(m['at'])} {m['from']} to {m['to']}{kind}: {m['text']}")
+            print(f"{_clock(m['at'])} {m['from']} to {m['to']}{kind}: {_indented(m['text'])}")
         if not messages:
             print("No messages" if args.all else "No new messages")
     elif action == "handoff":
-        coord.handoff(key, args.note)
+        _removed(coord.handoff(key, args.note))
         print("Left your note for every session and released your claims")
     else:
         coord.leave(key)
@@ -575,6 +630,12 @@ def _add_coord(sub) -> None:
     actions.add_parser("on", help="offer the coord tools over MCP and let the Claude Code hooks take part")
     actions.add_parser("off", help="stop both; the commands below always work")
     actions.add_parser("status", help="who is here and what they hold")
+    log = actions.add_parser("log", help="what the sessions here did, and the messages of the last seven days")
+    log.add_argument("--limit", type=int, default=20, metavar="N", help="the newest N entries (default: 20)")
+    actions.add_parser("pause", help="stop all sharing in this project until you resume it")
+    actions.add_parser("resume", help="end the pause, and let stopped sessions back in")
+    stop = actions.add_parser("stop", help="put one session out of coord and release its claims; its other work goes on")
+    stop.add_argument("name", help="its name from status")
     join = actions.add_parser("join", help="join this project and get a session key")
     join.add_argument("--name", help="a short name for this session (default: cli-1, cli-2 and so on)")
 

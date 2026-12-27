@@ -65,7 +65,7 @@ def test_server_answers_over_stdio_like_an_ai_tool():
 
     async def talk():
         params = StdioServerParameters(command=sys.executable, args=["-m", "titrate.cli", "mcp"])
-        async with stdio_client(params) as (read, write):
+        async with stdio_client(params, sys.__stderr__) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 names = sorted(t.name for t in (await session.list_tools()).tools)

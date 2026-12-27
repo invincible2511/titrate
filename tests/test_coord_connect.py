@@ -116,6 +116,7 @@ def test_a_failure_part_way_loses_neither_messages_nor_the_key(project, monkeypa
     pytest.importorskip("mcp")
     from titrate.mcp_server import build_server
 
+    cli.main(["coord", "on"])
     server = build_server(catalog=object(), coord=True)
     a, b = coord.join(project, "a"), coord.join(project, "b")
     coord.send(a["key"], "b", "hello")

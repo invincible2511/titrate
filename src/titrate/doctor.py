@@ -283,10 +283,10 @@ def coord_report(start: Path) -> dict:
     from . import coord
 
     try:
-        sessions = coord.status(start)["sessions"] if (coord.state_dir() / "state.json").exists() else []
+        now = coord.status(start) if (coord.state_dir() / "state.json").exists() else {"sessions": [], "paused": False}
     except (coord.CoordError, OSError) as exc:
         return {"problem": str(exc)}
-    return {"sessions": len(sessions), "claims": sum(len(s["claims"]) for s in sessions)}
+    return {"sessions": len(now["sessions"]), "claims": sum(len(s["claims"]) for s in now["sessions"]), "paused": now["paused"]}
 
 
 def report(home: Path | None = None, budget: int | None = None, start: Path | None = None) -> dict:
@@ -412,7 +412,7 @@ def render_coord(c: dict, hooked: bool) -> str:
     else:
         s, n = c["sessions"], c["claims"]
         state = f"{s} session{'s' * (s != 1)} in this project holding {n} claim{'s' * (n != 1)}"
-    return (f"Coord: on, {state}" + (f"; its MCP tools add ~{c['mcp_tokens']:,} tokens" if c.get("mcp_tokens") else "")
+    return (f"Coord: {'paused here' if c.get('paused') else 'on'}, {state}" + (f"; its MCP tools add ~{c['mcp_tokens']:,} tokens" if c.get("mcp_tokens") else "")
             + ("" if hooked else "; Claude Code hooks not connected, run titrate install --coord"))
 
 

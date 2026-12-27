@@ -21,6 +21,7 @@ EDIT_TOOLS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
 WAIT = 1.0   # seconds for the state file; after that this event goes unnoticed rather than slow the session down
 MAX_WARNED = 200
 MAX_SHOWN_PATH = 120
+FORGOTTEN = {"introduced": False, "warned": [], "told": 0}   # a new or compacted context has lost what it was told
 
 
 def _key(session_id: str) -> str:
@@ -82,6 +83,7 @@ def _edit(data: dict, session: dict, tool_input, agent: str) -> list[str]:
         c["until"] = max(c["until"], until)
     if not mine:
         data["claims"].append({"session": session["id"], "path": rel, "until": until, "reason": "editing"})
+        coord._log(data, session["project"], session["name"], "claim", paths=[rel])
     return []
 
 
@@ -94,6 +96,7 @@ def _senders(data: dict, session: dict) -> list[str]:
         read_by = m.get("read_by") if isinstance(m.get("read_by"), list) else []
         direct = m.get("to_id") == session["id"]
         if (m.get("project") != session["project"] or m.get("from_id") == session["id"] or session["id"] in read_by
+                or m.get("withheld") is True
                 or not (direct or m.get("to") == "all") or m["at"] <= told):
             continue
         if direct or m["at"] >= since or (m.get("kind") == "handoff" and not read_by):
@@ -140,8 +143,8 @@ def _already_joined(data: dict, session: dict, key: str, agent: str) -> str:
 
 
 def _lines(data: dict, event: str, call: dict, session: dict, key: str) -> list[str]:
-    if event == "SessionStart":   # a new or compacted context has lost what it was told
-        session.update(introduced=False, warned=[], told=0)
+    if event == "SessionStart":
+        session.update(FORGOTTEN)
     agent = call.get("agent_id") if isinstance(call.get("agent_id"), str) else ""
     warnings = _edit(data, session, call.get("tool_input"), agent) if event == "PreToolUse" else []
     if agent:   # a subagent has its own context: the introduction and the messages wait for the main one
@@ -172,11 +175,24 @@ def claude_code(stdin_text: str) -> str:
         folder = cwd if isinstance(cwd, str) and cwd else os.getcwd()
         with coord._transaction(wait=WAIT) as state:
             key = _key(session_id)
+            sid = coord._hash(key)[:8]
             if event == "SessionEnd":
-                coord._remove(state, coord._hash(key)[:8])
+                if sid in state["sessions"]:
+                    coord._log(state, state["sessions"][sid]["project"], state["sessions"][sid]["name"], "leave")
+                coord._remove(state, sid)
                 return ""
-            session = _attach(state, folder, key, data)
-            if joining:
+            stopped = sid in state["stopped"]
+            if not stopped:
+                here = state["sessions"].get(sid)   # it stays in the project it joined, wherever it works now
+                project = here["project"] if here else coord.project_key(coord.project_root(Path(folder)))
+                if project in state["paused"]:
+                    if here and event == "SessionStart":
+                        here.update(FORGOTTEN)
+                    return ""   # coord_join itself says why it cannot
+                session = _attach(state, folder, key, data)
+            if stopped:   # joining again under a new key would undo what the user did
+                reason, lines = coord.STOPPED, []
+            elif joining:
                 agent = data.get("agent_id") if isinstance(data.get("agent_id"), str) else ""
                 reason = _already_joined(state, session, key, agent)
                 lines = []

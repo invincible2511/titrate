@@ -64,6 +64,20 @@ titrate coord handoff "Endpoint done; the tests for expired tokens are still mis
 titrate coord leave
 ```
 
+## See what happened, pause or stop
+
+You stay in charge of what sessions tell each other. No session is offered these commands as a tool:
+
+```bash
+titrate coord log             # who joined, claimed, released and wrote what; --limit 100 for more
+titrate coord pause           # no session in this project can join, claim, send or read
+titrate coord stop web        # put one session out: its claims end and its messages are withheld
+titrate coord resume          # end the pause and let stopped sessions back in
+titrate coord off             # turn it off for your AI tools in every project, at once
+```
+
+These only stop the sharing, and letting go of claims always works. The commands on this page keep working in a terminal after `titrate coord off`. A session that is paused or stopped here goes on with its own work, so close it in its own window if you want it to end.
+
 ## Good to know
 
 - Claims are a warning, not a lock: Titrate never stops a session from writing a file. In Claude Code, files changed by a shell command rather than an edit tool are not claimed.
@@ -72,4 +86,5 @@ titrate coord leave
 - Messages are kept for seven days, up to 500 in all.
 - A project is the nearest folder with a `.git` in it, or the current folder. Two git worktrees count as two projects.
 - Windows and WSL keep separate settings folders, so sessions on one side do not see the other. To share a project on a Windows drive, connect the AI tools on both sides to one [`titrate mcp --http`](use-memory.md#share-one-server-between-windows-and-wsl) server and use the MCP tools; the Claude Code hooks only see their own side.
-- Anyone who can read your files can read the messages, so never send passwords or keys.
+- Titrate takes known kinds of secrets, such as API keys, private keys and `password=...`, out of messages and reasons before it stores them, and tells the sender of a message. It cannot know every secret, and anyone who can read your files can read the messages, so never send one on purpose.
+- The log keeps names, times and paths, up to about 2 MB. The text of a message is shown with it for the seven days the message is kept.
