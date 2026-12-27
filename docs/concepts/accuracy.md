@@ -1,3 +1,7 @@
+---
+description: "How often Titrate picks the right AI skill, measured on 343 held-out requests, with the method, the full results and commands to rerun the tests."
+---
+
 # How accuracy is measured
 
 Claims about AI tooling are cheap. Titrate's accuracy figures come from tests anyone can rerun, and tests fail if they get worse.

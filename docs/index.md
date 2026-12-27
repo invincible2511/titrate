@@ -1,3 +1,8 @@
+---
+title: "AI skills for Claude Code and MCP, only when needed"
+description: "Free, local tool that gives Claude Code, Cursor, VS Code and any MCP client 120 tested skills, loaded only when a task needs them, so your context stays small."
+---
+
 # Titrate
 
 **Exactly enough context.** Titrate gives your AI tools tested skills that load only when a task needs them, so every session stays lean.
@@ -13,7 +18,7 @@ Most skill collections hand your AI tool a list of every skill at the start of e
 ## What you get
 
 - **120 skills for many roles**, from [ai-skills-library](https://github.com/invincible2511/ai-skills-library): writing hard emails, building rubrics, diagnosing a car problem, reviewing code, planning user interviews and more. Each one asks for the facts it needs, never invents them, and says when to involve a professional.
-- **Burette, the router.** It learns everyday wording from example requests. On requests it has never seen, its hints are right 91 percent of the time. [How accuracy is measured](concepts/accuracy.md).
+- **Burette, the router.** It learns everyday wording from example requests. On 343 requests kept aside for testing, 96.7% of its hints named the right skill; on a harder set it is about nine in ten. [How accuracy is measured](concepts/accuracy.md).
 - **Works with your tools.** A hook for Claude Code, and an MCP server for Cursor, VS Code, OpenCode, Claude Desktop, Windsurf, Gemini CLI, Codex and any other MCP client.
 - **Indicator, the token meter.** `titrate doctor` shows what each way of using Titrate costs and where it is connected.
 - **Local and private.** No accounts, no telemetry, nothing sent anywhere. [Privacy and your data](concepts/privacy-and-data.md).

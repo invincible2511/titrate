@@ -1,3 +1,8 @@
+---
+title: "What AI skills cost in tokens"
+description: "What AI skills cost in tokens: listing 120 skills takes about 13,500 tokens every session, Titrate's MCP tools about 300 and its hook none."
+---
+
 # Token costs
 
 Every word in an AI tool's context costs tokens: money on paid plans, speed and attention on all of them. Skills add to that context, and how they are added makes a large difference.

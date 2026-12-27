@@ -1,7 +1,7 @@
 {
   "name": "titrate-ai",
   "version": "0.8.0",
-  "description": "Exactly enough context: tested AI skills that load only when a task needs them. Runs the titrate-ai Python package through uv.",
+  "description": "Tested AI skills for Claude Code and any MCP client, loaded only when a task needs them, with optional local memory. Runs the titrate-ai Python package through uv.",
   "bin": {
     "titrate": "bin/titrate.js"
   },
@@ -11,7 +11,10 @@
   "engines": {
     "node": ">=18"
   },
-  "keywords": ["ai", "skills", "claude", "mcp", "agents", "context"],
+  "keywords": [
+    "agent-skills", "ai-agents", "ai-memory", "claude", "claude-code", "claude-skills", "codex", "context-engineering",
+    "cursor", "llm", "mcp", "mcp-server", "opencode", "prompts", "skills"
+  ],
   "homepage": "https://invincible2511.github.io/titrate/",
   "repository": {
     "type": "git",

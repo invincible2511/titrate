@@ -1,3 +1,8 @@
+---
+title: "Add skills to Claude Code"
+description: "Add 120 tested skills to Claude Code with a router hook, MCP tools or a plugin. The hook costs 0 tokens until a skill clearly fits your request."
+---
+
 # Connect Claude Code
 
 Claude Code can use Titrate in two ways. You can use both.

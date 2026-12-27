@@ -1,3 +1,8 @@
+---
+title: "Add subagents to Claude Code and OpenCode"
+description: "Add 21 ready-made subagents to Claude Code and OpenCode, such as a code reviewer, a codebase scout, a debugger and a load tester."
+---
+
 # Use agents
 
 An agent is a specialist your AI coding tool hands a self-contained task to, such as reviewing a diff, finding where something lives in a codebase or running a load test. It works in its own context and returns a short report, so long logs and file dumps stay out of your main conversation.

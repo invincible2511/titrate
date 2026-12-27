@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{# What chat apps and social sites show when someone shares a link to a page. #}
+{% block extrahead %}
+  {% set title = page.meta.title if page and page.meta and page.meta.title else page.title if page else config.site_name %}
+  {% set about = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ title | striptags }}">
+  <meta property="og:description" content="{{ about }}">
+  {% if page and page.canonical_url %}<meta property="og:url" content="{{ page.canonical_url }}">{% endif %}
+  <meta name="twitter:card" content="summary">
+{% endblock %}

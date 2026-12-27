@@ -1,3 +1,7 @@
+---
+description: "Terms of use for Titrate, free and open source software: licences for the code and the skills, warranty and responsibility."
+---
+
 # Terms of use
 
 Last updated: 23 December 2026.

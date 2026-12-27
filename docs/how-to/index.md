@@ -1,3 +1,7 @@
+---
+description: "Short guides for Titrate: connect your AI tools, choose skill packs, use memory and agents, run several sessions, check token costs and uninstall."
+---
+
 # How-to guides
 
 Short recipes for common tasks. Each one assumes Titrate is installed; if not, start with [Get started](../get-started.md).

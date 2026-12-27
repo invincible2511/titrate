@@ -1,3 +1,8 @@
+---
+title: "Send simple chores to a cheaper or local model"
+description: "Hand log reading, summaries and other simple file chores to a cheaper or local model such as Ollama, so your main AI model reads fewer tokens."
+---
+
 # Use the model ladder
 
 Plenty of work in a session is simple: find the failing test in a long log, list the TODOs in a few files, summarise a document, check whether two files agree. Your main model can do it, but it has to read every line first, and those tokens are the expensive ones. The model ladder hands such chores to a cheaper model, local or hosted, which reads the files and sends back a short answer.

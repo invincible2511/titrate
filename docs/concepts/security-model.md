@@ -1,3 +1,7 @@
+---
+description: "What Titrate's local AI memory stores and where, who can read or change your notes, what it defends against and what it does not."
+---
+
 # Memory security model
 
 This page is for anyone deciding whether to trust [memory](../how-to/use-memory.md) with their notes. It covers what is stored and where, who can read and change it, what Titrate defends against, and what it does not.

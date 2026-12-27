@@ -1,3 +1,7 @@
+---
+description: "Every setting in titrate.toml, where Titrate keeps its files on Windows, macOS and Linux, and what an uninstall keeps or removes."
+---
+
 # Settings and files
 
 ## The settings file

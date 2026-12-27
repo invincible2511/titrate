@@ -1,3 +1,8 @@
+---
+title: "Install Titrate and get started"
+description: "Install Titrate on Windows, macOS, Linux or WSL in about five minutes, connect it to Claude Code or another AI tool, and watch it pick a skill."
+---
+
 # Get started
 
 This takes about five minutes: install Titrate, connect it to your AI tools, and watch it pick a skill.

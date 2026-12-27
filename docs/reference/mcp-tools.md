@@ -1,3 +1,7 @@
+---
+description: "Reference for the tools on Titrate's MCP server: find_skill and get_skill, plus the optional memory and coord tools, with arguments and token costs."
+---
+
 # MCP tools
 
 `titrate mcp` runs an MCP server with two tools for skills, five more for [memory](#memory-tools) when memory is on, and five for [coord](#coord-tools) when coord is on. The skills tools' definitions cost about 300 tokens of context per session; the memory tools add about 670 and the coord tools about 540. `titrate doctor` shows the figure for your setup.

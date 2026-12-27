@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/titrate-ai.svg)](https://pypi.org/project/titrate-ai/)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](https://github.com/invincible2511/titrate/blob/main/LICENSE)
 
-**Exactly enough context.** Titrate gives your AI tools 120 tested skills that load only when a task needs them, so every session stays lean.
+**Exactly enough context.** Titrate gives Claude Code, Cursor and any other MCP tool 120 tested skills that load only when a task needs them, so every session stays lean.
 
 ## Why Titrate
 

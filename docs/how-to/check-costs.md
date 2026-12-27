@@ -1,3 +1,7 @@
+---
+description: "See how many tokens Titrate's skills, agents and memory tools add to every AI session with titrate doctor, and set a budget of your own."
+---
+
 # Check your token costs
 
 `titrate doctor` is the Indicator. Like the indicator in a titration, it shows the moment you are spending too much.

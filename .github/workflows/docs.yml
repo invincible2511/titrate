@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "overrides/**"
       - "mkdocs.yml"
       - "requirements-docs.txt"
       - "CHANGELOG.md"
@@ -19,6 +20,7 @@ on:
   pull_request:
     paths:
       - "docs/**"
+      - "overrides/**"
       - "mkdocs.yml"
       - "requirements-docs.txt"
       - "CHANGELOG.md"

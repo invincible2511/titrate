@@ -1,3 +1,8 @@
+---
+title: "Run several Claude Code sessions in one project"
+description: "Avoid overwritten work when several AI coding sessions share one project: see who is working where, claim files and leave messages."
+---
+
 # Work in several sessions
 
 Two AI sessions in one project can overwrite each other's work without noticing. Coord lets them see each other, say which files they are working on, and leave notes. It is off until you turn it on, everything stays in one file on your machine, and no background program is needed.

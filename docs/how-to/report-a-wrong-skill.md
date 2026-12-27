@@ -1,3 +1,7 @@
+---
+description: "Titrate suggested the wrong skill, or none at all? See what it picked and send a short report that turns your request into a permanent test."
+---
+
 # Report a wrong skill
 
 When Titrate suggests the wrong skill, or no skill when one clearly fits, a short report makes it better for everyone. Each report becomes a test request, so the router learns the wording and a later change cannot bring the mistake back unnoticed.

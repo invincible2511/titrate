@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "titrate-ai"
 version = "0.8.0.dev0"
-description = "Exactly enough context: tested AI skills that load only when a task needs them."
+description = "Tested AI skills for Claude Code and any MCP client, loaded only when a task needs them, with optional local memory."
 readme = "README.md"
 requires-python = ">=3.11"
 # Code is MIT. Bundled skills come from ai-skills-library: original text CC BY 4.0, curated skills MIT or Apache-2.0.
@@ -15,7 +15,10 @@ license-files = [
     "library/curated/**/LICENSE*", "library/curated/**/NOTICE*",
 ]
 authors = [{ name = "Ajinkya Ashokrao Pawar" }]
-keywords = ["ai", "agent-skills", "claude", "llm", "prompts", "skills"]
+keywords = [
+    "agent-skills", "ai-agents", "ai-memory", "claude", "claude-code", "claude-skills", "codex", "context-engineering",
+    "cursor", "llm", "mcp", "mcp-server", "opencode", "prompts", "skills",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",

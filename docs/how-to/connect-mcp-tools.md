@@ -1,3 +1,8 @@
+---
+title: "Add skills to Cursor, VS Code, Codex and other MCP tools"
+description: "Add AI skills to Cursor, VS Code, OpenCode, Claude Desktop, Windsurf, Gemini CLI, Codex or any MCP client for about 300 tokens a session."
+---
+
 # Connect other MCP tools
 
 Any tool that supports MCP (the Model Context Protocol) can use Titrate's two tools, `find_skill` and `get_skill`. Together they cost about 300 tokens of context per session, and a skill's text is only added when the AI asks for it.

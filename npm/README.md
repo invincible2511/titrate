@@ -1,6 +1,6 @@
 # titrate-ai
 
-**Exactly enough context.** Titrate gives your AI tools 120 tested skills that load only when a task needs them, so every session stays lean.
+**Exactly enough context.** Titrate gives Claude Code, Cursor and any other MCP tool 120 tested skills that load only when a task needs them, so every session stays lean.
 
 - **120 skills** in 20 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, researchers, paralegals, and HR and recruiting, plus curated skills for developers and operations. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
 - **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.

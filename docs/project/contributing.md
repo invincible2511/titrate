@@ -1,3 +1,7 @@
+---
+description: "How to help with Titrate: set up a checkout, run the tests, send a pull request, add a skill to the library, and how releases are made."
+---
+
 # Contributing
 
 Thank you for helping. Everyone taking part follows the [code of conduct](code-of-conduct.md). Titrate has two repositories:

@@ -1,3 +1,7 @@
+---
+description: "Titrate's privacy policy: it collects nothing. What is stored on your own computer, and how to remove it."
+---
+
 # Privacy policy
 
 Last updated: 23 December 2026.

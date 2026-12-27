@@ -1,3 +1,7 @@
+---
+description: "Exact details for Titrate: every command and option, the settings file, where files are kept, the MCP tools and the supported AI tools."
+---
+
 # Reference
 
 Exact details, for looking things up.

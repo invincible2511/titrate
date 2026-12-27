@@ -1,3 +1,7 @@
+---
+description: "Titrate's skills help with work in health, law, finance, teaching and the trades, but they are not professional advice. When to ask an expert."
+---
+
 # Professional disclaimer
 
 Many skills help with work in professions such as healthcare administration, electrical trades, vehicle repair, teaching, finance and law-adjacent tasks. They are written to make that work easier and safer, but:

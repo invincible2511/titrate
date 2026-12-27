@@ -1,3 +1,7 @@
+---
+description: "Create your own AI skill or agent from a template with titrate new. Your files sit in a folder that updates never touch and uninstall never deletes."
+---
+
 # Write your own skills and agents
 
 Titrate can use skills and agents you write yourself, next to the ones it ships. They live in a folder of your own that updates never touch and uninstall never deletes.

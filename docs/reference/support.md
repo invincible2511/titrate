@@ -1,3 +1,7 @@
+---
+description: "Which AI tools and install methods work with Titrate: Claude Code, Claude Desktop, Codex, Cursor, VS Code, OpenCode, Windsurf and Gemini CLI."
+---
+
 # Supported tools and installs
 
 What works where, as tested in this release. Anything not listed here is not supported yet.

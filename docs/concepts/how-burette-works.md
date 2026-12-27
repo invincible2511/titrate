@@ -1,3 +1,7 @@
+---
+description: "How Titrate's router, Burette, matches your request to the right AI skill on your own machine, with no model call and nothing sent anywhere."
+---
+
 # How Burette picks a skill
 
 Burette is Titrate's router. Like the lab tool it is named after, its job is to dispense exactly the drop needed. It runs on your machine, makes no model call, and sends nothing anywhere.

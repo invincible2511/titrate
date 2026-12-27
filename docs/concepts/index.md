@@ -1,3 +1,7 @@
+---
+description: "How Titrate works and why it is built this way: local skill routing, measured accuracy, low token costs, privacy and memory security."
+---
+
 # Concepts
 
 How Titrate works and why it is built this way.

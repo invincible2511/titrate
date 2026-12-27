@@ -1,3 +1,8 @@
+---
+title: "Uninstall Titrate"
+description: "Remove Titrate from your computer and your AI tools with one command, and choose whether to keep or delete your settings and data."
+---
+
 # Uninstall
 
 ```bash

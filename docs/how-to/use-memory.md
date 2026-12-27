@@ -1,3 +1,8 @@
+---
+title: "Give Claude Code and MCP tools a local memory"
+description: "Keep decisions, runbooks and preferences as Markdown notes on your own computer that Claude Code and any MCP client can search across sessions."
+---
+
 # Use memory
 
 Memory keeps your own notes, such as decisions, runbooks, root causes and preferences, as Markdown files on your computer, with a search index beside them. It is off until you turn it on. Notes never leave your machine: there is no account, no server elsewhere and no network call.

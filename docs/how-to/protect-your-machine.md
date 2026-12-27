@@ -1,3 +1,8 @@
+---
+title: "Keep AI sessions from overloading your computer"
+description: "Several AI coding sessions can use up your computer's memory at once. The gate holds heavy builds and tests back until there is room for them."
+---
+
 # Keep heavy commands from overloading your machine
 
 One AI session running a big build is fine. Three at once can use up the memory, and then the whole computer slows to a crawl or programs start to die. The gate holds a heavy command back until there is room. It is off until you turn it on.

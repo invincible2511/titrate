@@ -1,3 +1,7 @@
+---
+description: "Pick the skill packs that match your work, such as developer, teacher, small business owner or mechanic, so Titrate suggests more focused skills."
+---
+
 # Choose skill packs
 
 Skills are grouped into packs by role: teacher, software developer, small business owner, mechanic and more, plus a curated pack of developer skills from other open collections. By default Burette considers every skill. Choosing only the packs you need makes its suggestions more focused.

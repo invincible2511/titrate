@@ -1,3 +1,7 @@
+---
+description: "Titrate runs on your own machine with no account, telemetry or server. See which files it keeps, what is in them and how to delete them."
+---
+
 # Privacy and your data
 
 ## Everything stays on your machine
