@@ -566,7 +566,8 @@ def test_a_project_file_linked_out_of_the_project_is_never_written(repo, tmp_pat
     outside.write_text("name = 1\n", encoding="utf-8")
     symlink(outside, repo / "titrate.toml")
     assert cli.main(["sync", "--packs", "teacher"]) == 2
-    assert "leads outside the project" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "it is a link" in err and "nothing changed" in err
     assert outside.read_text(encoding="utf-8") == "name = 1\n"
 
 
