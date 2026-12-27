@@ -9,6 +9,7 @@ export default defineConfig({
 	site: origin,
 	base: site.base,
 	trailingSlash: 'always',
+	redirects: Object.fromEntries(Object.entries(site.redirects ?? {}).map(([from, to]) => [from, `${site.base}/${to}`])),
 	prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
 	integrations: [
 		starlight({
