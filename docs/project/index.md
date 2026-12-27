@@ -10,4 +10,4 @@ description: "About the Titrate open source project: changelog, contributing gui
 - [Security](security.md): how to report a vulnerability
 - [Privacy policy](privacy-policy.md), [Terms of use](terms.md) and [Professional disclaimer](disclaimer.md)
 
-Titrate is free and open source under the MIT licence, made by Ajinkya Ashokrao Pawar. Source: [github.com/invincible2511/titrate](https://github.com/invincible2511/titrate). The skills come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library). Memory will also become a package of its own, [Titrate Second Brain](https://github.com/invincible2511/titrate-second-brain), which is planned and not ready to install yet.
+Titrate is free and open source under the MIT licence, made by Ajinkya Ashokrao Pawar. Source: [github.com/invincible2511/titrate](https://github.com/invincible2511/titrate). The skills come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library). Memory will also become a package of its own, [Titrate Second Brain](https://invincible2511.github.io/titrate-second-brain/), which is planned and not ready to install yet.
