@@ -109,15 +109,15 @@ def save_settings(settings: dict) -> None:
     write_atomic(path, text)
 
 
-def set_flag(text: str | None, table: str, key: str, on: bool) -> str:
-    """titrate.toml with <table>.<key> set to true or false and every other byte kept, comments and line endings
+def set_flag(text: str | None, table: str, key: str, on: bool | int) -> str:
+    """titrate.toml with <table>.<key> set to true, false or a whole number and every other byte kept, comments and line endings
     included. Raises ValueError when that cannot be done safely, such as a table set with dotted keys or an inline
     table."""
-    value = "true" if on else "false"
+    value = _toml_value(on)
     if not text:
         return render_settings({table: {key: on}})
     table_re = re.compile(rf"\s*\[\s*{table}\s*\]\s*(#.*)?")
-    line_re = re.compile(rf"(\s*{key}\s*=\s*)(true|false)(\s*(?:#.*)?)")
+    line_re = re.compile(rf"(\s*{key}\s*=\s*)(true|false|\d+)(\s*(?:#.*)?)")
     nl = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines(keepends=True)
     start = next((i for i, line in enumerate(lines) if table_re.fullmatch(line.rstrip("\r\n"))), None)
@@ -144,6 +144,22 @@ def set_flag(text: str | None, table: str, key: str, on: bool) -> str:
     if not same:
         raise ValueError(f"could not change only the {key} line; edit it by hand: {key} = {value} under [{table}]")
     return new
+
+
+def change(table: str, key: str, value: bool | int) -> None:
+    """Set one value in the user's settings and keep everything else in the file. Raises SettingsError when it cannot."""
+    path = settings_path()
+    now = load_settings(strict=True).get(table, {})
+    if not isinstance(now, dict):
+        raise SettingsError(f"{table} must be a table: [{table}]")
+    if key in now and now[key] == value and type(now[key]) is type(value):
+        return
+    try:
+        text = set_flag(path.read_bytes().decode("utf-8") if path.exists() else None, table, key, value)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(path, text, newline="")
+    except (ValueError, OSError) as exc:
+        raise SettingsError(str(exc)) from exc
 
 
 def load_manifest() -> dict:

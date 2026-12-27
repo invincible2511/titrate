@@ -31,6 +31,7 @@ MAX_PATHS = 100     # in one call
 MAX_CLAIMS = 500    # for one session
 LOGGED_PATHS = 10
 MAX_MESSAGES = 500
+MAX_WANTS = 200
 MESSAGE_DAYS = 7
 STOPPED_DAYS = 7
 MAX_LOG = 1_000_000   # bytes; then the log starts again, and the one before it is kept
@@ -59,7 +60,7 @@ def state_dir() -> Path:
 
 
 def _empty() -> dict:
-    return {"version": 1, "paused": {}, "stopped": {}, "sessions": {}, "claims": [], "messages": []}
+    return {"version": 1, "paused": {}, "stopped": {}, "sessions": {}, "claims": [], "messages": [], "wants": []}
 
 
 def _valid_shape(data) -> bool:
@@ -84,6 +85,8 @@ def _load(path: Path, write: bool) -> dict:
     if _valid_shape(data):
         for name in ("paused", "stopped"):
             data[name] = data[name] if isinstance(data.get(name), dict) else {}
+        wants = data.get("wants")
+        data["wants"] = [w for w in wants if isinstance(w, dict)] if isinstance(wants, list) else []
         return data
     if write:
         with contextlib.suppress(OSError):
@@ -114,6 +117,10 @@ def _prune(data: dict) -> None:
         and (now - s["seen"] <= (HOOKED_TTL if s.get("hooked") is True else SESSION_TTL) or sid in holding)
     }
     data["claims"] = [c for c in claims if c.get("session") in data["sessions"]]
+    data["wants"] = [w for w in data["wants"]
+                     if w.get("session") in data["sessions"] and isinstance(w.get("path"), str) and _number(w.get("at"))
+                     and now - w["at"] < CLAIM_MINUTES * 60
+                     and _conflicts(data, data["sessions"][w["session"]]["project"], w["path"], w["session"])][-MAX_WANTS:]
     cutoff = now - MESSAGE_DAYS * 24 * 60 * 60
     data["messages"] = [m for m in data["messages"] if _number(m.get("at")) and m["at"] >= cutoff][-MAX_MESSAGES:]
     data["stopped"] = {sid: s for sid, s in data["stopped"].items()
@@ -161,11 +168,10 @@ def _log(data: dict, project: str, who: str, action: str, **more) -> None:
     data.setdefault("log", []).append({"at": time.time(), "project": project, "who": who, "action": action, **more})
 
 
-def log(start: Path, limit: int = 20) -> list[dict]:
+def log(start: Path | str, limit: int = 20) -> list[dict]:
     """What the sessions in this project did, oldest first, with the text of the messages still kept."""
     with _transaction(write=False) as data:
-        project, texts = project_key(project_root(start)), {
-            m["id"]: m.get("text") for m in data["messages"] if isinstance(m.get("id"), str)}
+        project, kept = _key(start), {m["id"]: m for m in data["messages"] if isinstance(m.get("id"), str)}
         lines = []
         for name in ("log.1.jsonl", "log.jsonl"):
             with contextlib.suppress(OSError):
@@ -178,8 +184,9 @@ def log(start: Path, limit: int = 20) -> list[dict]:
             entry = json.loads(line)
             if (isinstance(entry, dict) and entry.get("project") == project and _number(entry.get("at"))
                     and isinstance(entry.get("who"), str) and isinstance(entry.get("action"), str)):
-                message = entry.get("message")
-                found.append({**entry, "text": texts.get(message) if isinstance(message, str) else None})
+                message = kept.get(entry["message"]) if isinstance(entry.get("message"), str) else None
+                found.append({**entry, "text": message.get("text") if message else None,
+                              **({"withheld": True} if message and message.get("withheld") is True else {})})
     return found[::-1]
 
 
@@ -220,6 +227,11 @@ def project_key(folder: Path) -> str:
     if text != "/":
         text = text.rstrip("/")
     return text
+
+
+def _key(start: Path | str) -> str:
+    """The key of the project a folder is in. A key from overview() is taken as it is: its folder may be gone by now."""
+    return start if isinstance(start, str) else project_key(project_root(start))
 
 
 def _is_drive_key(key: str) -> bool:
@@ -275,6 +287,21 @@ def _conflicts(data: dict, project: str, rel: str, own: str | None) -> list[dict
         if holder["id"] != own and holder["project"] == project and _overlaps(rel, c["path"]):
             found.append({"path": rel, "held_by": holder["name"], "reason": c.get("reason", ""), "until": c["until"]})
     return found
+
+
+def _want(data: dict, session: dict, clashes: list[dict]) -> None:
+    """Remember that a session was told files are taken, until they are free, so that the user can decide who gets them."""
+    now, new = time.time(), []
+    old = {w["path"]: w for w in data["wants"] if w["session"] == session["id"]}
+    for path in dict.fromkeys(c["path"] for c in clashes):
+        if path in old:
+            old[path]["at"] = now
+        else:
+            data["wants"].append({"session": session["id"], "path": path, "at": now})
+            new.append(path)
+    if new:
+        holders = list(dict.fromkeys(c["held_by"] for c in clashes if c["path"] in new))
+        _log(data, session["project"], session["name"], "clash", paths=new, name=" and ".join(holders[:3]))
 
 
 def _session(data: dict, key: str) -> dict:
@@ -378,18 +405,18 @@ def leave(key: str) -> None:
         _remove(data, session["id"])
 
 
-def pause(start: Path) -> None:
+def pause(start: Path | str) -> None:
     """For the user: no session in this project can join, claim, send or read until it is resumed."""
     with _transaction() as data:
-        project = project_key(project_root(start))
+        project = _key(start)
         data["paused"].setdefault(project, time.time())
         _log(data, project, "you", "pause")
 
 
-def resume(start: Path) -> bool:
+def resume(start: Path | str) -> bool:
     """End a pause and let stopped sessions back in; whether there was anything to resume."""
     with _transaction() as data:
-        project = project_key(project_root(start))
+        project = _key(start)
         stopped = [sid for sid, s in data["stopped"].items() if s.get("project") == project]
         for sid in stopped:
             del data["stopped"][sid]
@@ -399,10 +426,10 @@ def resume(start: Path) -> bool:
         return found
 
 
-def stop(start: Path, name: str) -> None:
+def stop(start: Path | str, name: str) -> None:
     """For the user: put one session out. Its claims end, its key no longer works and nobody is shown its messages."""
     with _transaction() as data:
-        project = project_key(project_root(start))
+        project = _key(start)
         session = next((s for s in data["sessions"].values() if s["project"] == project and s["name"] == name), None)
         if session is None:
             raise CoordError(f"no session named {name!r} in this project; see titrate coord status")
@@ -412,6 +439,18 @@ def stop(start: Path, name: str) -> None:
                 m["withheld"] = True   # the log still shows the user what it wrote
         _remove(data, session["id"])
         _log(data, project, "you", "stop", name=name)
+
+
+def free(start: Path | str, name: str, path: str) -> None:
+    """For the user: end one claim of a session, so that another can have the file. The session stays."""
+    with _transaction() as data:
+        project = _key(start)
+        sid = next((s["id"] for s in data["sessions"].values() if s["project"] == project and s["name"] == name), None)
+        left = [c for c in data["claims"] if not (c["session"] == sid and c["path"] == path)]
+        if len(left) == len(data["claims"]):
+            raise CoordError(f"{name} no longer holds {path}")
+        data["claims"] = left
+        _log(data, project, "you", "free", paths=[path], name=name)
 
 
 def claim(key: str, paths: list[str], minutes: int = CLAIM_MINUTES, reason: str = "") -> dict:
@@ -448,6 +487,7 @@ def claim(key: str, paths: list[str], minutes: int = CLAIM_MINUTES, reason: str 
             raise CoordError(f"a session can hold up to {MAX_CLAIMS} claims; claim folders, or release some")
         if claimed:
             _log(data, project, session["name"], "claim", paths=claimed)
+        _want(data, session, conflicts)
         return {"claimed": claimed, "conflicts": conflicts}
 
 
@@ -579,3 +619,45 @@ def status(start: Path) -> dict:
             })
         sessions.sort(key=lambda s: s["name"])
         return {"project": project, "sessions": sessions, "paused": project in data["paused"]}
+
+
+def _title(root: str) -> str:
+    return re.split(r"[\\/]", root.rstrip("\\/"))[-1] or root
+
+
+def overview(project: str = "") -> dict:
+    """For the user's dashboard: every project with something in it, and all that is known about one of them."""
+    if not (state_dir() / "state.json").exists():
+        return {"projects": {}, "sessions": [], "wants": [], "paused": False, "stopped": [], "unread": 0}
+    with _transaction(write=False) as data:
+        projects: dict[str, dict] = {}
+
+        def seen(key, root: str = "") -> dict:
+            entry = projects.setdefault(key, {"name": _title(root or key), "sessions": 0, "wants": 0})
+            if root:   # a key is lowercase on Windows, the folder is as its owner wrote it
+                entry["name"] = _title(root)
+            return entry
+
+        for s in data["sessions"].values():
+            seen(s["project"], s["root"])["sessions"] += 1
+        for w in data["wants"]:
+            projects[data["sessions"][w["session"]]["project"]]["wants"] += 1
+        for key in (*data["paused"], *(s.get("project") for s in data["stopped"].values()),
+                    *(m.get("project") for m in data["messages"])):
+            if isinstance(key, str) and key:
+                seen(key)
+        here = {sid: s for sid, s in data["sessions"].items() if s["project"] == project}
+        sessions = [{**{k: s[k] for k in ("id", "name", "tool", "started", "seen")}, "hooked": s.get("hooked") is True,
+                     "claims": [{"path": c["path"], "until": c["until"], "reason": str(c.get("reason", ""))}
+                                for c in data["claims"] if c["session"] == sid]} for sid, s in here.items()]
+        wants = [{"path": w["path"], "at": w["at"], "name": here[w["session"]]["name"],
+                  "held": [{"name": here[c["session"]]["name"], "path": c["path"], "until": c["until"]}
+                           for c in data["claims"]
+                           if c["session"] in here and c["session"] != w["session"] and _overlaps(w["path"], c["path"])]}
+                 for w in data["wants"] if w["session"] in here]
+        unread = sum(1 for m in data["messages"]
+                     if m.get("project") == project and m.get("withheld") is not True and not m.get("read_by")
+                     and (m.get("to") == "all" or m.get("to_id") in here))
+        return {"projects": projects, "sessions": sorted(sessions, key=lambda s: s["name"]), "wants": wants,
+                "paused": project in data["paused"], "unread": unread,
+                "stopped": sorted(str(s.get("name")) for s in data["stopped"].values() if s.get("project") == project)}

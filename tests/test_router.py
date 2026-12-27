@@ -1,5 +1,6 @@
 import json
 import os
+import threading
 from pathlib import Path
 
 import pytest
@@ -263,6 +264,16 @@ def test_hook_fails_open(monkeypatch, tmp_path):
 
     monkeypatch.setattr(hooks, "load_index", boom)
     assert hooks.claude_code(json.dumps({"prompt": "anything", "session_id": "s"}), cache=tmp_path) == ""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to replace a file that is being read")
+def test_write_atomic_waits_for_a_reader(tmp_path):
+    path = tmp_path / "settings.toml"
+    path.write_text("old", encoding="utf-8")
+    reader = path.open(encoding="utf-8")
+    threading.Timer(0.1, reader.close).start()
+    router.write_atomic(path, "new")
+    assert path.read_text(encoding="utf-8") == "new" and list(tmp_path.iterdir()) == [path]
 
 
 def test_write_atomic_keeps_line_endings_and_creates_private_files_private(tmp_path):

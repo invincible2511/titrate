@@ -184,6 +184,37 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 1 if data.get("budget", {}).get("over") else 0
 
 
+def cmd_ui(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from .ui import server, window
+
+    def show(address: str) -> None:
+        if args.no_open or not window.show(address, app=not args.browser):
+            print(f"Open this address within two minutes. It works once: {address}")
+
+    address = server.running() if args.port is None else None
+    if address:
+        print("The dashboard is open already.")
+        show(address)
+        return 0
+    try:
+        started = server.start(Path.cwd(), args.port)
+    except OSError as exc:
+        print(f"titrate: port {args.port} cannot be used: {exc.strerror or exc}", file=sys.stderr)
+        return 2
+    show(started.address())
+    print("The dashboard is running. Close it with Ctrl+C; it also stops half an hour after its page is closed.", flush=True)
+    server.serve(started)
+    return 0
+
+
+def _port(text: str) -> int:
+    if not (text.isascii() and text.isdigit() and 0 < int(text) < 65536):
+        raise argparse.ArgumentTypeError("must be a number from 1 to 65535")
+    return int(text)
+
+
 def _ask_yes(question: str) -> bool:
     try:
         return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
@@ -440,19 +471,11 @@ def cmd_coord(args: argparse.Namespace) -> int:
 
 def _turn(table: str, on: bool) -> bool:
     """Set enabled in one of the settings' tables, keeping everything else in the file; False, and why, if it cannot."""
-    from .config import SettingsError, load_settings, set_flag, settings_path
-    from .router import write_atomic
+    from .config import SettingsError, change
 
-    path = settings_path()
     try:
-        now = load_settings(strict=True).get(table, {})
-        if not isinstance(now, dict):
-            raise ValueError(f"{table} must be a table: [{table}]")
-        if now.get("enabled", False) is not on:
-            text = set_flag(path.read_bytes().decode("utf-8") if path.exists() else None, table, "enabled", on)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            write_atomic(path, text, newline="")
-    except (SettingsError, ValueError, OSError) as exc:
+        change(table, "enabled", on)
+    except SettingsError as exc:
         print(f"titrate: {table} was not turned {'on' if on else 'off'}: {exc}", file=sys.stderr)
         return False
     return True
@@ -501,12 +524,14 @@ def _coord_log(entries: list[dict]) -> None:
     import time
 
     done = {"join": "joined", "leave": "left", "claim": "claimed", "release": "released", "note": "wrote to",
-            "handoff": "handed over to", "pause": "paused coord", "resume": "resumed coord", "stop": "stopped"}
+            "handoff": "handed over to", "pause": "paused coord", "resume": "resumed coord", "stop": "stopped",
+            "clash": "wanted", "free": "released"}
     _notice(e["text"] for e in entries)
     for e in entries:
         what = e.get("paths") or e.get("to") or e.get("name") or ""
         line = f"{e['who']} {done.get(e['action'], e['action'])} {', '.join(map(str, what)) if isinstance(what, list) else what}"
         line += f" and {e['more']} more" if e.get("more") else ""
+        line += {"clash": f", held by {e.get('name')}", "free": f" from {e.get('name')}"}.get(e["action"], "")
         if e.get("text"):
             line += f": {_indented(e['text'])}"
         print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(e['at']))} {line.rstrip()}")
@@ -754,6 +779,11 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--budget", type=int, help="your own standing token budget; warns and exits 1 when over")
     doctor.add_argument("--json", action="store_true", help="print JSON")
     doctor.set_defaults(func=cmd_doctor)
+    ui = sub.add_parser("ui", help="open the dashboard: AI sessions at work, their log, your skills and Titrate's settings")
+    ui.add_argument("--browser", action="store_true", help="open it in a browser tab instead of a window of its own")
+    ui.add_argument("--no-open", action="store_true", help="only print the address")
+    ui.add_argument("--port", type=_port, metavar="PORT", help="use this port (default: 8767, or a free one)")
+    ui.set_defaults(func=cmd_ui)
     setup = sub.add_parser("setup", help="guided setup: choose skills and connect your AI tools")
     setup.set_defaults(func=cmd_setup)
     inst = sub.add_parser("install", help="connect Titrate to the AI tools found on this machine")

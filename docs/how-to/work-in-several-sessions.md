@@ -71,6 +71,8 @@ titrate coord leave
 
 ## See what happened, pause or stop
 
+The [dashboard](use-the-dashboard.md) shows all of this in one window: `titrate ui`. The same from a terminal:
+
 You stay in charge of what sessions tell each other. No session is offered these commands as a tool:
 
 ```bash

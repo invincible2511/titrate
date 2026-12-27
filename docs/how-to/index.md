@@ -12,6 +12,7 @@ Short recipes for common tasks. Each one assumes Titrate is installed; if not, s
 - [Share a setup with your team](share-with-your-team.md): commit a project `titrate.toml` and apply it with `titrate sync`
 - [Check your token costs](check-costs.md): see what Titrate costs and set your own budget
 - [Use memory](use-memory.md): keep your own notes searchable on your computer, and import them from knowledge-mcp
+- [Use the dashboard](use-the-dashboard.md): see your sessions, decide who gets a file, and change settings in one window
 - [Work in several sessions](work-in-several-sessions.md): see who is working where, claim files and leave notes
 - [Keep heavy commands from overloading your machine](protect-your-machine.md): hold builds and tests back until there is room
 - [Uninstall](uninstall.md): remove Titrate and keep or delete your data

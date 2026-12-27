@@ -9,9 +9,10 @@ description = "Tested AI skills for Claude Code and any MCP client, loaded only 
 readme = "README.md"
 requires-python = ">=3.11"
 # Code is MIT. Bundled skills come from ai-skills-library: original text CC BY 4.0, curated skills MIT or Apache-2.0.
-license = "MIT AND CC-BY-4.0 AND Apache-2.0"
+# The dashboard carries Preact (MIT), htm (Apache-2.0) and the Atkinson Hyperlegible Next typeface (OFL-1.1).
+license = "MIT AND CC-BY-4.0 AND Apache-2.0 AND OFL-1.1"
 license-files = [
-    "LICENSE", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md",
+    "LICENSE", "src/titrate/ui/static/LICENSES.txt", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md",
     "library/curated/**/LICENSE*", "library/curated/**/NOTICE*",
 ]
 authors = [{ name = "Ajinkya Ashokrao Pawar" }]

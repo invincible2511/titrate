@@ -38,6 +38,7 @@ RUNNING_SECONDS = 15   # one we know nothing about counts as heavy once it has r
 HOOK_WAIT = 20         # seconds a hook waits for room before it answers
 RETRY_SECONDS = 60
 ASK_AFTER = 3          # refusals in a row before the user decides instead
+ALLOWED_SECONDS = 600  # how long a command the user let through may still start
 LOCK_WAIT = 0.5
 STEP = 2.0
 MAX_SHAPES = 500
@@ -152,7 +153,7 @@ def _load(path: Path) -> dict:
     except (OSError, ValueError):
         data = None
     data = data if isinstance(data, dict) else {}
-    running, known, refused = data.get("running"), data.get("known"), data.get("refused")
+    running, known, refused, allowed = (data.get(k) for k in ("running", "known", "refused", "allowed"))
     now = time.time()
     return {
         "running": {k: r for k, r in (running if isinstance(running, dict) else {}).items()
@@ -161,6 +162,8 @@ def _load(path: Path) -> dict:
                   if isinstance(v, list) and len(v) == 3 and all(map(_number, v))},
         "refused": {k: v for k, v in (refused if isinstance(refused, dict) else {}).items()
                     if isinstance(v, list) and len(v) == 2 and all(map(_number, v)) and now - v[1] < 15 * 60},
+        "allowed": {k: at for k, at in (allowed if isinstance(allowed, dict) else {}).items()
+                    if _number(at) and 0 <= now - at < ALLOWED_SECONDS},
     }
 
 
@@ -283,7 +286,7 @@ def _record_anyway(command: Command) -> None:
             command.record(data, _weight(data, command.parts))
 
 
-def _leave(ident: str, command: str, seconds: float | None, failed: bool) -> None:
+def _leave(ident: str, command: str, seconds: float | None, failed: bool, session: str = "") -> None:
     """The command ended; learn from how long it ran, when that is known. One that failed early says nothing."""
     found = parts(command)
     if not found:
@@ -292,6 +295,8 @@ def _leave(ident: str, command: str, seconds: float | None, failed: bool) -> Non
         if data is None:
             return   # its entry runs out by itself
         data["running"].pop(ident, None)
+        if session:   # it ran, so nobody has to decide about it any more
+            data["refused"].pop(_refusal(session, found), None)
         if seconds is None or _untimed(command) or (failed and seconds < HEAVY_SECONDS):
             return
         key = _whole(found)
@@ -308,9 +313,39 @@ def _untimed(command: str) -> bool:
     return re.search(r"\bsleep\b|[^\s&|;(>][ \t]*&(?=\s|\)|$)", command, re.I) is not None
 
 
+def _refusal(session: str, found: list[str]) -> str:
+    return _digest(f"{session}\n{_whole(found)}")
+
+
+def held_back() -> list[dict]:
+    """The commands refused often enough that the user may want to decide, newest last. What they are is not known here."""
+    with _state() as data:
+        found = [{"id": k, "count": int(v[0]), "at": v[1]} for k, v in data["refused"].items()
+                 if v[0] >= ASK_AFTER and k not in data["allowed"]] if data else []
+    return sorted(found, key=lambda r: r["at"])
+
+
+def allow(ident: str) -> bool:
+    """For the user: let a command that was held back start the next time its session tries it, once."""
+    with _state() as data:
+        if data is None or ident not in data["refused"]:
+            return False
+        data["allowed"][ident] = time.time()
+        return True
+
+
+def _was_allowed(session: str, found: list[str]) -> bool:
+    key = _refusal(session, found)
+    with _state() as data:
+        if data is None or data["allowed"].pop(key, None) is None:
+            return False
+        data["refused"].pop(key, None)
+        return True
+
+
 def _refusals(session: str, found: list[str], refused: bool) -> int:
     """How often this session was refused this command lately, counting this time; forgotten once it may run."""
-    key = _digest(f"{session}\n{_whole(found)}")
+    key = _refusal(session, found)
     with _state() as data:
         if data is None:
             return 0
@@ -345,17 +380,21 @@ def claude_code(stdin_text: str) -> str:
             return ""
         if _waits_itself(command):
             return ""
-        background = call.get("run_in_background") is True
+        background, session = call.get("run_in_background") is True, _digest(str(data.get("session_id") or ""))
         if event != "PreToolUse":
-            if not background:   # a background command has only just started
+            if background:   # it has only just started
+                _refusals(session, parts(command), False)
+            else:
                 took = data.get("duration_ms")
-                _leave(ident, command, took / 1000 if _number(took) and took >= 0 else None, event != "PostToolUse")
+                _leave(ident, command, took / 1000 if _number(took) and took >= 0 else None, event != "PostToolUse", session)
             return ""
         found = parts(command)
         if not found:
             return ""
-        session = _digest(str(data.get("session_id") or ""))
         entry = Command(ident, found, _lifetime(call.get("timeout"), background), session, background, _untimed(command))
+        if _was_allowed(session, found):
+            _record_anyway(entry)
+            return ""
         why = _enter(entry, HOOK_WAIT)
         count = _refusals(session, found, bool(why))
         if not why:

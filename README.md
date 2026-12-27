@@ -24,6 +24,7 @@ Most skill collections list every skill in your AI tool's context at the start o
 - **120 skills** in 20 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, researchers, paralegals, and HR and recruiting, plus curated skills for developers and operations. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
 - **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.
 - **Memory, if you want it**: `titrate memory on` keeps notes as plain Markdown files on your machine. Claude Code gets a short pointer when a note clearly matches a request, and any MCP client can search the notes.
+- **A dashboard for your AI sessions**: `titrate ui` shows who is at work, which files each session holds and what every feature costs, and lets you decide when two want the same file.
 - **Measured accuracy**, guarded by tests that fail if a release gets worse.
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
 - **Private**: no account, no telemetry, nothing leaves your machine.
@@ -91,4 +92,4 @@ Bug reports, wrong-skill reports and pull requests are welcome: see [Contributin
 
 ## Licence
 
-Code: [MIT](https://github.com/invincible2511/titrate/blob/main/LICENSE). Bundled skills keep the licences recorded in ai-skills-library: original skills CC BY 4.0, curated skills their upstream MIT or Apache-2.0 licences.
+Code: [MIT](https://github.com/invincible2511/titrate/blob/main/LICENSE). Bundled skills keep the licences recorded in ai-skills-library: original skills CC BY 4.0, curated skills their upstream MIT or Apache-2.0 licences. The dashboard carries Preact (MIT), htm (Apache-2.0) and the Atkinson Hyperlegible Next typeface (OFL-1.1).

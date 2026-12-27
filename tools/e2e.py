@@ -11,9 +11,13 @@ cannot be reached.
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 WIN = os.name == "nt"
@@ -123,6 +127,39 @@ check(m.get("tools") == ["find_skill", "get_skill"], "MCP server offers find_ski
 check("drafting-difficult-emails" in m.get("found", ""), "MCP find_skill finds the skill")
 check(m.get("body", "").lstrip().startswith(("---", "#")) or "email" in m.get("body", "").lower(), "MCP get_skill returns the skill")
 check(m.get("bad_error") or "root:" not in m.get("bad", ""), "MCP get_skill refuses a path outside the skill")
+
+# The dashboard: its files are in the wheel, the printed code opens it once, and it says nothing to anyone else.
+dashboard = subprocess.Popen([str(exe), "ui", "--no-open"], env=env, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, encoding="utf-8")
+watchdog = threading.Timer(120, dashboard.kill)
+watchdog.start()   # so that a silent failure cannot hold up the run
+address = next((line.split()[-1] for line in dashboard.stdout if "#enter=" in line), "http://127.0.0.1:9/#enter=")
+base, code = address.split("/#enter=")
+
+
+def ask(path, body=None, token=""):
+    request = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(),
+                                     {"Content-Type": "application/json", "X-Titrate-Token": token})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as answer:
+            return answer.status, answer.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+    except OSError as exc:
+        return 0, str(exc).encode()
+
+
+page = ask("/")[1].decode("utf-8")
+files = re.findall(r'(?:href|src)="(/[^"]+)"', page)
+check(files and all(ask(f)[0] == 200 for f in files), "the dashboard serves its page and every file it needs")
+token = json.loads(ask("/api/enter", {"code": code})[1]).get("token", "")
+check(token and ask("/api/enter", {"code": code})[0] == 403, "the dashboard's address opens it once")
+check(ask("/api/state")[0] == 401 and ask("/api/state", token=token)[0] == 200, "the dashboard answers only with its token")
+costs = json.loads(ask("/api/settings", token=token)[1])
+check(costs.get("measured") and costs.get("skills", 0) >= 100, "the dashboard measures what Titrate costs")
+dashboard.terminate()
+dashboard.wait(30)
+watchdog.cancel()
 
 before = snapshot()
 code, out = run("install", "--dry-run")

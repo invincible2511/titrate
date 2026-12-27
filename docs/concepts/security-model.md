@@ -109,6 +109,21 @@ What Titrate does not do: detect or filter instructions inside notes. Marking te
 - What each session did is kept in a log, without message texts. You can pause a project, put one session out or turn coord off, and that works at once. The MCP tools offer none of this to a session. An AI tool that may run any command could still run `titrate coord resume`; its refusal tells it not to, and your tool's permission prompts are what stops it.
 - Claims warn and never block, so a session cannot lock you out of your files.
 
+## The dashboard
+
+[`titrate ui`](../how-to/use-the-dashboard.md) starts a small web server on your computer. Any website you visit, and any other user of the computer, could try to talk to it.
+
+- It listens on `127.0.0.1` only, so no other computer can reach it.
+- Every answer needs a random token that only the opened page has. The address given to the browser holds a code that works once, for two minutes, and never the token. On Linux and macOS other users of a computer can see the address a program was started with, so there the code is taken only over a connection that your own user, or root, opened.
+- A request must name this server as its host and its origin. That refuses other websites, also when they point a name of their own at your computer.
+- The page may load and contact nothing but this server. What sessions and skills wrote is always shown as text and never run.
+- It has a fixed list of actions. None of them runs a command, opens a file or folder that the page names, or reads your code. To connect Claude Code or Codex it calls their own `mcp add` command, as `titrate install` does.
+- It stops with Ctrl+C, and by itself half an hour after the page is closed.
+
+In WSL the browser is a Windows program, so there the code is also taken from a connection that comes from Windows. Another Linux user inside WSL is still refused.
+
+Programs running as you can read its token from your cache folder, just as they can read your settings.
+
 ## Team notes from cloned repositories
 
 A project can name a folder of [shared notes](../how-to/share-with-your-team.md#shared-notes) in its `titrate.toml`. Everyone with memory on then sees them while working in that project.

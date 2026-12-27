@@ -16,6 +16,7 @@ import math
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 from .skills import MINE, SkillInfo, content_root, discover, mine_dir, skill_files
@@ -221,7 +222,14 @@ def write_atomic(path: Path, text: str, newline: str | None = None, private: boo
             f.write(text)
         if path.exists():
             os.chmod(tmp, path.stat().st_mode)
-        os.replace(tmp, path)
+        for wait in (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, None):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:   # Windows, while another program reads the file, which takes a moment
+                if os.name != "nt" or wait is None:
+                    raise
+                time.sleep(wait)
     finally:
         tmp.unlink(missing_ok=True)
 

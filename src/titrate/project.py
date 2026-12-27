@@ -295,8 +295,13 @@ def _newline(text: str) -> str:
 
 def _depth(line: str) -> int:
     """How many more [ than ] the line opens, outside strings and comments."""
+    return _scan(line)[0]
+
+
+def _scan(line: str) -> tuple[int, str]:
+    """(how many more [ than ] the line opens outside strings, its comment)"""
     depth, quote, escaped = 0, "", False
-    for ch in line:
+    for i, ch in enumerate(line):
         if quote:
             if escaped:
                 escaped = False
@@ -307,10 +312,10 @@ def _depth(line: str) -> int:
         elif ch in "\"'":
             quote = ch
         elif ch == "#":
-            break
+            return depth, line[i:].rstrip()
         elif ch in "[]":
             depth += 1 if ch == "[" else -1
-    return depth
+    return depth, ""
 
 
 def _ending(line: str) -> str:
@@ -333,8 +338,12 @@ def _set_key(lines: list[str], key: str, value: list[str] | None, nl: str) -> li
                 while depth > 0 and end + 1 < len(lines):   # an array written over several lines
                     end += 1
                     depth += _depth(lines[end])
+                notes = [note for one in lines[i - 1:end + 1] if (note := _scan(one)[1])]
                 if new is not None and not done:
-                    out.append(new + _ending(lines[end]))
+                    if end == i - 1:   # a comment stays where it was, or above a list that was on several lines
+                        out.append("  ".join([new, *notes]) + _ending(lines[end]))
+                    else:
+                        out += [note + nl for note in notes] + [new + _ending(lines[end])]
                 done, i = True, end + 1
                 continue
         if table is None:

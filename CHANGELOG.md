@@ -6,8 +6,15 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- The dashboard: `titrate ui` opens a window that shows the AI sessions at work in each project, the files they hold and the messages they leave, live. When two sessions want one file, or the gate keeps holding a command back, you decide with one click. It also shows which skill a request would load, has an editor for your own skills and agents that tries a skill before you save it, and shows what each feature costs in tokens next to its switch. It runs on your computer only, asks no other site for anything, works by keyboard and on small screens, in light and dark, and needs nothing more to install. See [Use the dashboard](https://invincible2511.github.io/titrate/how-to/use-the-dashboard/).
+- `titrate coord log` also shows when a session wanted a file that another one held.
 - The gate, off until you turn it on with `titrate install --gate`: every shell command Claude Code runs is held back while this machine is nearly out of memory, and heavy ones while enough others run, so that several sessions cannot bring the computer down together. It keeps no list of heavy tools: it reads the memory of Windows, macOS, Linux and WSL and learns how long each command takes. It never stops a running command. `titrate run -- <command>` does the same for any other tool, and `titrate gate` shows what it sees. See [Keep heavy commands from overloading your machine](https://invincible2511.github.io/titrate/how-to/protect-your-machine/).
 - Coord, off until you turn it on: AI sessions working in one project can see each other, claim files and folders for a while, leave messages and hand work over. Claims warn and never block, they run out by themselves, and everything stays in one file on your machine. `titrate install --coord` makes it automatic in Claude Code: files are claimed as they are edited, and a session is told when another one holds the file it is about to change, at no token cost while you run one session. `titrate coord on` offers five MCP tools to any AI tool, `titrate coord` does the same from a terminal, and doctor shows who is at work. Messages are marked as information rather than instructions, known kinds of secrets are taken out before they are stored, and you can see a log of what each session did, pause a project or stop one session. See [Work in several sessions](https://invincible2511.github.io/titrate/how-to/work-in-several-sessions/).
+
+### Fixed
+
+- On Windows, saving the settings no longer fails when another program reads the file at that moment.
+- Changing the packs keeps the comments on that line of `titrate.toml`.
 
 ## [0.7.0] - 2026-12-26
 

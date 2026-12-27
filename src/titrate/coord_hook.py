@@ -68,6 +68,7 @@ def _edit(data: dict, session: dict, tool_input, agent: str) -> list[str]:
         return []
     conflicts = coord._conflicts(data, session["project"], rel, session["id"])
     if conflicts:
+        coord._want(data, session, conflicts)
         warned = _warned(session)
         # one session may hold both the file and its folder; the claim that lasts longest is the one to name
         latest = {c["held_by"]: c for c in sorted(conflicts, key=lambda c: c["until"])}

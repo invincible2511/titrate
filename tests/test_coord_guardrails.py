@@ -183,16 +183,16 @@ def test_the_tool_tells_the_sender_what_was_taken_out(pair):
 def test_the_log_shows_who_did_what(project, pair, capsys):
     a, b = pair
     coord.claim(a, ["src", "docs"])
-    coord.claim(b, ["src"])   # refused, so nothing happened
+    coord.claim(b, ["src"])   # refused, and remembered so that the user can decide
     coord.send(a, "b", "hello")
     coord.release(a, ["docs"])
     coord.release(a, ["docs"])
     coord.leave(b)
     assert [(e["who"], e["action"]) for e in coord.log(project)] == [
-        ("a", "join"), ("b", "join"), ("a", "claim"), ("a", "note"), ("a", "release"), ("b", "leave")]
+        ("a", "join"), ("b", "join"), ("a", "claim"), ("b", "clash"), ("a", "note"), ("a", "release"), ("b", "leave")]
     assert cli.main(["coord", "log", "--limit", "4"]) == 0
     lines = [line[17:] for line in capsys.readouterr().out.splitlines()[1:]]
-    assert lines == ["a claimed src, docs", "a wrote to b: hello", "a released docs", "b left"]
+    assert lines == ["b wanted src, held by a", "a wrote to b: hello", "a released docs", "b left"]
 
 
 def test_the_log_holds_no_message_text_and_no_key(pair):

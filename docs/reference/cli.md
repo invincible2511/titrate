@@ -17,6 +17,7 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | [`titrate hook`](#titrate-hook) | run as an AI tool hook (reads the event from stdin) |
 | [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio: find_skill, get_skill, memory and coord when they are on, and chore with a model ladder |
 | [`titrate doctor`](#titrate-doctor) | show token costs, AI tools found and where Titrate is connected |
+| [`titrate ui`](#titrate-ui) | open the dashboard: AI sessions at work, their log, your skills and Titrate's settings |
 | [`titrate setup`](#titrate-setup) | guided setup: choose skills and connect your AI tools |
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
 | [`titrate sync`](#titrate-sync) | apply this project's shared titrate.toml: packs and instruction files |
@@ -117,6 +118,20 @@ titrate doctor [-h] [--budget BUDGET] [--json]
 |---|---|
 | `--budget` | your own standing token budget; warns and exits 1 when over |
 | `--json` | print JSON |
+
+## titrate ui
+
+Open the dashboard: AI sessions at work, their log, your skills and Titrate's settings.
+
+```text
+titrate ui [-h] [--browser] [--no-open] [--port PORT]
+```
+
+| Option | Meaning |
+|---|---|
+| `--browser` | open it in a browser tab instead of a window of its own |
+| `--no-open` | only print the address |
+| `--port` | use this port (default: 8767, or a free one) |
 
 ## titrate setup
 

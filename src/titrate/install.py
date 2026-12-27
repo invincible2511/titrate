@@ -502,12 +502,41 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
         steps += [("Claude Code", lambda h=h: add_claude_hook(home, exe, h)) for f in features for h in FEATURES[f][0]]
     steps += [(tool, lambda t=tool, d=folder, a=agent: add_agent(t, d, a))
               for tool, folder in agent_targets(home) for agent in agents or []]
-    if mcp and mcp_available():
-        if _uses_claude_mcp(home):
-            steps.append(("Claude Code", lambda: claude_mcp("add", exe)))
-        if _uses_codex_mcp(home):
-            steps.append(("Codex", lambda: codex_mcp("add", codex_dir(home) / "config.toml", exe)))
-        steps += [(t["tool"], lambda t=t: add_json_mcp(t)) for t in mcp_targets(home, exe) if t["folder"].exists()]
+    steps += mcp_steps(home, exe) if mcp else []
+    changes = _apply(steps)
+    config.save_settings(settings)
+    return changes
+
+
+def mcp_steps(home: Path, exe: str) -> list[tuple]:
+    """(tool, what adds the MCP server to it) for each installed tool that Titrate can connect."""
+    if not mcp_available():
+        return []
+    steps = []
+    if _uses_claude_mcp(home):
+        steps.append(("Claude Code", lambda: claude_mcp("add", exe)))
+    if _uses_codex_mcp(home):
+        steps.append(("Codex", lambda: codex_mcp("add", codex_dir(home) / "config.toml", exe)))
+    return steps + [(t["tool"], lambda t=t: add_json_mcp(t)) for t in mcp_targets(home, exe) if t["folder"].exists()]
+
+
+def connect(home: Path, exe: str, tool: str) -> list[dict]:
+    """Add the MCP server to one tool; empty when it is not one Titrate can connect here."""
+    return _apply([step for step in mcp_steps(home, exe) if step[0] == tool])
+
+
+def add_feature(home: Path, exe: str, name: str) -> list[dict]:
+    """Add the Claude Code hooks one optional feature needs."""
+    return _apply([("Claude Code", lambda h=h: add_claude_hook(home, exe, h)) for h in FEATURES[name][0]]
+                  if claude_dir(home).exists() else [])
+
+
+def add_agents(home: Path, agents: list) -> list[dict]:
+    return _apply([(tool, lambda t=tool, d=folder, a=agent: add_agent(t, d, a))
+                   for tool, folder in agent_targets(home) for agent in agents])
+
+
+def _apply(steps: list[tuple]) -> list[dict]:
     changes = []
     for tool, step in steps:
         try:
@@ -516,7 +545,6 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
             change = {"tool": tool, "kind": "error", "status": "skipped", "reason": f"{type(exc).__name__}: {exc}"}
         _record(change)
         changes.append(change)
-    config.save_settings(settings)
     return changes
 
 
