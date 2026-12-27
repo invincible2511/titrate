@@ -15,5 +15,6 @@ Short recipes for common tasks. Each one assumes Titrate is installed; if not, s
 - [Use the dashboard](use-the-dashboard.md): see your sessions, decide who gets a file, and change settings in one window
 - [Work in several sessions](work-in-several-sessions.md): see who is working where, claim files and leave notes
 - [Keep heavy commands from overloading your machine](protect-your-machine.md): hold builds and tests back until there is room
+- [Troubleshooting](troubleshooting.md): fix missing hints, tools that do not appear and notes that are not found
 - [Uninstall](uninstall.md): remove Titrate and keep or delete your data
 - [Report a wrong skill](report-a-wrong-skill.md): turn a misfire into a test case

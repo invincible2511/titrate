@@ -7,9 +7,11 @@ description: "Free, local tool that gives Claude Code, Cursor, VS Code and any M
 
 ## How it works
 
-Most skill collections hand your AI tool a list of every skill at the start of every session. With 120 skills that costs about 13,500 tokens before you type a word, and it grows with every skill added.
+Most skill collections hand your AI tool a list of every skill at the start of every session. With 120 skills, listed in full, that is about 13,500 tokens before you type a word. Some tools shorten the list to save room, and then the skills they cut are hard to find.
 
 Titrate keeps that list out of the context. Its router, Burette, reads each request on your computer and names a skill only when one clearly fits. On 343 requests kept aside for testing, 96.7% of its hints named the right skill; on a harder set it is about nine in ten. [How accuracy is measured](concepts/accuracy.md)
+
+See it [in one picture](concepts/how-it-works.md), or read [when you do not need Titrate](comparison.md).
 
 ## What you get
 
@@ -26,7 +28,7 @@ titrate                              # guided setup: pick skills, connect your A
 titrate doctor                       # see token costs and what is connected
 ```
 
-No Python or uv yet? [Get started](get-started.md) has a one-line installer for each system.
+No Python or uv yet? [Get started](get-started.md) has a one-line installer for each system. Then try the [five minute tutorial](tutorial.md), or look through the [questions](faq.md).
 
 ## The name
 

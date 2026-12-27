@@ -11,12 +11,14 @@ titrate doctor
 ```
 
 ```text
-Titrate 0.4.0: 100 skills in ~/...
+Titrate {{ version }}: 120 skills in ~/...
 
 Token cost
-  list every skill up front    ~11,487 tokens
+  list every skill up front    ~13,514 tokens
   router hook (standing)       ~0 tokens
   router hook (per hint)       ~40 tokens
+  compaction hook (each)       ~205 tokens
+  agents, all (standing)       ~1,435 tokens
   MCP tools (standing)         ~292 tokens
 
 AI tools found
@@ -26,7 +28,8 @@ AI tools found
 Titrate connected
   Claude Code hook
 
-Router cache: 195 KB in ~/...
+Memory: off (turn it on with: titrate memory on)
+Router cache: 269 KB in ~/...
 ```
 
 It only reads; it never changes anything. Token figures are estimates at about four characters per token.

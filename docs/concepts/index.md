@@ -6,6 +6,7 @@ description: "How Titrate works and why it is built this way: local skill routin
 
 How Titrate works and why it is built this way.
 
+- [How Titrate works](how-it-works.md): from your request to a skill, in one picture
 - [How Burette picks a skill](how-burette-works.md): local routing with no model call
 - [How accuracy is measured](accuracy.md): trigger cases, a held-out set, and the numbers
 - [Token costs](tokens.md): what each way of using skills costs, and why Titrate stays lean

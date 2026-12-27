@@ -17,7 +17,10 @@ export default {
 	],
 	sidebar: [
 		{ label: 'Get started', slug: 'get-started' },
+		{ label: 'Tutorial', slug: 'tutorial' },
 		{ label: 'Download', slug: 'download' },
+		{ label: 'How it compares', slug: 'comparison' },
+		{ label: 'Questions', slug: 'faq' },
 		{
 			label: 'How-to guides',
 			items: [
@@ -34,6 +37,7 @@ export default {
 				{ label: 'Use the dashboard', slug: 'how-to/use-the-dashboard' },
 				{ label: 'Work in several sessions', slug: 'how-to/work-in-several-sessions' },
 				{ label: 'Keep heavy commands in check', slug: 'how-to/protect-your-machine' },
+				{ label: 'Troubleshooting', slug: 'how-to/troubleshooting' },
 				{ label: 'Uninstall', slug: 'how-to/uninstall' },
 				{ label: 'Report a wrong skill', slug: 'how-to/report-a-wrong-skill' },
 			],
@@ -52,6 +56,7 @@ export default {
 			label: 'Concepts',
 			items: [
 				{ label: 'Overview', slug: 'concepts' },
+				{ label: 'How Titrate works', slug: 'concepts/how-it-works' },
 				{ label: 'How Burette picks a skill', slug: 'concepts/how-burette-works' },
 				{ label: 'How accuracy is measured', slug: 'concepts/accuracy' },
 				{ label: 'Token costs', slug: 'concepts/tokens' },

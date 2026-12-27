@@ -15,7 +15,7 @@ Most skill collections list every skill in your AI tool's context at the start o
 
 | | Standing cost per session (120 skills) |
 |---|---|
-| Listing every skill up front | about 13,500 tokens |
+| Listing every skill up front, in full | about 13,500 tokens |
 | Titrate's router hook (Claude Code) | 0, plus about 40 per hint |
 | Titrate's MCP tools (any MCP client) | about 300 |
 

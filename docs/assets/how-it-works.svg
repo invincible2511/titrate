@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 500" role="img" aria-labelledby="t" font-family="'Atkinson Hyperlegible Next','Segoe UI',system-ui,sans-serif" font-size="18">
+<title id="t">A request goes to Titrate. If a skill fits, one line is added; if not, nothing is.</title>
+<style>
+.bg{fill:#f8f9fb}.box{fill:#fff;stroke:#ccd2de}.t{fill:#1f2430;font-weight:700}.s{fill:#566074;font-size:16px}.l{stroke:#7c869a;stroke-width:2;fill:none}.h{fill:#7c869a}.on{fill:#e4e9fa;stroke:#3450bd}.home{fill:none;stroke:#7c869a;stroke-dasharray:5 5}
+@media (prefers-color-scheme:dark){.bg{fill:#191c23}.box{fill:#20242c;stroke:#363c48}.t{fill:#eef0f5}.s{fill:#a3aaba}.l{stroke:#6d7585}.h{fill:#6d7585}.on{fill:#2b3450;stroke:#a9b9ee}.home{stroke:#6d7585}}
+</style>
+<rect class="bg" width="560" height="500" rx="14"/>
+<rect class="box" x="110" y="24" width="340" height="66" rx="10"/>
+<text class="t" x="280" y="52" text-anchor="middle">You ask</text><text class="s" x="280" y="76" text-anchor="middle">"plan my week, I have too many tasks"</text>
+<path class="l" d="M280 90v52"/><path class="h" d="m273 140 7 11 7-11z"/>
+<rect class="home" x="24" y="112" width="512" height="222" rx="12"/>
+<text class="s" x="40" y="138">On your computer</text>
+<rect class="box" x="130" y="152" width="300" height="66" rx="10"/>
+<text class="t" x="280" y="180" text-anchor="middle">Titrate compares it with 120 skills</text><text class="s" x="280" y="204" text-anchor="middle">no AI model, nothing sent</text>
+<path class="l" d="M220 218v24H160v14"/><path class="h" d="m153 254 7 11 7-11z"/><path class="l" d="M340 218v24h60v14"/><path class="h" d="m393 254 7 11 7-11z"/>
+<rect class="on" x="44" y="266" width="232" height="54" rx="10" stroke-width="1.5"/><text class="t" x="160" y="289" text-anchor="middle">One skill fits</text><text class="s" x="160" y="310" text-anchor="middle">adds one line, about 40 tokens</text>
+<rect class="box" x="292" y="266" width="224" height="54" rx="10"/><text class="t" x="404" y="289" text-anchor="middle">Nothing fits</text><text class="s" x="404" y="310" text-anchor="middle">adds nothing, 0 tokens</text>
+<path class="l" d="M160 320v46"/><path class="h" d="m153 364 7 11 7-11z"/><path class="l" d="M404 320v46"/><path class="h" d="m397 364 7 11 7-11z"/>
+<rect class="box" x="44" y="376" width="472" height="100" rx="10"/><text class="t" x="280" y="402" text-anchor="middle">Your AI tool answers</text>
+<text class="s" x="160" y="430" text-anchor="middle">opens the skill if it applies</text><text class="s" x="160" y="452" text-anchor="middle">(about 1,900 tokens)</text><text class="s" x="404" y="430" text-anchor="middle">as it always does</text>
+</svg>

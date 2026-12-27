@@ -133,6 +133,8 @@ It shows the token cost of each way of using Titrate, the AI tools it found, and
 
 ## Next steps
 
+- [Your first session](tutorial.md): a five minute tutorial
 - [Connect Claude Code](how-to/connect-claude-code.md) in detail
 - [Connect Cursor, VS Code, OpenCode and other MCP tools](how-to/connect-mcp-tools.md)
 - [Route only the skills for your work](how-to/choose-packs.md)
+- [Troubleshooting](how-to/troubleshooting.md), if something does not work

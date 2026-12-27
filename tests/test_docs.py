@@ -35,7 +35,9 @@ def test_pages_give_the_real_number_of_skills():
 
     count = len(discover())
     top = ROOT / "web" / "src" / "home" / "Top.astro"
-    for page in (ROOT / "README.md", ROOT / "docs" / "index.md", ROOT / "docs" / "concepts" / "tokens.md", top):
+    docs = ROOT / "docs"
+    for page in (ROOT / "README.md", docs / "index.md", docs / "concepts" / "tokens.md", docs / "comparison.md",
+                 docs / "how-to" / "check-costs.md", docs / "assets" / "how-it-works.svg", top):
         said = {int(n) for n in re.findall(r"\b(\d+) (?:tested )?skills\b", page.read_text(encoding="utf-8"))}
         assert said == {count}, f"{page.name} says {sorted(said)} skills; the library has {count}"
 
