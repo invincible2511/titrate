@@ -4,6 +4,10 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Changed
+
+- The website no longer asks GitHub for the number of stars, and the [privacy policy](https://invincible2511.github.io/titrate/project/privacy-policy/) says so.
+
 ## [0.8.0] - 2026-12-27
 
 ### Added

@@ -1,50 +1,14 @@
 ---
-/** "Star on GitHub" with the live number of stars. Without an answer from GitHub it is a plain link. */
+/** "Star on GitHub", a plain link to the repository. */
 import site from '../../site.mjs';
 ---
 
-<a class="star" href={`https://github.com/${site.repo}`} data-repo={site.repo}>
+<a class="star" href={`https://github.com/${site.repo}`}>
 	<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"></path></svg>
-	<span class="words">Star <span class="long">on GitHub</span></span><span class="count" hidden></span>
+	<span class="words">Star <span class="long">on GitHub</span></span>
 </a>
-
-<script>
-	const links = document.querySelectorAll<HTMLAnchorElement>('.star[data-repo]');
-	const repo = links[0]?.dataset.repo;
-	const key = `stars:${repo}`;
-
-	async function stars(): Promise<number> {
-		try {
-			const kept = JSON.parse(localStorage.getItem(key) ?? 'null');
-			if (kept && Date.now() - kept.at < 3_600_000) return kept.count;
-		} catch {}
-		const answer = await fetch(`https://api.github.com/repos/${repo}`);
-		if (!answer.ok) return 0;
-		const count = Number((await answer.json()).stargazers_count) || 0;
-		try {
-			localStorage.setItem(key, JSON.stringify({ at: Date.now(), count }));
-		} catch {}
-		return count;
-	}
-
-	if (repo)
-		stars()
-			.then((count) => {
-				if (!count) return;
-				const short = new Intl.NumberFormat('en', { notation: 'compact' }).format(count);
-				for (const link of links) {
-					const place = link.querySelector<HTMLElement>('.count')!;
-					place.textContent = short;
-					place.hidden = false;
-					link.setAttribute('aria-label', `Star on GitHub, ${count} so far`);
-				}
-			})
-			.catch(() => {});
-</script>
 
 <style>
 	.star { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.25rem; padding: 0.3rem 0.75rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.5rem; color: var(--sl-color-white); font-size: 0.9rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 	.star:hover { background: var(--sl-color-gray-6); }
-	.count { padding-inline-start: 0.5rem; border-inline-start: 1px solid var(--sl-color-gray-5); font-variant-numeric: tabular-nums; }
-	[hidden] { display: none; }
 </style>
