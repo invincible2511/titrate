@@ -15,7 +15,7 @@ description: "Every setting in titrate.toml, where Titrate keeps its files on Wi
 | Linux | `~/.config/titrate/titrate.toml` (or `$XDG_CONFIG_HOME/titrate`) |
 
 ```toml
-# Titrate settings. Read by the router hook and the MCP server.
+# Titrate settings. Read by the hooks and the MCP server.
 
 packs = ["teacher", "student"]
 hook = true

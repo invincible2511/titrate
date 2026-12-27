@@ -22,13 +22,13 @@ uv tool install --upgrade "titrate-ai[mcp]"
 if ($LASTEXITCODE -ne 0) { throw "uv could not install titrate-ai" }
 
 # uv writes UTF-8, and a user name may hold letters the console's own code page does not have.
-$encoding = [Console]::OutputEncoding
+$encoding = $null
 try {
+    $encoding = [Console]::OutputEncoding
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-    $bin = (uv tool dir --bin).Trim()
-} finally {
-    [Console]::OutputEncoding = $encoding
-}
+} catch { }   # there is no console, as in a remote session
+$bin = (uv tool dir --bin).Trim()
+if ($encoding) { try { [Console]::OutputEncoding = $encoding } catch { } }
 if (-not ($originalPath -split ";" | Where-Object { $_.TrimEnd("\") -eq $bin.TrimEnd("\") })) {
     Write-Host "Tip: run 'uv tool update-shell' and open a new terminal so the titrate command is found."
 }

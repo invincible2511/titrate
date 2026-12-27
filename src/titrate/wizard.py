@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import config
 from . import install as installer
 from .agents import discover as discover_agents
 from .agents import listing_tokens as agent_tokens
@@ -104,12 +105,17 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     skills_cost = mcp_tokens() or 300
     connect.append((f"MCP server for your MCP tools (about {skills_cost} tokens per session)", "mcp", True))
     own = installer.second_brain_connections(home)
-    if own:   # its notes and tools would come twice
+    table = config.load_settings().get("memory")
+    enabled = table.get("enabled") if isinstance(table, dict) else None
+    if own and enabled:
+        out(installer.TWICE.format(", ".join(own)))
+        out("")
+    elif own:   # its notes and tools would come twice
         out(f"Titrate Second Brain already keeps your notes here ({', '.join(own)}), so Titrate leaves memory to it.")
         out("")
     else:
         connect.append((f"Memory: your own notes, found again by all your AI tools and kept on this computer (about "
-                        f"{(mcp_tokens(memory=True) or 970) - skills_cost} tokens per session, through the MCP server)", "memory", True))
+                        f"{(mcp_tokens(memory=True) or 970) - skills_cost} tokens per session, through the MCP server)", "memory", enabled is not False))
     chosen = ask.checkbox("How should Titrate connect?", connect)
     memory = "memory" in chosen
     hook, mcp = "hook" in chosen, "mcp" in chosen or memory

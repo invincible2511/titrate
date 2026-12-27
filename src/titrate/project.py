@@ -9,24 +9,20 @@ from __future__ import annotations
 
 import os
 import re
-import stat
 import tomllib
 from pathlib import Path
 
-from second_brain.project import (  # noqa: F401  (notes_folder, read_notes and trusted are taken from here)
-    ABOVE_HOME,
-    AT_ROOT,
+from second_brain.project import (  # noqa: F401  (all but parse, _memory and the sizes are taken from here by others)
     MAX_BYTES,
     MAX_IDS,
-    PAST_MOUNT,
     ProjectError,
-    _home,
     _memory,
     _same_file,
-    _verdict,
+    find_project,
     notes_folder,
     parse,
     read_notes,
+    skipped_projects,
     trusted,
 )
 
@@ -45,50 +41,6 @@ BODY = ("## Skills\n\nThis project uses Titrate skills. When a task may match on
         " questions.\n")
 MDC = "---\ndescription: Find a Titrate skill before starting a task that may match one\nalwaysApply: true\n---\n" + BODY
 HEADER = "# Titrate project setup, shared by everyone who works here. Apply it with: titrate sync\n"
-
-
-def _walk(start: Path, report: bool) -> tuple[Path | None, list[tuple[Path, str]]]:
-    """(the project file, the files passed over on the way to it, each with why). With report the walk goes on past
-    where it stops, to name files someone may have planted there; without, it reads nothing above. One stat per
-    folder; the slower checks run only for a file found."""
-    try:
-        start, home = start.resolve(), _home(str(Path.home()))
-    except (OSError, RuntimeError):
-        return None, []
-    own, skipped, above = settings_path(), [], False
-    for folder in (start, *start.parents):
-        root = folder.parent == folder
-        if (root or above) and not report:
-            break
-        path = folder / PROJECT_FILE
-        try:
-            st = os.stat(path)
-        except (OSError, ValueError):
-            st = None
-        if st and stat.S_ISREG(st.st_mode) and not _same_file(path, own):
-            why = AT_ROOT if root else ABOVE_HOME if above else _verdict(start, folder, path, st)
-            if why is None:
-                return path, skipped
-            skipped.append((path, why))
-            if why == PAST_MOUNT and not report:
-                break   # every folder further up is past it too
-        above = above or folder == home
-    return None, skipped
-
-
-def find_project(start: Path) -> Path | None:
-    """The nearest titrate.toml at or above start that is not the user's own settings file. Anyone may create files
-    in a shared folder above a project (C:\\, /tmp, a network mount), so, as for a .git folder, the walk stops at
-    the home folder (whose own file applies), and never uses a file at a drive, file system or share root or past a
-    mount point (one at the mount point itself applies). A file counts only when this user owns it and its folder,
-    or it is in a folder the user's own settings list in trusted_projects."""
-    return _walk(start, report=False)[0]
-
-
-def skipped_projects(start: Path) -> list[tuple[Path, str]]:
-    """The titrate.toml files find_project passes over from start, nearest first, each with why. For people only:
-    it also looks above where find_project stops."""
-    return _walk(start, report=True)[1]
 
 
 def _ids(values: list, known) -> tuple[list[str], list[str]]:

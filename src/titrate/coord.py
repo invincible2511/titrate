@@ -246,8 +246,10 @@ def _relative(root: Path, key: str, path: str) -> str:
     candidate = _local(Path(path))
     if not candidate.is_absolute():
         candidate = root / candidate
-    candidate = candidate.resolve()
     base = root.resolve()
+    if router.network_path(candidate) and not candidate.is_relative_to(root):   # only looking there can send a sign-in
+        raise CoordError(f"{path} is outside the project {base}; use a path inside it")
+    candidate = candidate.resolve()
     if candidate == base or not candidate.is_relative_to(base):
         raise CoordError(f"{path} is outside the project {base}; use a path inside it")
     rel = candidate.relative_to(base).as_posix()

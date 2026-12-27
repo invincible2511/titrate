@@ -9,9 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from second_brain import namespaces, review
+from second_brain import namespaces, review, team
 
-from titrate import doctor, hooks, install, project, router
+from titrate import config, coord, doctor, hooks, install, ladder, project, router
 
 WIN = os.name == "nt"
 windows = pytest.mark.skipif(not WIN, reason="only Windows looks there")
@@ -63,9 +63,32 @@ def test_a_path_on_another_computer_is_refused(monkeypatch):
     server = build_server(memory=memory, coord=True)
     for name, args in (("memory_search", {"query": "x"}), ("memory_get", {"id": "x"}), ("memory_recent", {}), ("memory_status", {}),
                        ("memory_write", {"title": "x", "body": "x"}), ("coord_join", {})):
-        for path in (r"\\evil\share\x", "//evil/share/x", r"\\?\UNC\evil\share"):
+        for path in (r"\\evil\share\x", "//evil/share/x", r"\\?\UNC\evil\share", r"\??\UNC\evil\share"):
             with pytest.raises(Exception, match="on another computer"):
                 asyncio.run(server.call_tool(name, {**args, "project_dir": path}))
+
+
+@windows
+def test_files_named_by_an_ai_tool_are_not_looked_for_on_another_computer(tmp_path, monkeypatch):
+    real = Path.resolve
+    monkeypatch.setattr(Path, "resolve", lambda p, *a: pytest.fail(f"asked {p}") if router.network_path(p) else real(p, *a))
+    for name in ("//evil/share/x", r"\\?\UNC\evil\share\x"):
+        with pytest.raises(coord.CoordError, match="outside the project"):
+            coord._relative(tmp_path, coord.project_key(tmp_path), name)
+        with pytest.raises(ladder.LadderError, match="outside the working folder"):
+            ladder.shareable(name, tmp_path)
+
+
+def test_memory_and_doctor_read_the_same_project_file(tmp_path):
+    (tmp_path / "titrate.toml").write_text('[memory]\nnotes = "docs/notes"\n', encoding="utf-8")
+    (tmp_path / "second-brain.toml").write_text('[memory]\nnotes = "docs/hidden"\n', encoding="utf-8")
+    assert team.find(tmp_path).rel == "docs/notes" == doctor.project_report(tmp_path)["notes"]["folder"]
+
+
+@pytest.mark.skipif(WIN, reason="Windows has no file modes")
+def test_a_settings_file_made_by_a_command_is_private():
+    config.change("coord", "enabled", True)
+    assert config.settings_path().stat().st_mode & 0o077 == 0
 
 
 def test_a_project_file_made_to_be_slow_is_not_parsed(tmp_path):

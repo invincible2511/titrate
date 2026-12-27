@@ -186,6 +186,12 @@ def printable(text: str) -> str:
     return "".join(c if c.isprintable() or c == "\n" else " " for c in text)
 
 
+def is_titrate(command) -> bool:
+    """A command of Titrate's own, under any name `titrate install --exe` was given; the second brain connects itself."""
+    name = Path(str(command)).stem.lower()
+    return name.startswith("titrate") and not name.startswith("titrate-second-brain")
+
+
 def write_atomic(path: Path, text: str, newline: str | None = None, private: bool = False) -> None:
     """Write via a temporary file and a rename, so a concurrent reader never sees half a file.
 

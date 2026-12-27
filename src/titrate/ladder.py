@@ -146,11 +146,16 @@ def _count(prompt: int, completion: int, file_chars: int) -> None:
 def shareable(name: str, folder: Path) -> Path:
     """The file an AI tool asked to hand over, if it may be: a regular file inside folder, with no hidden or
     secret-looking part in its path. Raises LadderError otherwise."""
+    from .router import network_path
+
     base = folder.resolve()
     if base.parent == base or base == Path.home().resolve():
         raise LadderError(f"the working folder is {base}, too wide to send files from; run titrate chore yourself")
     path = Path(name)
-    path = (path if path.is_absolute() else folder / path).resolve()
+    path = path if path.is_absolute() else folder / path
+    if network_path(path) and not path.is_relative_to(folder):   # only looking there can send a sign-in
+        raise LadderError(f"{name} is outside the working folder, so it is not sent")
+    path = path.resolve()
     if any(path.is_relative_to(d) for d in SYSTEM_DIRS) or not path.is_relative_to(base):
         raise LadderError(f"{name} is outside the working folder, so it is not sent")
     for part in path.relative_to(base).parts:

@@ -18,7 +18,7 @@ def saved() -> dict:
 
 def test_flat_settings_render_exactly_as_before():
     text = config.render_settings({"packs": ["teacher"], "hook": True, "mcp": False})
-    assert text == ('# Titrate settings. Read by the recall hook and the MCP server.\n\n'
+    assert text == ('# Titrate settings. Read by the hooks and the MCP server.\n\n'
                     'packs = ["teacher"]\nhook = true\nmcp = false\n')
 
 
@@ -37,7 +37,7 @@ def test_memory_tables_round_trip_and_leave_other_settings_alone():
         "mcp": False,
     }
     text = config.render_settings(data)
-    assert text.startswith('# Titrate settings. Read by the recall hook and the MCP server.\n\n'
+    assert text.startswith('# Titrate settings. Read by the hooks and the MCP server.\n\n'
                            'packs = ["software-developer"]\nhook = true\nmcp = false\n\n[memory]\n')
     assert '[memory.projects."github.com/o/r"]' in text and "[memory.projects.empty]" in text
     assert tomllib.loads(text) == data

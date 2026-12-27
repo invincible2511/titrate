@@ -39,7 +39,7 @@ def change(table: str, key: str, value: bool | int) -> None:
     try:
         text = set_flag(path.read_bytes().decode("utf-8") if path.exists() else None, table, key, value)
         path.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(path, text, newline="")
+        write_atomic(path, text, newline="", private=True)
     except (ValueError, OSError) as exc:
         raise SettingsError(str(exc)) from exc
 

@@ -17,8 +17,6 @@ titrate install
 
 Titrate adds a `titrate` server entry for each supported tool it finds on your machine. It never creates settings for tools you do not have. It never rewrites a settings file that has comments in it, or a `titrate` entry it did not write; for a file with comments it prints the exact entry to paste instead.
 
-MCP entries need the optional MCP extra. If Titrate was installed without it, `titrate install` skips them and says so.
-
 ## Settings for each tool
 
 If you set things up by hand, or `titrate install` asked you to paste an entry, use the shape for your tool. Replace `titrate` with the full path from `which titrate` (macOS, Linux) or `where titrate` (Windows) if the tool cannot find the command.

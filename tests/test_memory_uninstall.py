@@ -39,6 +39,13 @@ def test_delete_notes_also_deletes_the_default_memory_folder(default_notes):
     assert f"Deleted your 2 notes in {display_path(default_notes.resolve())}" in report
 
 
+def test_forgotten_notes_are_counted_before_they_are_deleted(default_notes):
+    gone = default_notes / "trash" / "1" / "old.md"
+    gone.parent.mkdir(parents=True)
+    gone.write_text("# Old\n", encoding="utf-8")
+    assert any(line.startswith("Deleted your 3 notes") for line in install.uninstall(delete_data=True, delete_notes=True))
+
+
 def test_notes_outside_titrates_folder_are_never_deleted(tmp_path):
     custom = notes_in(tmp_path / "my-notes", 3)
     config.save_settings({"memory": {"enabled": True, "data_dir": str(custom)}})

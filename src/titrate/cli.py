@@ -385,7 +385,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
-    from .install import memory_folders, uninstall
+    from second_brain.connect import memory_folders
+
+    from .install import uninstall
     from .router import display_path
 
     delete, notes = args.delete_data, args.delete_notes

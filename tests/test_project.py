@@ -110,8 +110,8 @@ OTHER = "owned by another user" + checks.TRUST_HINT
 
 
 def test_a_file_at_a_drive_root_is_never_looked_at(repo, monkeypatch):
-    looked, real = [], os.stat
-    monkeypatch.setattr(project.os, "stat", lambda p, *a, **k: looked.append(Path(p)) or real(p, *a, **k))
+    looked, real = [], os.lstat
+    monkeypatch.setattr(project.os, "lstat", lambda p, *a, **k: looked.append(Path(p)) or real(p, *a, **k))
     assert project.find_project(repo) is None
     files = [p for p in looked if p.name == project.PROJECT_FILE]
     assert files and all(p.parent.parent != p.parent for p in files)   # never <root>/titrate.toml
@@ -130,13 +130,13 @@ def test_a_file_past_a_mount_point_is_ignored_and_named(volume, monkeypatch, cap
     above = volume.parent / "titrate.toml"
     write(above, 'packs = ["teacher"]\n[memory]\nnotes = "notes"\n')
     assert project.find_project(volume / "proj") is None and project.effective_packs(volume / "proj") is None
-    assert project.skipped_projects(volume / "proj")[0] == (above, project.PAST_MOUNT)
+    assert project.skipped_projects(volume / "proj")[0] == (above, checks.PAST_MOUNT)
     monkeypatch.chdir(volume / "proj")
     assert cli.main(["sync"]) == 1
-    assert f"titrate: not using {above}: {project.PAST_MOUNT}" in capsys.readouterr().err
+    assert f"titrate: not using {above}: {checks.PAST_MOUNT}" in capsys.readouterr().err
     data = doctor.report(start=volume / "proj")
     assert "project" not in data
-    assert f"Not using {above}: {project.PAST_MOUNT}" in doctor.render(data)
+    assert f"Not using {above}: {checks.PAST_MOUNT}" in doctor.render(data)
 
 
 def test_a_repo_that_is_itself_a_mount_point_keeps_its_file(volume):
@@ -166,7 +166,7 @@ def test_the_home_folders_own_file_applies_but_none_above_it():
     (home / "proj" / "app").mkdir(parents=True)
     write(home.parent / "titrate.toml", 'packs = ["student"]\n')
     assert project.find_project(home / "proj") is None
-    assert project.skipped_projects(home / "proj")[0] == (home.parent / "titrate.toml", project.ABOVE_HOME)
+    assert project.skipped_projects(home / "proj")[0] == (home.parent / "titrate.toml", checks.ABOVE_HOME)
     write(home / "titrate.toml", 'packs = ["teacher"]\n')
     assert project.find_project(home / "proj" / "app") == home / "titrate.toml"
     assert project.effective_packs(home / "proj") == ["teacher"]
@@ -640,3 +640,10 @@ def test_doctor_reports_an_unreadable_project_file(repo):
 
 def test_doctor_without_a_project_has_no_project_section(repo):
     assert "project" not in doctor.report(start=repo)
+
+
+def test_a_project_file_that_is_a_link_is_passed_over_and_named(repo, tmp_path):
+    write(tmp_path / "elsewhere.toml", 'packs = ["teacher"]\n')
+    symlink(tmp_path / "elsewhere.toml", repo / "titrate.toml")
+    assert project.find_project(repo) is None and project.effective_packs(repo) is None
+    assert project.skipped_projects(repo)[0] == (repo / "titrate.toml", checks.LINKED)

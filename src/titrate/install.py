@@ -18,7 +18,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import time
 import tomllib
 from pathlib import Path
@@ -27,7 +26,7 @@ from second_brain.connect import claude_state
 
 from . import config
 from .doctor import app_config_dir
-from .router import which, write_atomic
+from .router import is_titrate, which, write_atomic
 
 HOOK_ARGS = ["hook", "claude-code"]
 HOOK_TIMEOUT = 10   # seconds; the router answers in well under one
@@ -63,7 +62,6 @@ FEATURES = {
     "gate": (tuple(h for h in CLAUDE_HOOKS if h.endswith(":gate")),
              "hold heavy commands back while this machine is short of memory or busy with others"),
 }
-COMMANDS = {"titrate", "titrate-ai"}   # not every name with titrate in front: titrate-second-brain connects itself
 INSTALL_COMMAND = "uv tool install titrate-ai"
 KEPT = "kept, because it changed after Titrate added it"
 DONE = {"removed", "nothing to remove", "file is gone", KEPT}
@@ -161,12 +159,8 @@ def _write_json(path: Path, data: dict) -> None:
     write_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
-def _is_ours(command) -> bool:
-    return Path(str(command)).stem.lower() in COMMANDS
-
-
 def _is_our_hook(handler, event: str = PROMPT) -> bool:
-    return isinstance(handler, dict) and handler.get("args") == CLAUDE_HOOKS[event][1] and _is_ours(handler.get("command", ""))
+    return isinstance(handler, dict) and handler.get("args") == CLAUDE_HOOKS[event][1] and is_titrate(handler.get("command", ""))
 
 
 def _event(hook: str) -> str:
@@ -203,6 +197,15 @@ def add_claude_hook(home: Path, exe: str, event: str = PROMPT) -> dict:
         groups.append({**({"matcher": matcher} if matcher else {}), "hooks": [handler]})
     _write_json(path, data)
     return {**record, "status": "added", "backup": backup}
+
+
+def _moved_hooks(home: Path, exe: str) -> list[str]:
+    """The Claude Code hooks Titrate added earlier for a command that is somewhere else now."""
+    hooks = (_read_json(claude_dir(home) / "settings.json")[0] or {}).get("hooks")
+    if not isinstance(hooks, dict):
+        return []
+    return [event for event in CLAUDE_HOOKS for g in _event_groups({"hooks": hooks}, _event(event)) or []
+            for h in g.get("hooks", []) if _is_our_hook(h, event) and h["command"] != exe]
 
 
 def remove_claude_hook(path: Path, event: str = PROMPT) -> str:
@@ -256,7 +259,7 @@ def _is_our_entry(entry) -> bool:
         return False
     command = entry.get("command")
     parts = command if isinstance(command, list) else [command, *(entry.get("args") or [])]
-    return bool(parts) and _is_ours(parts[0]) and list(parts[1:]) == ["mcp"]
+    return bool(parts) and is_titrate(parts[0]) and list(parts[1:]) == ["mcp"]
 
 
 def add_json_mcp(target: dict) -> dict:
@@ -329,19 +332,30 @@ def claude_mcp(action: str, exe: str = "") -> dict:
         if action == "remove":   # without the claude command, its entry is unused; nothing left for Titrate to do
             return {**record, "status": "nothing to remove"}
         return {**record, "status": "skipped", "reason": "the claude command is not on PATH"}
-    if action == "add":
-        data, _ = _read_json(claude_state(Path.home()))
-        entry = (_container(data or {}, ["mcpServers"], create=False) or {}).get("titrate")
-        if _is_our_entry(entry):
-            if entry["command"] == exe:
-                return {**record, "status": "already there"}
-            gone = claude_mcp("remove")   # the command moved, and the CLI refuses to replace an entry
-            if gone["status"] not in DONE:
-                return gone
-        cmd = [claude, "mcp", "add", "--transport", "stdio", "--scope", "user", "titrate", "--", exe, "mcp"]
-    else:
-        cmd = [claude, "mcp", "remove", "titrate", "--scope", "user"]
-    return _run_mcp_cli(record, action, cmd)
+    if action == "remove":
+        return _run_mcp_cli(record, action, [claude, "mcp", "remove", "titrate", "--scope", "user"])
+
+    def add(command: str) -> dict:
+        return _run_mcp_cli(record, "add", [claude, "mcp", "add", "--transport", "stdio", "--scope", "user", "titrate", "--",
+                                            command, "mcp"])
+
+    state = claude_state(Path.home())
+    entry = (_container(_read_json(state)[0] or {}, ["mcpServers"], create=False) or {}).get("titrate")
+    if not _is_our_entry(entry):
+        return add(exe)
+    if entry["command"] == exe:
+        return {**record, "status": "already there"}
+    # The command moved, and the CLI refuses to replace an entry.
+    if any(value for key, value in entry.items() if key not in ("type", "command", "args")):
+        return {**record, "status": "skipped",
+                "reason": f"its entry has settings of your own; change its command to {exe} yourself, in {state}"}
+    gone = claude_mcp("remove")
+    if gone["status"] not in DONE:
+        return gone
+    added = add(exe)
+    if added["status"] != "added":
+        add(entry["command"])   # the old entry is better than none
+    return added
 
 
 def _codex_servers(path: Path) -> dict | None:
@@ -528,12 +542,20 @@ def install(home: Path, exe: str, hook: bool, mcp: bool, packs: list[str] | str 
             if not isinstance(table, dict):
                 raise config.SettingsError(f"{name} in your settings must be a table: [{name}]")
             settings[name] = {**table, "enabled": True}
+    if memory:
+        from second_brain.settings import load
+
+        try:
+            load(settings)
+        except Exception as exc:
+            raise config.SettingsError(f"memory cannot start with your settings: {exc}") from exc
     config.render_settings(settings)   # raises SettingsError now, before any tool's settings are touched
     steps = []
-    if hook and claude_dir(home).exists():
-        steps.append(("Claude Code", lambda: add_claude_hook(home, exe)))
     if claude_dir(home).exists():
-        steps += [("Claude Code", lambda h=h: add_claude_hook(home, exe, h)) for f in features for h in FEATURES[f][0]]
+        events = [PROMPT] * hook + [h for f in features for h in FEATURES[f][0]]
+        if hook or mcp or features:   # otherwise exe is not a command to rely on
+            events += _moved_hooks(home, exe)
+        steps += [("Claude Code", lambda h=h: add_claude_hook(home, exe, h)) for h in dict.fromkeys(events)]
     steps += [(tool, lambda t=tool, d=folder, a=agent: add_agent(t, d, a))
               for tool, folder in agent_targets(home) for agent in agents or []]
     steps += mcp_steps(home, exe) if mcp else []
@@ -611,41 +633,10 @@ TWICE = ("Titrate Second Brain is connected here on its own too ({}), so notes a
          "`titrate memory off`, or `second-brain uninstall --keep-data`.")
 
 
-def memory_folders() -> list[tuple[Path, int, bool]]:
-    """Existing folders that hold memory notes: (folder, how many notes, inside Titrate's own folder)."""
-    from second_brain.settings import default_data_dir, load
-
-    try:
-        folders = [load(config.load_settings()).data_dir]
-    except Exception:   # unreadable memory settings must never stop an uninstall
-        folders = []
-    default = default_data_dir().resolve()
-    folders += [default] if default not in folders else []
-    own = config.config_dir().resolve()
-    found = []
-    for folder in folders:
-        if folder.is_dir():
-            try:
-                count = sum(1 for p in (folder / "notes").rglob("*.md") if not p.name.startswith("."))
-            except OSError:
-                count = 0
-            found.append((folder, count, folder.is_relative_to(own)))
-    return found
-
-
-def _remove_tree(folder: Path) -> list[str]:
-    """Delete a folder; the paths that could not be deleted."""
-    failed: list[str] = []
-
-    def record(_func, path, _exc) -> None:
-        failed.append(path)
-
-    shutil.rmtree(folder, **({"onexc": record} if sys.version_info >= (3, 12) else {"onerror": record}))
-    return failed
-
-
 def _delete_data(delete_notes: bool) -> list[str]:
     """Delete Titrate's own folder, except memory notes unless delete_notes. Notes outside it are never deleted."""
+    from second_brain.connect import _remove_tree, memory_folders
+
     from .router import display_path
 
     own = config.config_dir()

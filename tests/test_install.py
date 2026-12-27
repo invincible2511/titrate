@@ -475,7 +475,7 @@ def test_hooks_follow_the_command_when_it_moves(home):
     data = read(path)
     data["hooks"]["UserPromptSubmit"].append({"hooks": [other]})
     path.write_text(json.dumps(data), encoding="utf-8")
-    install.install(home, EXE, hook=True, mcp=False, packs=None, features=("coord",))
+    install.install(home, EXE, hook=True, mcp=False, packs=None)   # hooks not named again follow too
     commands = [h["command"] for groups in read(path)["hooks"].values() for g in groups for h in g["hooks"]]
     assert "/old/titrate" not in commands and commands.count(EXE) == 5 and other["command"] in commands
     again = install.install(home, EXE, hook=True, mcp=False, packs=None, features=("coord",))
@@ -491,6 +491,53 @@ def test_claude_codes_entry_follows_the_command_too(home, monkeypatch, command, 
     monkeypatch.setattr(install.subprocess, "run", lambda cmd, **kw: calls.append(cmd[2]) or subprocess.CompletedProcess(cmd, 0, "", ""))
     assert install.claude_mcp("add", EXE)["status"] == status
     assert calls == ran   # for an entry that is not Titrate's, the claude command itself says no
+
+
+def test_a_claude_code_entry_is_never_lost_or_stripped_when_the_command_moves(home, monkeypatch):
+    def saved(**more):
+        entry = {"type": "stdio", "command": "/old/titrate", "args": ["mcp"], "env": {}, **more}
+        (home / ".claude.json").write_text(json.dumps({"mcpServers": {"titrate": entry}}), encoding="utf-8")
+
+    def claude(cmd, **kw):
+        calls.append(cmd[2:3] + cmd[-2:-1])
+        return subprocess.CompletedProcess(cmd, int(EXE in cmd), "", "no room")
+
+    calls = []
+    monkeypatch.setattr(install, "which", lambda name: "/bin/claude")
+    monkeypatch.setattr(install.subprocess, "run", claude)
+    saved()
+    assert install.claude_mcp("add", EXE)["reason"] == "no room"
+    assert calls == [["remove", "--scope"], ["add", EXE], ["add", "/old/titrate"]]
+    calls.clear()
+    saved(env={"TITRATE_X": "1"})
+    assert "settings of your own" in install.claude_mcp("add", EXE)["reason"] and calls == []
+
+
+def test_a_command_with_another_name_is_connected_once_and_removed_again(home):
+    (home / ".claude").mkdir()
+    for _ in range(2):
+        assert cli.main(["install", "--exe", "/x/titrate-dev", "--yes", "--no-mcp", "--compact"]) == 0
+    hooks = read(home / ".claude" / "settings.json")["hooks"]
+    assert [len(g["hooks"]) for groups in hooks.values() for g in groups] == [1, 1]
+    assert cli.main(["uninstall", "--keep-data"]) == 0
+    assert not read(home / ".claude" / "settings.json").get("hooks")
+
+
+def test_saving_only_the_packs_leaves_the_hooks_alone(home):
+    (home / ".claude").mkdir()
+    install.install(home, EXE, hook=True, mcp=False, packs=None)
+    before = (home / ".claude" / "settings.json").read_bytes()
+    install.install(home, "titrate", hook=False, mcp=False, packs=["teacher"])
+    assert (home / ".claude" / "settings.json").read_bytes() == before
+
+
+def test_memory_settings_that_cannot_load_stop_the_install_before_it_changes_anything(home, capsys):
+    (home / ".claude").mkdir()
+    config.settings_path().parent.mkdir(parents=True, exist_ok=True)
+    config.settings_path().write_text("[memory]\ndata_dir = 5\n", encoding="utf-8")
+    assert cli.main(["install", "--exe", EXE, "--yes", "--memory"]) == 2
+    assert "memory cannot start with your settings" in capsys.readouterr().err
+    assert not (home / ".claude" / "settings.json").exists() and "enabled" not in config.settings_path().read_text(encoding="utf-8")
 
 
 def test_a_lasting_command_is_found_behind_a_temporary_one(tmp_path, monkeypatch):

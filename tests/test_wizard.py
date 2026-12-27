@@ -80,6 +80,13 @@ def test_unticking_memory_leaves_it_off(home):
     assert "memory" not in config.load_settings()
 
 
+def test_memory_turned_off_before_is_offered_unticked(home):
+    config.save_settings({"memory": {"enabled": False}})
+    ask = ScriptedAsker([wizard.ALL], ["mcp"], True)
+    assert wizard.run(ask, out=lambda _: None, home=home) == 0
+    assert ask.checked == ["mcp"] and config.load_settings()["memory"] == {"enabled": False}
+
+
 def test_memory_is_left_to_a_second_brain_connected_on_its_own(home):
     (home / ".cursor").mkdir()
     entry = {"mcpServers": {"second-brain": {"command": "/opt/second-brain", "args": ["mcp"]}}}
@@ -88,6 +95,10 @@ def test_memory_is_left_to_a_second_brain_connected_on_its_own(home):
     assert wizard.run(ask, out=lines.append, home=home) == 0
     assert ask.asked[1][2] == ["mcp"] and any("already keeps your notes here (Cursor MCP)" in line for line in lines)
     assert "second-brain" in json.loads((home / ".cursor" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+    config.save_settings({"memory": {"enabled": True}})   # both on
+    lines.clear()
+    assert wizard.run(ScriptedAsker([wizard.ALL], ["mcp"], True), out=lines.append, home=home) == 0
+    assert any("notes and tools come twice" in line for line in lines) and not any("leaves memory" in line for line in lines)
 
 
 def test_saying_no_changes_nothing(home):

@@ -16,7 +16,7 @@ from pathlib import Path
 from second_brain.doctor import MEMORY_SAMPLE, _team_line, memory_report, team_report
 from second_brain.doctor import render_memory as _render_memory
 
-from .router import cache_dir, display_path, printable, which
+from .router import cache_dir, display_path, is_titrate, printable, which
 from .skills import content_root, discover, terse_forms
 
 CHARS_PER_TOKEN = 4
@@ -128,7 +128,7 @@ def _command_runs(text: str, kind: str) -> bool:
     """A shell command string such as `titrate hook claude-code precompact` that runs this kind of hook."""
     words = [w.strip("\"',[]{}") for w in text.split()]   # also inside a JSON value
     for i in range(len(words) - 2):
-        if Path(words[i]).stem.lower().startswith("titrate") and words[i + 1:i + 3] == ["hook", "claude-code"]:
+        if is_titrate(words[i]) and words[i + 1:i + 3] == ["hook", "claude-code"]:
             event = words[i + 3:i + 4]
             return (event if event and event[0] in HOOK_EVENTS else []) == _hook_event(kind)
     return False
@@ -146,9 +146,8 @@ def _mentions_titrate(data, kind: str) -> bool:
     while stack:
         item = stack.pop()
         if isinstance(item, dict):
-            command = Path(str(item.get("command", ""))).stem.lower()
             args = ["hook", "claude-code", *_hook_event(kind)]
-            if kind.startswith("hook") and item.get("args") == args and command.startswith("titrate"):
+            if kind.startswith("hook") and item.get("args") == args and is_titrate(item.get("command", "")):
                 return True   # the exec form `titrate install` writes
             for key, value in item.items():
                 if kind == "mcp" and key in ("mcpServers", "servers") and isinstance(value, dict) and "titrate" in value:

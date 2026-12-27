@@ -18,9 +18,17 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 - The MCP server is part of every install. `titrate-ai[mcp]` keeps working and installs the same.
 - The Claude Code hook answers faster, and recall has half a second instead of 150 ms, so a busy computer drops fewer pointers.
 
+### Security
+
+- On Windows, claiming a file for coordination or handing one to your cheaper model no longer looks at a path on another computer, and a `.git` file that points to one is not followed unless its folder is in `trusted_projects`. Looking there could send your sign-in.
+- A project's `titrate.toml` that is a link is passed over, and `titrate doctor` says why.
+- On Linux and macOS, a settings file first made by a command such as `titrate coord on` is readable by you only.
+
 ### Fixed
 
-- `titrate install` updates the hooks and the Claude Code entry when the `titrate` command has moved, instead of leaving the old path.
+- `titrate install` updates every Titrate hook and the Claude Code entry when the `titrate` command has moved, instead of leaving the old path. If Claude Code refuses the new entry, the old one is put back.
+- `titrate doctor` no longer counts a hook of the second brain as Titrate's own.
+- Uninstall counts forgotten notes too when it says how many notes it would delete.
 - The setup finds an installed `titrate` when `uvx` or `npx` puts a temporary copy in front of it.
 - The Windows install script works for user names with letters outside the console's code page, and no longer waits for answers when nobody can give them.
 
