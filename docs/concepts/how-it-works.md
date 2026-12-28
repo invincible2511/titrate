@@ -16,7 +16,7 @@ An AI tool can only use what is in its context, and everything in its context co
 3. **One line is added, or none.** For a clear match, the line holds the skill's name, what it does and where it is. When no skill stands out, it may name up to three possible ones instead.
 4. **The AI decides.** It opens the skill if it applies, and only then is the full text read: about 1,900 tokens for a typical skill.
 
-Each skill is suggested at most once per session.
+Each skill gets one clear hint per session at most.
 
 ## In tools other than Claude Code
 

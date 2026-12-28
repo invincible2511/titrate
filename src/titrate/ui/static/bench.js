@@ -19,6 +19,7 @@ export function told(e) {
     case "pause": return "Paused sharing";
     case "resume": return "Resumed sharing";
     case "stop": return `Stopped ${e.name}`;
+    case "purge": return "Erased a session";
     default: return e.action;
   }
 }

@@ -147,7 +147,7 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     if hook:
         from .router import prepare
 
-        prepare()
+        prepare(exe)
     out("")
     out("Done. Check any time with: titrate doctor")
     return 0

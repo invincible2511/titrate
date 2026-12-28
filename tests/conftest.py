@@ -16,6 +16,14 @@ def isolated_user_folders(tmp_path_factory, monkeypatch):
         monkeypatch.setenv(var, str(base / "home"))
 
 
+@pytest.fixture(autouse=True)
+def no_index_at_setup(monkeypatch):
+    """Setup asks the installed command to build its index; in a test that could be this machine's own Titrate."""
+    from titrate import router
+
+    monkeypatch.setattr(router, "prepare", lambda exe: None)
+
+
 @pytest.fixture
 def git_repo():
     def make(path: Path, remote: str | None) -> Path:

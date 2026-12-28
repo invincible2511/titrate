@@ -1,11 +1,15 @@
 import json
 import os
+import shutil
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
 import pytest
 
 from titrate import hooks, router
+from titrate.router import prepare  # the real one: conftest.py takes it out of setup
 
 SKILLS = {
     "teacher": {
@@ -216,9 +220,23 @@ def test_the_change_check_sees(root, tmp_path, change):
     assert router._fingerprint(root, False) != before
 
 
-def test_prepare_never_fails(monkeypatch):
-    monkeypatch.setattr(router, "load_index", lambda **_: 1 / 0)
-    router.prepare()
+def test_setup_has_the_installed_command_build_its_own_index(monkeypatch, tmp_path):
+    ran = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **more: ran.append((cmd, more["cwd"])))
+    prepare("some-titrate")   # under uvx this process is another copy, whose index the hook would not use
+    assert ran == [(["some-titrate", "route", "--json", "x"], Path.home())]
+    monkeypatch.undo()
+    prepare(str(tmp_path / "missing"))   # and never fails
+
+
+def test_a_prepared_index_is_the_one_the_hook_uses(tmp_path, monkeypatch):
+    exe = shutil.which("titrate", path=str(Path(sys.executable).parent))
+    if not exe:
+        pytest.skip("the titrate command is not installed here")
+    Path.home().mkdir(parents=True, exist_ok=True)
+    prepare(exe)
+    monkeypatch.setattr(router, "build_index", lambda *args: pytest.fail("the hook had to build the index"))
+    assert router.load_index()["docs"]
 
 
 def test_rebuild_removes_the_old_index(root, tmp_path):

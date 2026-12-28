@@ -142,7 +142,9 @@ def test_hint_file_is_deleted_and_hints_stay_private(tmp_path, monkeypatch):
     seen = cache_dir() / f"seen-{hint}.json"
     seen.parent.mkdir(parents=True, exist_ok=True)
     seen.write_text("{}", encoding="utf-8")
-    coord.purge(project, me["name"])
+    coord_hook.claude_code(json.dumps({"hook_event_name": "SessionEnd", "session_id": session_id, "cwd": str(project)}))
+    assert coord.status(project)["sessions"] == [] and seen.exists()
+    coord.purge(project, me["name"])   # it has ended, and its hints are still found
     assert not seen.exists()
     assert me["name"] not in state_text()
 
@@ -173,8 +175,75 @@ def test_a_session_stopped_first_and_named_in_a_warning(tmp_path, monkeypatch):
     assert [p.exists() for p in seen] == [False, True]
 
 
+def test_a_name_among_several_holders_goes_and_the_others_stay(run, tmp_path):
+    ghost, other, third = join(run, "ghost"), join(run, "other"), join(run, "third")
+    assert run("claim", "--key", ghost, "src/a")[0] == run("claim", "--key", other, "src/b")[0] == 0
+    assert run("claim", "--key", third, "src")[0] == 1
+    assert "ghost and other" in state_text()
+    assert run("purge", "ghost", "--yes")[0] == 0
+    assert "ghost" not in state_text()
+    [clash] = [e for e in coord.log(tmp_path / "proj") if e["action"] == "clash"]
+    assert (clash["who"], clash["name"]) == ("third", "other")
+    assert "nothing is kept" in run("purge", "ghost", "--yes")[2]
+
+
+def test_a_live_session_of_that_name_is_pointed_out(run, monkeypatch):
+    monkeypatch.setattr(sys, "stdin", type("Terminal", (io.StringIO,), {"isatty": lambda self: True})(""))
+    monkeypatch.setattr("titrate.cli._ask_yes", lambda question: False)
+    join(run, "ghost")
+    code, out, _ = run("purge", "ghost")
+    assert code == 1 and "ghost is at work here now" in out and "Nothing changed." in out
+    assert run("status")[1].startswith("ghost ")
+
+
+@pytest.mark.parametrize("fails", ["state.json", "log.jsonl"])
+def test_a_failed_purge_says_so_and_a_second_one_finishes(run, monkeypatch, fails):
+    ghost = join(run, "ghost")
+    join(run, "other")
+    assert run("send", "--key", ghost, "other", "secret plan")[0] == 0
+    real = coord.router.write_atomic
+
+    def broken(path, *args, **more):
+        if path.name == fails:
+            raise PermissionError(13, "Permission denied")
+        return real(path, *args, **more)
+
+    monkeypatch.setattr(coord.router, "write_atomic", broken)
+    code, _, err = run("purge", "ghost", "--yes")
+    assert code == 2 and "not everything could be erased" in err
+    monkeypatch.setattr(coord.router, "write_atomic", real)
+    assert run("purge", "ghost", "--yes")[0] == 0
+    assert "ghost" not in state_text() and "secret plan" not in state_text()
+
+
+def test_a_hint_file_that_cannot_be_deleted_is_found_again(tmp_path, monkeypatch):
+    config.save_settings({"coord": {"enabled": True}})
+    project = tmp_path / "proj"
+    (project / ".git").mkdir(parents=True)
+    coord_hook.claude_code(json.dumps({"hook_event_name": "SessionStart", "session_id": "one", "cwd": str(project)}))
+    [me] = coord.status(project)["sessions"]
+    seen = cache_dir() / f"seen-{hashlib.sha256(b'one').hexdigest()[:16]}.json"
+    seen.parent.mkdir(parents=True, exist_ok=True)
+    seen.write_text("{}", encoding="utf-8")
+    real = Path.unlink
+
+    def locked(self, *args, **more):
+        if self == seen:
+            raise PermissionError(13, "in use")
+        return real(self, *args, **more)
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    with pytest.raises(coord.CoordError, match="not everything could be erased"):
+        coord.purge(project, me["name"])
+    monkeypatch.setattr(Path, "unlink", real)
+    coord.purge(project, me["name"])
+    assert not seen.exists() and me["name"] not in state_text()
+
+
 def test_unknown_name_and_reserved_names_exit_2(run):
-    for name in ("nobody", "you", "all"):
+    join(run, "ghost")
+    assert run("purge", "ghost", "--yes")[0] == 0   # leaves a record without a name
+    for name in ("nobody", "you", "all", ""):
         code, _, err = run("purge", name, "--yes")
         assert code == 2
         assert f"nothing is kept about {name!r}" in err

@@ -29,7 +29,7 @@ A wrong hint costs tokens and trust, so Burette only speaks automatically when i
 
 ## When it is unsure
 
-A short request, such as "make this SQL query faster", has too few words for that. When no skill stands out, but the best one scores well and matches most of what you asked, Burette adds one line with the names of up to three possible skills. The AI knows your whole conversation, so it decides whether one of them fits. Each name is shown at most once per session.
+A short request, such as "make this SQL query faster", has too few words for that. When no skill stands out, but the best one scores well and matches most of what you asked, Burette adds one line with the names of up to three possible skills. The AI knows your whole conversation, so it decides whether one of them fits. Each name is shown this way at most once per session, and a later request can still bring a clear hint for it.
 
 When nothing comes close, nothing is added to the conversation. An AI tool connected through [MCP](../reference/mcp-tools.md) can still ask Burette for its best few candidates with `find_skill`; there are no thresholds on that path, and the AI judges which candidate fits.
 

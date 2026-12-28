@@ -270,7 +270,7 @@ def cmd_install(args: argparse.Namespace) -> int:
     if args.hook:
         from .router import prepare
 
-        prepare()
+        prepare(exe)
     return 0
 
 
@@ -565,6 +565,8 @@ def _coord(args: argparse.Namespace, coord) -> int:
             if not sys.stdin.isatty():
                 print("titrate: purge cannot be undone; add --yes to confirm", file=sys.stderr)
                 return 2
+            if any(s["name"] == args.name for s in coord.status(here)["sessions"]):
+                print(f"{args.name} is at work here now. It is put out of coord, and its next message starts a new hint history.")
             if not _ask_yes(f"Erase what Titrate kept about {args.name}? This cannot be undone."):
                 print("Nothing changed.")
                 return 1

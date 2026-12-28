@@ -51,7 +51,9 @@ def _attach(data: dict, folder: str, key: str, call: dict) -> dict:
         # one that was open before, and dropped out while quiet, still hears what was sent to all meanwhile
         session.update(hooked=True, since=session["started"] if new else 0)
     session["seen"] = time.time()
-    session["hints"] = hashlib.sha256(call["session_id"].encode()).hexdigest()[:16]
+    # the prompt hook's list of what it showed carries this name, and purge has to find it
+    data["hints"][hashlib.sha256(call["session_id"].encode()).hexdigest()[:16]] = {
+        "project": session["project"], "name": session["name"], "at": session["seen"]}
     return session
 
 

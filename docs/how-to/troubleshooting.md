@@ -28,7 +28,7 @@ If you only ever ran `uvx titrate-ai`, nothing was installed. Install it with `u
 3. **Check the request.** Run `titrate route "your request"`. If it says no skill is needed, Titrate is working and stayed quiet, because no skill clearly fits. Very short requests often end this way.
 4. **Check your packs.** With [packs](choose-packs.md) chosen, only their skills are suggested. A project's `titrate.toml` can choose packs too, and doctor shows it.
 
-Each skill is suggested once per session, so a second similar request gets no second hint. If the wrong skill came up, or none did when one should, [report it](report-a-wrong-skill.md): it becomes a test case.
+Each skill gets one clear hint per session, so a second similar request gets no second one. If the wrong skill came up, or none did when one should, [report it](report-a-wrong-skill.md): it becomes a test case.
 
 ## Every hint comes twice
 

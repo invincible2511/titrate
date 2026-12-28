@@ -69,7 +69,7 @@ These use the harder dev set, so they are the cautious reading:
 
 - When a hint appears, it is right about nine times in ten.
 - About six in ten requests that need a skill get a clear hint, and more get a line of possible skills. For the rest nothing is added, which costs nothing; through MCP, the right skill is still in the top three about 90% of the time.
-- Short requests ("help me say no to this") are the hardest: a few words rarely say which of more than 100 skills is meant, so they get possible skills rather than a clear hint. Adding more example requests per skill is the most effective way to improve this.
+- Short requests are the hardest: a few words rarely say which of more than 100 skills is meant. Most get possible skills rather than a clear hint, and the vaguest ("help me say no to this") get nothing. Adding more example requests per skill is the most effective way to improve this.
 
 ## Rerun the numbers
 

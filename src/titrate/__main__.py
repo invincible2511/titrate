@@ -7,10 +7,12 @@ import sys
 
 
 def main() -> int:
-    if sys.argv[1:3] == ["hook", "claude-code"] and len(sys.argv) <= 4 and not sys.argv[-1].startswith("-"):
+    args = sys.argv[1:]
+    if args[:2] == ["hook", "claude-code"] and not {"-h", "--help"} & set(args):
         from .hooks import run
 
-        return run(sys.argv[3] if len(sys.argv) == 4 else None)
+        # more words come from a newer release; the full command line would refuse them, which blocks the request
+        return run(args[2] if len(args) > 2 else None)
     from .cli import main as command_line
 
     return command_line()

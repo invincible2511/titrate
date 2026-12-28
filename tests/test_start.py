@@ -10,7 +10,9 @@ import pytest
 from titrate import __main__, cli, hooks
 
 
-@pytest.mark.parametrize(("argv", "event"), [(["hook", "claude-code"], None), (["hook", "claude-code", "guard"], "guard")])
+@pytest.mark.parametrize(("argv", "event"), [(["hook", "claude-code"], None), (["hook", "claude-code", "guard"], "guard"),
+                                             (["hook", "claude-code", "guard", "extra"], "guard"),
+                                             (["hook", "claude-code", "--new"], "--new")])
 def test_hooks_skip_the_command_line(monkeypatch, argv, event):
     seen = []
     monkeypatch.setattr(sys, "argv", ["titrate", *argv])
@@ -20,7 +22,7 @@ def test_hooks_skip_the_command_line(monkeypatch, argv, event):
 
 
 @pytest.mark.parametrize("argv", [["route", "x"], ["hook"], ["hook", "claude-code", "--help"], ["hook", "other"],
-                                  ["hook", "claude-code", "guard", "extra"], []])
+                                  ["hook", "claude-code", "guard", "-h"], []])
 def test_everything_else_takes_the_command_line(monkeypatch, argv):
     monkeypatch.setattr(sys, "argv", ["titrate", *argv])
     monkeypatch.setattr(cli, "main", lambda: 7)
@@ -35,7 +37,7 @@ def test_the_prompt_hook_does_not_load_the_parser():
     assert done.stdout.strip() == "[] 0", done.stderr
 
 
-@pytest.mark.parametrize("event", [None, "precompact", "guard", "coord", "gate", "from-a-newer-release"])
+@pytest.mark.parametrize("event", [None, "precompact", "guard", "coord", "gate", "from-a-newer-release", "--new"])
 def test_a_hook_never_fails_on_bad_input(monkeypatch, capsys, event):
     monkeypatch.setattr(sys, "stdin", io.StringIO("not json"))
     assert hooks.run(event) == 0

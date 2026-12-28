@@ -315,11 +315,13 @@ def load_index(root: Path | None = None, cache: Path | None = None, packs: list[
     return index
 
 
-def prepare() -> None:
-    """Builds the index during setup, so the first message does not wait for it."""
-    from .config import chosen_packs
+def prepare(exe: str) -> None:
+    """Has the installed command build its index during setup, so that the first message does not wait for it. Not this
+    process: under uvx or npx it runs from another copy of the library, whose index the hook would not use."""
+    import subprocess
 
-    try:
-        load_index(packs=chosen_packs())
-    except Exception:
+    try:   # any request will do; from the home folder, so that no project's packs count
+        subprocess.run([exe, "route", "--json", "x"], cwd=Path.home(), stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, ValueError, subprocess.SubprocessError):
         pass   # the hook builds it when it is missing
