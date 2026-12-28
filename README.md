@@ -78,7 +78,7 @@ Try it without installing: `uvx titrate-ai route "plan my week"`. Every command 
 
 ## How it works
 
-Burette scores each request against every skill's name, description and at least twelve example requests, using word statistics computed on your machine. It suggests a skill only when the match is strong and clearly ahead of the next one, and each skill at most once per session. When nothing fits, it adds nothing. [How Burette picks a skill](https://invincible2511.github.io/titrate/concepts/how-burette-works/).
+Burette scores each request against every skill's name, description and at least twelve example requests, using word statistics computed on your machine. It suggests a skill only when the match is strong and clearly ahead of the next one, once per session for each skill. A short request can get up to three possible skills instead. When nothing fits, it adds nothing. [How Burette picks a skill](https://invincible2511.github.io/titrate/concepts/how-burette-works/).
 
 ## Supported tools
 

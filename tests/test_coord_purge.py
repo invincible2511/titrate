@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -238,6 +239,71 @@ def test_a_hint_file_that_cannot_be_deleted_is_found_again(tmp_path, monkeypatch
     monkeypatch.setattr(Path, "unlink", real)
     coord.purge(project, me["name"])
     assert not seen.exists() and me["name"] not in state_text()
+
+
+def hooked(event: str, session_id: str, project: Path) -> str:
+    return coord_hook.claude_code(json.dumps({"hook_event_name": event, "session_id": session_id, "cwd": str(project)}))
+
+
+def test_a_session_resumed_in_another_project_is_found_from_both(run, tmp_path):
+    config.save_settings({"coord": {"enabled": True}})
+    first, second = tmp_path / "proj", tmp_path / "second"
+    (second / ".git").mkdir(parents=True)
+    key = join(run, "other")
+    own_key = re.search(r"with key (\S+)\. ", str(hooked("SessionStart", "one", first)))[1]
+    [me] = [s for s in coord.status(first)["sessions"] if s["name"] != "other"]
+    assert run("send", "--key", key, "all", "for everyone")[0] == 0
+    assert "for everyone" in run("inbox", "--key", own_key)[1]
+    with coord._transaction(write=False) as data:
+        assert me["id"] in data["messages"][0]["read_by"]
+    hooked("SessionEnd", "one", first)
+    hooked("SessionStart", "one", second)
+    seen = cache_dir() / f"seen-{hashlib.sha256(b'one').hexdigest()[:16]}.json"
+    seen.parent.mkdir(parents=True, exist_ok=True)
+    seen.write_text("{}", encoding="utf-8")
+    code, out, _ = run("purge", me["name"], "--yes")
+    assert code == 0 and "hint history are erased" in out and not seen.exists()
+    with coord._transaction(write=False) as data:
+        assert data["messages"][0]["read_by"] == [] and data["hints"] == {}
+    assert len(coord.status(second)["sessions"]) == 1
+
+
+def test_purge_does_not_claim_a_hint_history_it_never_found(run):
+    join(run, "ghost")
+    code, out, _ = run("purge", "ghost", "--yes")
+    assert code == 0 and "No hint history is on record" in out and "hint history are erased" not in out
+
+
+def test_a_damaged_state_file_that_cannot_be_deleted_is_found_again(run, monkeypatch):
+    join(run, "ghost")
+    damaged = coord.state_dir() / "state.json.bad"
+    damaged.write_text('{"messages": [{"from": "ghost", "text": "secret plan"', encoding="utf-8")
+    real = Path.unlink
+
+    def locked(self, *args, **more):
+        if self == damaged:
+            raise PermissionError(13, "in use")
+        return real(self, *args, **more)
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    assert run("purge", "ghost", "--yes")[0] == 2
+    for log in coord.state_dir().glob("log*.jsonl"):   # even with no log line left to go by
+        real(log)
+    monkeypatch.setattr(Path, "unlink", real)
+    assert run("purge", "ghost", "--yes")[0] == 0
+    assert not damaged.exists() and "ghost" not in state_text()
+
+
+@pytest.mark.parametrize("hints", [None, [], {"x": 1}, {"0123456789abcdef": {"at": 1e9, "names": "no"}},
+                                   {"0123456789abcdef": {"at": "no", "names": [["p", "ghost"]]}}])
+def test_a_state_without_usable_hint_records_can_be_purged(run, hints):
+    join(run, "ghost")
+    path = coord.state_dir() / "state.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["hints"] = hints
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert run("purge", "ghost", "--yes")[0] == 0
+    assert "ghost" not in state_text()
 
 
 def test_unknown_name_and_reserved_names_exit_2(run):

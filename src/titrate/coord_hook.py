@@ -52,8 +52,10 @@ def _attach(data: dict, folder: str, key: str, call: dict) -> dict:
         session.update(hooked=True, since=session["started"] if new else 0)
     session["seen"] = time.time()
     # the prompt hook's list of what it showed carries this name, and purge has to find it
-    data["hints"][hashlib.sha256(call["session_id"].encode()).hexdigest()[:16]] = {
-        "project": session["project"], "name": session["name"], "at": session["seen"]}
+    seen = hashlib.sha256(call["session_id"].encode()).hexdigest()[:16]
+    names, now = coord._names(data["hints"].get(seen, {})), [session["project"], session["name"]]
+    data["hints"][seen] = {"id": session["id"], "at": session["seen"],
+                           "names": names if now in names else [*names, now][-20:]}
     return session
 
 

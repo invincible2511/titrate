@@ -86,7 +86,7 @@ titrate coord off             # turn it off for your AI tools in every project, 
 
 These only stop the sharing, and letting go of claims always works. The commands on this page keep working in a terminal after `titrate coord off`. A session that is paused or stopped here goes on with its own work, so close it in its own window if you want it to end.
 
-Purge also works for a session that was stopped or has left, by the name the log shows. It takes every session here that had that name, including one at work now; `titrate coord status` shows those. A session that is still open goes on with its own work and starts a new hint history, so close it first. Purge cannot be undone. It erases only what Titrate kept: your notes, your files and the AI tool's own chat history stay.
+Purge also works for a session that was stopped or has left, by the name the log shows. It takes every session here that had that name, including one at work now; `titrate coord status` shows those. A session that is still open goes on with its own work and starts a new hint history, so close it first. The hint history (which skills and notes a session was shown) can be found only for sessions that the Claude Code hook brought in since 0.10.0; purge says so when there is none on record. Purge cannot be undone. It erases only what Titrate kept: your notes, your files and the AI tool's own chat history stay.
 
 For scripts and editor extensions, `titrate coord status --json` prints the sessions here, their claims, what is wanted, and heavy commands that wait.
 

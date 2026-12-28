@@ -36,7 +36,7 @@ MAX_MESSAGES = 500
 MAX_WANTS = 200
 MESSAGE_DAYS = 7
 STOPPED_DAYS = 7
-HINT_DAYS = 7
+HINT_DAYS = 14   # longer than the hint files themselves are kept, so none outlives its record
 MAX_LOG = 1_000_000   # bytes; then the log starts again, and the one before it is kept
 LOCK_WAIT = 5.0
 SESSION_TEXT = ("id", "name", "tool", "project", "root", "key_hash")
@@ -128,7 +128,7 @@ def _prune(data: dict) -> None:
     data["messages"] = [m for m in data["messages"] if _number(m.get("at")) and m["at"] >= cutoff][-MAX_MESSAGES:]
     data["stopped"] = {sid: s for sid, s in data["stopped"].items()
                        if isinstance(s, dict) and _number(s.get("at")) and now - s["at"] < STOPPED_DAYS * 24 * 60 * 60}
-    # where the prompt hook keeps what a session was shown, which outlives the session; those files last as long
+    # where the prompt hook keeps what a session was shown, which outlives the session
     data["hints"] = {k: h for k, h in data["hints"].items()
                      if isinstance(h, dict) and _number(h.get("at")) and now - h["at"] < HINT_DAYS * 24 * 60 * 60}
 
@@ -163,6 +163,11 @@ def _write_log(folder: Path, entries: list[dict]) -> None:
         path.replace(folder / "log.1.jsonl")
     with open(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as f:
         f.write(text)
+
+
+def _names(hint: dict) -> list:
+    """The [project, name] pairs one AI session went by: it can be resumed in another project."""
+    return hint["names"] if isinstance(hint.get("names"), list) else []
 
 
 def _without(entry, project: str, name: str):
@@ -487,12 +492,14 @@ def stop(start: Path | str, name: str) -> None:
         _log(data, project, "you", "stop", name=name)
 
 
-def purge(start: Path | str, name: str) -> None:
+def purge(start: Path | str, name: str) -> bool:
     """For the user: put a session out, as stop does, and erase what is kept about it: also one that was stopped or has
     left. The log knows sessions by name only, so every session here that had this name goes, one at work included.
 
     The state is saved before the log is touched, and a hint file that cannot be deleted stays on record, so after a
-    failure a second purge finds what is left."""
+    failure a second purge finds what is left.
+
+    Returns whether a hint history was on record: only sessions the Claude Code hook brought in have one."""
     left: OSError | None = None
     try:
         with _transaction() as data:
@@ -505,15 +512,23 @@ def purge(start: Path | str, name: str) -> None:
                 return m.get("project") == project and (m.get("from_id") in ids or m.get("to_id") in ids
                                                         or name in (m.get("from"), m.get("to")))
 
-            ids, hints = named(data["sessions"]) | named(data["stopped"]), named(data["hints"])
+            ids = named(data["sessions"]) | named(data["stopped"])
+            hints = {k for k, h in data["hints"].items() if [project, name] in _names(h)}
+            damaged = folder / "state.json.bad"
+            # an ended session is in none of the records above, but others' messages still say that it read them
+            known = ids | {data["hints"][h].get("id") for h in hints} | {
+                m.get(side + "_id") for m in data["messages"] for side in ("from", "to")
+                if m.get("project") == project and m.get(side) == name}
             messages = [m for m in data["messages"] if not about(m)]
             if name in ("", "you", "all") or not (ids or hints or len(messages) < len(data["messages"])
-                                                  or _forget_in_log(folder, project, name, write=False)):
+                                                  or _forget_in_log(folder, project, name, write=False)
+                                                  or damaged.exists() and json.dumps(name) in damaged.read_text(
+                                                      encoding="utf-8", errors="replace")):
                 raise CoordError(f"nothing is kept about {name!r} in this project; see titrate coord log")
             data["messages"] = messages
             for m in messages:
-                if isinstance(m.get("read_by"), list):
-                    m["read_by"] = [x for x in m["read_by"] if x not in ids]
+                if m.get("project") == project and isinstance(m.get("read_by"), list):
+                    m["read_by"] = [x for x in m["read_by"] if x not in known]
             for sid in ids:
                 _remove(data, sid)
                 data["stopped"][sid] = {"at": time.time(), "project": project, "name": ""}   # still out, but nameless
@@ -529,13 +544,14 @@ def purge(start: Path | str, name: str) -> None:
                 except OSError as exc:
                     left = exc
         with _transaction() as data:
+            damaged.unlink(missing_ok=True)
             _forget_in_log(folder, project, name)
-            (folder / "state.json.bad").unlink(missing_ok=True)
             _log(data, project, "you", "purge")
     except OSError as exc:
         left = exc
     if left:
         raise CoordError(f"not everything could be erased ({left.strerror or left}); try again in a moment") from left
+    return bool(hints)
 
 
 def free(start: Path | str, name: str, path: str) -> None:

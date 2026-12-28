@@ -570,9 +570,12 @@ def _coord(args: argparse.Namespace, coord) -> int:
             if not _ask_yes(f"Erase what Titrate kept about {args.name}? This cannot be undone."):
                 print("Nothing changed.")
                 return 1
-        coord.purge(here, args.name)
-        print(f"{args.name} is out of coord, and its messages, log lines and hint history are erased. "
-              "Your notes were not touched.")
+        if coord.purge(here, args.name):
+            print(f"{args.name} is out of coord, and its messages, log lines and hint history are erased. "
+                  "Your notes were not touched.")
+        else:
+            print(f"{args.name} is out of coord, and its messages and log lines are erased. No hint history is on record "
+                  "under this name. Your notes were not touched.")
         return 0
     if action == "log":
         _coord_log(coord.log(here, args.limit))
