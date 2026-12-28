@@ -13,7 +13,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Changed
 
 - The Claude Code hook adds about half as much waiting to each message as before, or about 40% less with memory on, and setup prepares the skill index, so the first message no longer waits for it.
-- Text pasted with a request, such as code, a log or an email, no longer hides the right skill or brings up a wrong one. Notes on the same line as the request bring up a wrong one far less often: 18 of 103 test messages did, against 60 before. See [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
+- Text pasted with a request, such as code, a log or an email, no longer hides the right skill or brings up a wrong one. Notes on the same line as the request bring up a wrong one far less often: 17 of 103 test messages did, against 60 before. See [How accuracy is measured](https://invincible2511.github.io/titrate/concepts/accuracy/).
 - `titrate doctor` measures what a hint costs from the real lines: about 90 tokens, not the 40 we had estimated.
 - `titrate route` and the dashboard show possible skills when none stands out. In `--json` output these carry `"possible": true`.
 

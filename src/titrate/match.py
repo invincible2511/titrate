@@ -26,9 +26,8 @@ RATIO = 1.2         # otherwise the best skill must beat the runner-up by this f
 MAX_POSSIBLE, POSSIBLE_FIT, POSSIBLE_TERMS, POSSIBLE_COVER, POSSIBLE_SHARE = 3, 8.0, 2, 0.6, 0.7
 LINE_WORDS, LINES, WHOLE_COVER = 25, 10, 0.5   # for a message with several parts, see suggest()
 # For a line with several sentences, see _line(): an opening of up to this many words is the request, or a longer one when
-# a colon hands over to the rest. A skill has to match
-# this share of a sentence, or this share of the whole line (more of it after such an opening), or this share of a
-# sentence that is asked about alone.
+# a colon or a dash hands over to the rest. A skill has to match this share of a sentence, or this share of the whole line
+# (more of it after such an opening), or this share of a sentence that is asked about alone.
 OPENING_WORDS, COLON_WORDS, SENTENCE_COVER, LINE_COVER, OPENING_COVER, ALONE_COVER = 7, 12, 0.5, 0.25, 0.4, 0.4
 HEAD, TAIL = 4000, 2000   # characters read of a long message: a log or a file must not make the user wait
 NAME_WEIGHT = 3     # the name is the strongest signal
@@ -42,12 +41,19 @@ been being have has had having do does did doing a an the and but if or because 
 against between into through during before after above below to from up down in out on off over under again further
 then once here there when where why how all any both each few more most other some such no nor not only own same so
 than too very s t can will just don should now d ll m o re ve y ain aren couldn didn doesn hadn hasn haven isn ma
-mightn mustn needn shan shouldn wasn weren won wouldn also please ok via use used uses using want wants make need get
-like""".split())
+mightn mustn needn shan shouldn wasn weren won wouldn also please ok hi hello hey could would via use used uses
+using want wants make need get like""".split())
 PASTE = "<pasted_content", "</pasted_content"
 PARTS = re.compile(r"([^\n]{6,300}?)(?::\s|\n)\s*\S.{19}", re.S)   # a first line, or what comes before a colon, and more
-SENTENCES = re.compile("(?<=[.!?:;]) | [-\u2013\u2014] ")
-POLITE = re.compile(r"^(?:hi|hello|hey|dear|thanks|thank|good|great|perfect|nice|cool|ok|okay|yes|sure|(?:(?:a|one|another|quick) )*question)\b", re.I)
+SENTENCES = re.compile("(?<=[.!?:;]) |(?<=[.!?][)\"']) | [-\u2013\u2014] ")
+ENDS = ".!?;\"')"   # a sentence that ends otherwise, with a colon or a dash, hands over to what follows
+# What people say before a request, as in "Hi Claude, ...", "Ok great, next one: ..." and "Quick question: ...", and the
+# replies that ask for nothing, as in "that works."
+GREETING = re.compile(r"""(?:(?:(?:hi|hello|hey|dear|good\ (?:morning|afternoon|evening))(?:\ there|\ again)?(?:\ \w+)?
+    |(?:thanks|thank\ you|great|good|perfect|nice|cool|ok|okay|yes|sure)(?:\ (?:a\ lot|so\ much|again|you|great|good|perfect|thanks))?
+    |(?:(?:a|one|another|quick|next|my)\ )*question|(?:and\ )?(?:next|one\ more|another|last)(?:\ (?:one|thing))?)(?:[,.!:]+\s*|$))+""",
+                      re.I | re.X)
+REPLY = re.compile(r"(?:that|this|it)(?:'s| is)?(?: \w+){1,2}[.!]$", re.I)
 CODE = re.compile(r"[;{}=<>|]|\w\(|\w_\w")
 NOISE = re.compile(r"https?://\S+|(?:~|\.{0,2})/[\w./-]+|`[^`]*`")
 
@@ -157,10 +163,11 @@ def suggest(index: dict, prompt: str) -> tuple[list[Hit], bool]:
     lines = [line.strip() for line in own.split("\n") if line.strip()]
     own = "\n".join(lines)
     parts = PARTS.match(own)
-    if not pasted and (not parts or len(lines) == 1 and not _looks_like_code(own)):
+    several = parts or len(lines) > 1 and len(own) > len(lines[0]) + 20
+    if not pasted and (not several or len(lines) == 1 and not _looks_like_code(own)):
         return _line(index, own)
     # The first line, the last and those between, but short ones first: long lines and code are likely the pasted part.
-    lines = [parts[1] if parts else own, *lines[:0:-1][:1], *lines[1:-1]]
+    lines = [parts[1] if parts else (lines or [own])[0], *lines[:0:-1][:1], *lines[1:-1]]
     typed = [line for line in lines if len(line.split()) <= LINE_WORDS and not _looks_like_code(line)][:LINES]
     unsure: list[Hit] = []
     for line in typed + [line for line in lines[:1] if line not in typed]:
@@ -187,30 +194,36 @@ def _line(index: dict, text: str) -> tuple[list[Hit], bool]:
     fit one perfectly ("Meeting minutes: ..."). Background comes in full sentences, so a short opening is the request:
     then only it and later questions count. Otherwise every sentence does."""
     text = " ".join(text.split())
-    sentences = [s for s in SENTENCES.split(text) if _says_something(s)]
+    sentences = _sentences(text)
     text = " ".join(sentences) or text
     if len(sentences) < 2:
         return _suggest(index, text)
-    opening = len(sentences[0].split()) <= (COLON_WORDS if sentences[0].endswith(":") else OPENING_WORDS)
+    hands_over = sentences[0][-1] not in ENDS
+    opening = len(sentences[0].split()) <= (COLON_WORDS if hands_over else OPENING_WORDS)
+    asked = [s for i, s in enumerate(sentences) if not (opening and i) or s.rstrip("\"')]* ").endswith("?")]
+    if len(asked) > LINES:
+        asked = [*asked[:LINES - 1], asked[-1]]
     first, sure = _suggest(index, sentences[0], ALONE_COVER) if opening else ([], False)
     if sure:
         return first, sure
     hits, sure = _suggest(index, text)
     if first:   # possible from the opening alone, and a hint when the whole line makes it one
         both = [h for h in hits if sure and h.name in [f.name for f in first]]
-        return both or first, bool(both)
-    asked = [s for i, s in enumerate(sentences) if not (opening and i) or s.endswith("?")]
-    if hits:
+        if both:
+            return both, True
+    elif hits:
         doc = next(d for d in index["docs"] if d["name"] == hits[0].name)
-        enough = 1 if sentences[0].endswith(":") else OPENING_COVER if opening else LINE_COVER
-        if _plain(doc["name"]) in _plain(text) or _fit(index, text, doc)[1] >= enough:   # named explicitly, or fits
+        enough = 1 if hands_over else OPENING_COVER if opening else LINE_COVER
+        # Named outright counts, but "met the SEO agency" in the notes does not name the skill "seo".
+        named = _plain(doc["name"]) in _plain(text if "-" in doc["name"] else " ".join(asked))
+        if named or _fit(index, text, doc)[1] >= enough:
             return hits, sure
         for sentence in asked:
             terms, cover, _ = _fit(index, sentence, doc)
             if terms >= POSSIBLE_TERMS and cover >= SENTENCE_COVER:
                 return hits, sure
-    unsure: list[Hit] = []
-    for sentence in asked[:LINES]:
+    unsure = first
+    for sentence in asked[1:] if first else asked:
         hits, sure = _suggest(index, sentence, ALONE_COVER)
         if hits and sure:
             return hits, sure
@@ -218,10 +231,15 @@ def _line(index: dict, text: str) -> tuple[list[Hit], bool]:
     return unsure, False
 
 
-def _says_something(sentence: str) -> bool:
-    """False for "Hi Claude.", "Thanks, that works." and "Quick question:", which must not count against the rest."""
-    rest = POLITE.sub("", sentence)
-    return len(set(words(rest)) - CHAT) > (rest != sentence)
+def _sentences(text: str) -> list[str]:
+    """The sentences that say something, without greetings and replies, which must not count against the rest."""
+    found = [GREETING.sub("", s, count=1) if GREETING.match(s) else s for s in SENTENCES.split(text)]
+    found = [s for s in found if words(s) and not REPLY.match(s)]
+    kept = [s for s in found if set(words(s)) - CHAT]
+    # "Try again: ..." and "What do you think - ..." hand over to what follows. Unless that is short, it is only notes.
+    if kept and found[0] != kept[0] and found[0][-1] not in ENDS and len(kept[0].split()) > OPENING_WORDS:
+        kept.insert(0, found[0])
+    return kept
 
 
 def _suggest(index: dict, text: str, least_cover: float = 0) -> tuple[list[Hit], bool]:

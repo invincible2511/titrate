@@ -72,7 +72,7 @@ def test_near_misses_rarely_load_a_skill(result):
 # a hint or a line of possible skills. Floors sit a little below 0.10.0 (0.9.0, with hints alone, showed the right one
 # for 0.382 of dev and 0.317 of held-out):
 #   dev      shown 0.850, right when shown 0.985, anything shown on 7 of 292 messages that need no skill
-#   held-out shown 0.648, right when shown 0.987, anything shown on 6 of 493 (0.9.0: 3)
+#   held-out shown 0.643, right when shown 0.987, anything shown on 6 of 493 (0.9.0: 3)
 EVALS = Path(__file__).resolve().parent.parent / "library" / "evals"
 FLOORS = {
     "dev": {"precision": 0.858, "recall": 0.534, "top3": 0.848, "max_no_skill_fire": 0.067},
@@ -140,7 +140,7 @@ def test_notes_on_the_same_line_rarely_bring_up_a_skill(library):
     import eval_router
 
     shown = [bool(suggest(library, e["prompt"])[0]) for e in eval_router.load_heldout(folder)]
-    assert sum(shown) <= 0.2 * len(shown)   # 18 of 103 in 0.10.0, 60 with the rule of 0.9.0
+    assert sum(shown) <= 0.2 * len(shown)   # 17 of 103 in 0.10.0, 60 with the rule of 0.9.0
 
 
 def test_chosen_packs_keep_the_same_scores_and_hints(tmp_path):
@@ -198,7 +198,7 @@ def test_a_request_spread_over_lines_still_gets_its_skill(library):
 
 
 def test_a_sentence_with_a_colon_is_read_whole(library):
-    text = "I need a job description for our new warehouse manager: must-have skills, salary range and how to apply"
+    text = "We are looking for a new warehouse manager and need the usual text for our site this week: a job description with must-have skills and salary range"
     assert _names(suggest(library, text)[0]) == ["writing-job-descriptions"]
 
 
@@ -232,7 +232,8 @@ def test_notes_on_the_same_line_do_little_on_many_requests(library):
     assert sum(bool(names) for e, names in noted if e == "none") <= 0.1 * (len(cases) - len(asked))
 
 
-@pytest.mark.parametrize("before", ["Hi Claude. ", "Thanks, that works. ", "Quick question: ", "Good morning! ", "Ok great, next one. "])
+@pytest.mark.parametrize("before", ["Hi Claude. ", "Thanks, that works. ", "Quick question: ", "Good morning! ", "Ok great, next one. ", "Hi, ", "Hi Claude, ",
+                                    "Hello there! ", "Ok, ", "Thanks, one more thing: ", "Hey ", "Hi,\n", "Hi\n\n"])
 def test_a_greeting_before_the_request_changes_nothing(library, before):
     for request, skill in (("make this SQL query faster", "sql-pro"), ("write a job description for a warehouse manager", "writing-job-descriptions")):
         assert skill in _names(suggest(library, before + request)[0])
@@ -241,7 +242,48 @@ def test_a_greeting_before_the_request_changes_nothing(library, before):
 
 
 def test_a_skill_named_outright_counts_whatever_follows(library):
-    assert _names(suggest(library, "sql-pro: " + NOTES[3][2:])[0])[:1] == ["sql-pro"]
+    assert _names(suggest(library, "Shorten this: met the caterer, budget is 12k, photographer still open. Use sql-pro for it.")[0])[:1] == ["sql-pro"]
+
+
+def test_a_word_in_the_notes_that_is_also_a_skill_does_not_name_it(library):
+    assert suggest(library, "Shorten this: met the SEO agency on Tuesday, invoice is still open, dentist at 3")[0] == []
+
+
+def test_a_semicolon_joins_background_and_request(library):
+    text = "Our audit found missing calibration records; write the non-conformance, containment, and follow-up plan."
+    assert _names(suggest(library, text)[0]) == ["quality-nonconformance"]
+
+
+QUERY_NOTES = "the postgres query plan shows a sequential scan on orders, the index is missing and the query is slow"
+
+
+@pytest.mark.parametrize("opening", ["Proofread this: ", "Hi, proofread this: ", "ok, summarize this: ", "Try again: ", "What do you think - ",
+                                     "Keep it simple: "])
+def test_an_opening_that_hands_over_to_notes_is_the_request(library, opening):
+    assert suggest(library, opening + QUERY_NOTES)[0] == []
+
+
+@pytest.mark.parametrize("question", ["Can you make this SQL query faster?", "(Can you make this SQL query faster?)", "Could you make this SQL query faster?"])
+def test_a_question_after_the_notes_counts(library, question):
+    assert _names(suggest(library, "Shorten this. We run a shop and orders grew a lot last year. " + question)[0]) == ["sql-pro"]
+
+
+def test_a_clear_question_beats_a_possible_match_from_the_opening(library):
+    text = "Make this SQL query faster. Also, can you write a job description for a warehouse manager with must-have skills and salary range?"
+    assert suggest(library, text)[1] and "writing-job-descriptions" in _names(suggest(library, text)[0])
+
+
+def test_a_request_after_a_lot_of_background_counts(library):
+    background = " ".join(f"The {a} arrived on {b} and we stored it behind the old {c} near the door." for a, b, c in zip(
+        "sofa lamp piano tent canoe kettle drum ladder mirror carpet barrel anchor".split(),
+        "Monday Tuesday Friday Sunday Monday Tuesday Friday Sunday Monday Tuesday Friday Sunday".split(),
+        "shed barn fence garage gate stable tower wall hut silo mill pond".split()))
+    assert "sql-pro" in _names(suggest(library, background + " Please make this SQL query faster.")[0])
+
+
+def test_a_long_first_paragraph_does_not_hide_the_request(library):
+    first = "We moved into the new building last month and the team is still finding its feet, with boxes in every corner and a lift that stops. " * 3
+    assert _names(suggest(library, first + "\n\nmake this SQL query faster")[0]) == ["sql-pro"]
 
 
 @pytest.mark.parametrize("around", ["Hello there,\n\n{}", "We are a small team.\n{}\nKeep it short and simple.", "Hi Claude,\n{}\nThanks a lot!"])
