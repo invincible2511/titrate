@@ -4,6 +4,8 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-28
+
 ### Added
 
 - Save a note from the terminal with `titrate memory add`, and take one out with `titrate memory forget`, which can put it back. See [Save, link and forget notes yourself](https://invincible2511.github.io/titrate/how-to/use-memory/#save-link-and-forget-notes-yourself).
