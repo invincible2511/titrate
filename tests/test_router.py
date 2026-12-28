@@ -278,17 +278,17 @@ def ranked(*rows):
             for name, score, terms in rows]
 
 
-@pytest.mark.parametrize(("rows", "fit", "expected", "sure"), [   # fit: words asked, share matched, share of its own
+@pytest.mark.parametrize(("rows", "fit", "expected", "sure"), [   # fit: matching words, share matched, share of its own
     ([("a", 12, 4), ("b", 9, 3)], (8, 0.1, 0.1), ["a"], True),
     ([("a", 12, 4), ("b", 11, 4)], (8, 0.7, 0.7), ["a", "b"], False),  # a near tie with a weak one is only possible
     ([("a", 14, 3)], (3, 1.0, 0.5), ["a"], False),                     # three words are never enough for a hint
-    ([("a", 10, 2), ("b", 7, 2), ("c", 6.9, 2)], (3, 0.7, 0.5), ["a", "b"], False),
-    ([("a", 10, 1)], (2, 0.7, 0.7), [], False),                        # nor a single one to be named
-    ([("a", 10, 3)], (3, 0.9, 0.49), [], False),                       # too few of its own
-    ([("a", 8, 2)], (3, 0.65, 0.5), ["a"], False),
-    ([("a", 7.9, 2)], (3, 0.7, 0.7), [], False),
-    ([("a", 9.9, 3)], (4, 0.9, 0.9), [], False),                       # a longer request needs more
-    ([("a", 11, 3)], (6, 0.64, 0.6), [], False),                       # too much of the request is about something else
+    ([("a", 10, 2), ("b", 7, 2), ("c", 6.9, 2)], (3, 0.9, 0.5), ["a", "b"], False),
+    ([("a", 10, 1)], (1, 1.0, 1.0), [], False),                        # nor a single one to be named
+    ([("a", 10, 3)], (3, 0.9, 0.3), [], False),                        # mostly words of its example requests
+    ([("a", 5.4, 2)], (2, 1.0, 1.0), ["a"], False),                    # all of a short request, in its own words
+    ([("a", 5.3, 2)], (2, 1.0, 1.0), [], False),
+    ([("a", 9.9, 3)], (3, 0.7, 0.6), [], False),                       # less of it needs a higher score
+    ([("a", 11.9, 3)], (3, 0.59, 1.0), [], False),                     # too much of the request is about something else
     ([("a", 10, 3), ("b", 9, 3), ("c", 8, 3), ("d", 7.5, 3)], (5, 0.7, 0.7), ["a", "b", "c"], False),
     ([], (5, 0, 0), [], False),
 ])
@@ -305,8 +305,9 @@ def test_what_is_a_hint_and_what_is_only_possible(monkeypatch, rows, fit, expect
 def test_how_much_of_a_request_a_skill_matches():
     index, doc = {"idf": {"quiz": 3.0, "writ": 1.0}}, {"tf": {"quiz": 2, "writ": 1}, "own": ["quiz"]}
     assert match._fit(index, "write a quiz", doc) == (2, 1.0, 0.75)
-    assert match._fit(index, "write zebra", doc) == (2, 0.25, 0.0)     # a word no skill knows weighs the most
+    assert match._fit(index, "write zebra", doc) == (1, 0.25, 0.0)     # a word no skill knows weighs the most
     assert match._fit(index, "the", doc) == (0, 0.0, 0.0)
+    assert match._fit({"idf": {"good": 1.0}}, "sounds good", {"tf": {"good": 1}, "own": ["good"]})[0] == 0   # only chat
 
 
 def possible_hook(monkeypatch, cache, hits, sure, session="s"):

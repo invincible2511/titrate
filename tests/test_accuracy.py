@@ -18,7 +18,7 @@ MIN_PRECISION = 0.86
 MIN_RECALL = 0.42
 MIN_TOP3 = 0.79
 MAX_FALSE_FIRE = 0.02
-MAX_NAMED = 0.03   # near misses that a hint or a line of possible skills names; 0.012 in 0.10.0
+MAX_NAMED = 0.03   # near misses that a hint or a line of possible skills names; 0.018 in 0.10.0
 
 
 @pytest.fixture(scope="module")
@@ -71,8 +71,8 @@ def test_near_misses_rarely_load_a_skill(result):
 # The short sets hold requests of three to nine words and everyday messages. What counts there is what the hook shows,
 # a hint or a line of possible skills. Floors sit a little below 0.10.0 (0.9.0, with hints alone, showed the right one
 # for 0.382 of dev and 0.317 of held-out):
-#   dev      shown 0.751, right when shown 0.994, anything shown on 7 of 292 messages that need no skill
-#   held-out shown 0.535, right when shown 0.984, anything shown on 5 of 493 (0.9.0: 3)
+#   dev      shown 0.850, right when shown 0.985, anything shown on 7 of 292 messages that need no skill
+#   held-out shown 0.648, right when shown 0.987, anything shown on 6 of 493 (0.9.0: 3)
 EVALS = Path(__file__).resolve().parent.parent / "library" / "evals"
 FLOORS = {
     "dev": {"precision": 0.858, "recall": 0.534, "top3": 0.848, "max_no_skill_fire": 0.067},
@@ -116,7 +116,7 @@ def test_unseen_everyday_requests_rarely_load_a_skill(measured):
     assert result["fired_on_no_skill_requests"] <= floor["max_no_skill_fire"]
 
 
-@pytest.mark.parametrize(("name", "shown"), [("dev", 0.72), ("heldout", 0.5)])
+@pytest.mark.parametrize(("name", "shown"), [("dev", 0.82), ("heldout", 0.62)])
 def test_short_requests_are_shown_the_right_skill(name, shown):
     folder = EVALS / name / "short"
     if not folder.is_dir():
@@ -130,6 +130,17 @@ def test_short_requests_are_shown_the_right_skill(name, shown):
     result = eval_router.evaluate_heldout(build_index(discover(root), load_examples(root)), eval_router.load_heldout(folder))
     assert result["shown"] >= shown and result["shown_precision"] >= 0.95
     assert result["shown_on_no_skill_requests"] <= 0.03
+
+
+def test_notes_on_the_same_line_rarely_bring_up_a_skill(library):
+    folder = EVALS / "heldout" / "notes"
+    if not folder.is_dir():
+        pytest.skip("library heldout/notes set not available")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import eval_router
+
+    shown = [bool(suggest(library, e["prompt"])[0]) for e in eval_router.load_heldout(folder)]
+    assert sum(shown) <= 0.2 * len(shown)   # 18 of 103 in 0.10.0, 60 with the rule of 0.9.0
 
 
 def test_chosen_packs_keep_the_same_scores_and_hints(tmp_path):
@@ -189,6 +200,48 @@ def test_a_request_spread_over_lines_still_gets_its_skill(library):
 def test_a_sentence_with_a_colon_is_read_whole(library):
     text = "I need a job description for our new warehouse manager: must-have skills, salary range and how to apply"
     assert _names(suggest(library, text)[0]) == ["writing-job-descriptions"]
+
+
+NOTES = [": met the caterer about the venue, budget is 12k, photographer still open, invite list due next week",
+         ". Met the caterer about the venue. Budget is 12k. Photographer still open. Invite list due next week",
+         " - call the plumber, renew car insurance, dentist at 3, pick up the dry cleaning",
+         ": Dear team, the quarterly numbers are in and we missed the target. Please send me your updated forecast by Friday",
+         ": Deploy finished at noon, two users reported login problems, the database backup is running"]
+
+
+@pytest.mark.parametrize("notes", NOTES)
+def test_notes_on_the_same_line_change_nothing(library, notes):
+    for request, skill in (("make this SQL query faster", "sql-pro"), ("write a job description for a warehouse manager", "writing-job-descriptions")):
+        assert skill in _names(suggest(library, request + notes)[0])
+    for request in ("shorten that a bit", "looks good, send it", "what time is it"):
+        assert suggest(library, request + notes)[0] == []
+
+
+def test_notes_on_the_same_line_do_little_on_many_requests(library):
+    folder = EVALS / "dev" / "short"
+    if not folder.is_dir():
+        pytest.skip("library dev/short set not available")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import eval_router
+
+    cases = [(e["prompt"].rstrip(".?! "), e["expect"]) for e in eval_router.load_heldout(folder)][::4]
+    asked = [(r, e) for r, e in cases if e != "none"]
+    alone = sum(e in _names(suggest(library, r)[0]) for r, e in asked)
+    noted = [(e, _names(suggest(library, r + NOTES[i % len(NOTES)])[0])) for i, (r, e) in enumerate(cases)]
+    assert sum(e in names for e, names in noted) >= 0.9 * alone > 0
+    assert sum(bool(names) for e, names in noted if e == "none") <= 0.1 * (len(cases) - len(asked))
+
+
+@pytest.mark.parametrize("before", ["Hi Claude. ", "Thanks, that works. ", "Quick question: ", "Good morning! ", "Ok great, next one. "])
+def test_a_greeting_before_the_request_changes_nothing(library, before):
+    for request, skill in (("make this SQL query faster", "sql-pro"), ("write a job description for a warehouse manager", "writing-job-descriptions")):
+        assert skill in _names(suggest(library, before + request)[0])
+        assert skill in _names(suggest(library, before + request + NOTES[0])[0])
+    assert suggest(library, before + "what time is it")[0] == []
+
+
+def test_a_skill_named_outright_counts_whatever_follows(library):
+    assert _names(suggest(library, "sql-pro: " + NOTES[3][2:])[0])[:1] == ["sql-pro"]
 
 
 @pytest.mark.parametrize("around", ["Hello there,\n\n{}", "We are a small team.\n{}\nKeep it short and simple.", "Hi Claude,\n{}\nThanks a lot!"])

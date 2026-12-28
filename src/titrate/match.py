@@ -18,15 +18,18 @@ except ImportError:            # Python 3.11
 MAX_HITS, MIN_SCORE, MIN_TERMS = 2, 12.0, 4
 CLOSE = 0.85        # a second skill is suggested too when it scores at least this share of the first
 RATIO = 1.2         # otherwise the best skill must beat the runner-up by this factor
-# When there is no hint, the skills worth naming as possible. The best one needs this score, lower for a request of up to
-# three meaningful words since those cannot add up to more, this many matching words and this share of the request's
-# word weight. The others need this share of its score. Chosen on the trigger cases and the dev sets.
-MAX_POSSIBLE, POSSIBLE_SCORE, POSSIBLE_SHORT_SCORE, SHORT_WORDS = 3, 10.0, 8.0, 3
-POSSIBLE_TERMS, POSSIBLE_COVER, POSSIBLE_SHARE = 2, 0.65, 0.7
-# The share of the request's word weight that must be in the skill's own name and description. Example requests are also
-# about other things: "write a quiz about plants" must not make "water the plants" a request for a quiz.
-POSSIBLE_OWN = 0.5
+# When there is no hint, the skills worth naming as possible. The best one needs this fit: its score, times the share of
+# the request's word weight it matches, times half plus the share found in its own name and description. A short request
+# cannot add up to a high score, but a skill that matches all of it in its own words is still right. Example requests
+# count for less, since they are also about other things: "write a quiz about plants" must not make "water the plants" a
+# request for a quiz. The others need this share of its score. Chosen on the trigger cases and the dev sets.
+MAX_POSSIBLE, POSSIBLE_FIT, POSSIBLE_TERMS, POSSIBLE_COVER, POSSIBLE_SHARE = 3, 8.0, 2, 0.6, 0.7
 LINE_WORDS, LINES, WHOLE_COVER = 25, 10, 0.5   # for a message with several parts, see suggest()
+# For a line with several sentences, see _line(): an opening of up to this many words is the request, or a longer one when
+# a colon hands over to the rest. A skill has to match
+# this share of a sentence, or this share of the whole line (more of it after such an opening), or this share of a
+# sentence that is asked about alone.
+OPENING_WORDS, COLON_WORDS, SENTENCE_COVER, LINE_COVER, OPENING_COVER, ALONE_COVER = 7, 12, 0.5, 0.25, 0.4, 0.4
 HEAD, TAIL = 4000, 2000   # characters read of a long message: a log or a file must not make the user wait
 NAME_WEIGHT = 3     # the name is the strongest signal
 INDEX_VERSION = 4
@@ -43,6 +46,8 @@ mightn mustn needn shan shouldn wasn weren won wouldn also please ok via use use
 like""".split())
 PASTE = "<pasted_content", "</pasted_content"
 PARTS = re.compile(r"([^\n]{6,300}?)(?::\s|\n)\s*\S.{19}", re.S)   # a first line, or what comes before a colon, and more
+SENTENCES = re.compile("(?<=[.!?:;]) | [-\u2013\u2014] ")
+POLITE = re.compile(r"^(?:hi|hello|hey|dear|thanks|thank|good|great|perfect|nice|cool|ok|okay|yes|sure|(?:(?:a|one|another|quick) )*question)\b", re.I)
 CODE = re.compile(r"[;{}=<>|]|\w\(|\w_\w")
 NOISE = re.compile(r"https?://\S+|(?:~|\.{0,2})/[\w./-]+|`[^`]*`")
 
@@ -60,6 +65,15 @@ def stem(word: str) -> str:
                 word = word[:-1]
             break
     return word
+
+
+# Words of a reply: "sounds good", "that makes sense", "good, next". They count towards a score, but never make a skill
+# possible on their own.
+CHAT = {stem(w) for w in """ok okay yes yeah yep nope sure thanks thank good great fine nice cool perfect sounds sense makes
+made right wrong true exactly agreed done next later again back first second last another one two thing things way bit
+lot better best mind changed change instead maybe really still yet already today tomorrow yesterday now new old go going
+keep let say said tell show give look see know think try put turn simply simple plain hello hi hey bye remind stop wait
+continue start""".split()}
 
 
 def words(text: str) -> list[str]:
@@ -101,11 +115,15 @@ class Hit:
         return f"Hit({self.name!r}, {self.score})"
 
 
+def _plain(text: str) -> str:
+    return " " + re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
+
+
 def _ranked(index: dict, prompt: str) -> list[tuple[float, int, dict]]:
     """(score, matched words, doc) for every skill with any match, best first."""
     text = request_text(prompt)
     q = set(words(text))
-    low = " " + re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
+    low = _plain(text)
     out = []
     for d in index["docs"]:
         s, hits = 0.0, 0
@@ -139,17 +157,14 @@ def suggest(index: dict, prompt: str) -> tuple[list[Hit], bool]:
     lines = [line.strip() for line in own.split("\n") if line.strip()]
     own = "\n".join(lines)
     parts = PARTS.match(own)
-    if not parts and not pasted:
-        return _suggest(index, prompt)
-    if parts and len(lines) == 1 and not _looks_like_code(own):   # just a sentence with a colon in it
-        hits, sure = _suggest(index, prompt)
-        return (hits, sure) if hits else _suggest(index, parts[1])
+    if not pasted and (not parts or len(lines) == 1 and not _looks_like_code(own)):
+        return _line(index, own)
     # The first line, the last and those between, but short ones first: long lines and code are likely the pasted part.
     lines = [parts[1] if parts else own, *lines[:0:-1][:1], *lines[1:-1]]
     typed = [line for line in lines if len(line.split()) <= LINE_WORDS and not _looks_like_code(line)][:LINES]
     unsure: list[Hit] = []
     for line in typed + [line for line in lines[:1] if line not in typed]:
-        hits, sure = _suggest(index, line)
+        hits, sure = _line(index, line)
         if hits and (sure or line in lines[:2]):
             return hits, sure
         unsure = unsure or hits
@@ -167,30 +182,71 @@ def _looks_like_code(text: str) -> bool:
     return len(CODE.findall(text)) >= 2
 
 
+def _line(index: dict, text: str) -> tuple[list[Hit], bool]:
+    """suggest() for one line. Notes after a request ("shorten this: met the caterer, ...") match skills too, and some
+    fit one perfectly ("Meeting minutes: ..."). Background comes in full sentences, so a short opening is the request:
+    then only it and later questions count. Otherwise every sentence does."""
+    text = " ".join(text.split())
+    sentences = [s for s in SENTENCES.split(text) if _says_something(s)]
+    text = " ".join(sentences) or text
+    if len(sentences) < 2:
+        return _suggest(index, text)
+    opening = len(sentences[0].split()) <= (COLON_WORDS if sentences[0].endswith(":") else OPENING_WORDS)
+    first, sure = _suggest(index, sentences[0], ALONE_COVER) if opening else ([], False)
+    if sure:
+        return first, sure
+    hits, sure = _suggest(index, text)
+    if first:   # possible from the opening alone, and a hint when the whole line makes it one
+        both = [h for h in hits if sure and h.name in [f.name for f in first]]
+        return both or first, bool(both)
+    asked = [s for i, s in enumerate(sentences) if not (opening and i) or s.endswith("?")]
+    if hits:
+        doc = next(d for d in index["docs"] if d["name"] == hits[0].name)
+        enough = 1 if sentences[0].endswith(":") else OPENING_COVER if opening else LINE_COVER
+        if _plain(doc["name"]) in _plain(text) or _fit(index, text, doc)[1] >= enough:   # named explicitly, or fits
+            return hits, sure
+        for sentence in asked:
+            terms, cover, _ = _fit(index, sentence, doc)
+            if terms >= POSSIBLE_TERMS and cover >= SENTENCE_COVER:
+                return hits, sure
+    unsure: list[Hit] = []
+    for sentence in asked[:LINES]:
+        hits, sure = _suggest(index, sentence, ALONE_COVER)
+        if hits and sure:
+            return hits, sure
+        unsure = unsure or hits
+    return unsure, False
+
+
+def _says_something(sentence: str) -> bool:
+    """False for "Hi Claude.", "Thanks, that works." and "Quick question:", which must not count against the rest."""
+    rest = POLITE.sub("", sentence)
+    return len(set(words(rest)) - CHAT) > (rest != sentence)
+
+
 def _suggest(index: dict, text: str, least_cover: float = 0) -> tuple[list[Hit], bool]:
     ranked = _ranked(index, text)
     if not ranked:
         return [], False
     clear = _clear(ranked)
-    best, terms, doc = ranked[0]
-    length, cover, own = _fit(index, text, doc)
+    best, _, doc = ranked[0]
+    terms, cover, own = _fit(index, text, doc)
     if cover < least_cover:
         return [], False
     if clear:
         return _hits(clear), True
-    if (best < (POSSIBLE_SHORT_SCORE if length <= SHORT_WORDS else POSSIBLE_SCORE) or terms < POSSIBLE_TERMS
-            or cover < POSSIBLE_COVER or own < POSSIBLE_OWN):
+    if terms < POSSIBLE_TERMS or cover < POSSIBLE_COVER or best * cover * (0.5 + own) < POSSIBLE_FIT:
         return [], False
     return _hits([r for r in ranked[:MAX_POSSIBLE] if r[0] >= POSSIBLE_SHARE * best]), False
 
 
 def _fit(index: dict, prompt: str, doc: dict) -> tuple[int, float, float]:
-    """(meaningful words in the request, the share of their weight this skill matches, the share in its own name and
-    description). A word that no skill knows weighs as much as the rarest one."""
+    """(matching words that are more than chat, the share of the request's word weight this skill matches, the share
+    in its own name and description). A word that no skill knows weighs as much as the rarest one."""
     asked, rarest = set(words(request_text(prompt))), max(index["idf"].values())
     weight = {t: index["idf"].get(t, rarest) for t in asked}
     cover, own = (sum(w for t, w in weight.items() if t in known) / (sum(weight.values()) or 1) for known in (doc["tf"], doc["own"]))
-    return len(asked), cover, own
+    return sum(t in doc["tf"] and t not in CHAT for t in asked), cover, own
 
 
 def _hits(ranked: list[tuple[float, int, dict]]) -> list[Hit]:

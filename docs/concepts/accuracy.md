@@ -14,6 +14,7 @@ All sets live in [ai-skills-library](https://github.com/invincible2511/ai-skills
 - **Dev set** (`evals/dev/`): 264 requests written by a different model that never saw the trigger cases, two per skill (four for two skills) plus 60 everyday requests that need no skill. Burette never learns from them, but they may inform decisions, such as which skills to sharpen, so over time they can flatter the router.
 - **Held-out set** (`evals/heldout/`): 343 requests written from the skill descriptions alone, by a writer that never saw any example request. One to three per skill, plus 34 everyday requests that need no skill. Requests too close to a trigger case or dev request were removed, as were a few whose expected skill a review found debatable; none were rewritten. This set is only ever used to measure, never to decide anything. The 50 requests for the 20 skills added in 0.7.0 were written the same way, by a different model, from their descriptions alone.
 - **Short sets** (`evals/dev/short/` and `evals/heldout/short/`, new in 0.10.0): requests of about three to nine words, two per skill, and everyday messages that need none, such as "thanks, looks good" or "what time is it". Two different models wrote them from the skill descriptions alone. The first may inform decisions, the second only measures.
+- **Notes set** (`evals/heldout/notes/`, new in 0.10.0): 103 everyday requests that need no skill, with notes on the same line, such as "Spell check this" followed by a client's feedback. It only measures.
 
 ## The measures
 
@@ -42,26 +43,34 @@ On short requests that the router was never tuned on (230 that need a skill, 493
 
 | Measure | 0.10.0 | 0.9.0 |
 |---|---|---|
-| Right skill shown | 53.5% | 31.7% |
-| Right skill among those shown, when anything is | 98.4% | 97.3% |
-| Something shown for messages that need no skill | 1.0% (5 of 493) | 0.6% (3 of 493) |
+| Right skill shown | 64.8% | 31.7% |
+| Right skill among those shown, when anything is | 98.7% | 97.3% |
+| Something shown for messages that need no skill | 1.2% (6 of 493) | 0.6% (3 of 493) |
 
-The gain comes from the [line of possible skills](how-burette-works.md#when-it-is-unsure). Clear hints follow the same rule as in 0.9.0, so the tables above and below are unchanged. On the longer held-out requests the right skill is now shown for 82.8%, and 3 of the 34 that need no skill get a line. Earlier versions of the rule showed the right skill for up to 59.6%, but also added a line to 13 of the 493 messages that need none, so the rule was made stricter on the dev requests and then judged again.
+The gain comes from the [line of possible skills](how-burette-works.md#when-it-is-unsure). Clear hints keep their thresholds from 0.9.0. On the longer held-out requests the right skill is now shown for 85.8%, and 3 of the 34 that need no skill get a line. These sets were measured with several versions of the rule before the release. Each version was chosen on the dev requests and only judged here, but a set that is looked at more than once can flatter a little.
 
-Pasted text used to hide the request: with a query, a log or an email pasted in, chance matches in it could outweigh your own words. Burette now asks about the lines of a message one by one. On the short dev requests, with five kinds of pasted text on the lines below or code after a colon, the right skill is shown as often as without it. Notes pasted into the same line as the request can still add a wrong line.
+Pasted text used to hide the request: with a query, a log or an email pasted in, chance matches in it could outweigh your own words. Burette now asks about the lines of a message one by one. On the short dev requests, with five kinds of pasted text on the lines below or code after a colon, the right skill is shown as often as without it.
+
+Notes on the same line as the request are harder, because nothing marks where the request ends. Burette now takes a short opening as the request, so what follows it counts for little. On the notes set, measured once, after the rule was final:
+
+| Measure | 0.10.0 | 0.9.0 |
+|---|---|---|
+| A skill suggested although none is needed | 17.5% (18 of 103) | 58.3% (60 of 103) |
+
+So about one in six such messages still gets a line it does not need, more often when the notes come first. Put the notes on a new line and they no longer count. The price is a slightly lower share of clear hints on long requests: 64.6% on the dev set instead of 66.1%, and the same 75.4% on the held-out set.
 
 On the dev set:
 
 | Measure | Now | In 0.3.0 |
 |---|---|---|
-| Precision | 91.8% | 85.8% |
-| Recall | 66.1% | 53.4% |
+| Precision | 91.6% | 85.8% |
+| Recall | 64.6% | 53.4% |
 | Top-3 | 91.3% | 84.8% |
-| Fires on everyday requests that need no skill | 6.7% (4 of 60) | 6.7% |
+| Fires on everyday requests that need no skill | 3.3% (2 of 60) | 6.7% |
 
 The gain comes from more example requests per skill, clearer descriptions and removing two overlapping skills. The held-out requests are plainer than the dev requests, which is why every figure is higher there; the comparison that matters is now against 0.3.0 on the same set.
 
-On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 88.0%, recall 43.6%, top-3 82.4%, and 1.0% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
+On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 87.7%, recall 42.8%, top-3 82.4%, and 1.0% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
 
 Before example requests were added, Burette matched only rare words from skill names, and recall on the trigger cases was about 11%.
 
@@ -82,6 +91,7 @@ python tools/eval_router.py                              # trigger cases, out of
 python tools/eval_router.py --heldout library/evals/dev
 python tools/eval_router.py --heldout library/evals/heldout
 python tools/eval_router.py --heldout library/evals/heldout/short
+python tools/eval_router.py --heldout library/evals/heldout/notes
 python tools/audit_skills.py                             # per skill: cost, pass or fail, confused pairs
 python -m pytest -q tests/test_accuracy.py tests/test_audit.py   # the regression guards
 ```

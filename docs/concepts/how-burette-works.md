@@ -29,9 +29,11 @@ A wrong hint costs tokens and trust, so Burette only speaks automatically when i
 
 ## When it is unsure
 
-A short request, such as "make this SQL query faster", has too few words for that. When no skill stands out, but the best one scores well and matches most of what you asked, with at least half of it in the skill's own name and description, Burette adds one line with the names of up to three possible skills. The AI knows your whole conversation, so it decides whether one of them fits. Each name is shown this way at most once per session, and a later request can still bring a clear hint for it.
+A short request, such as "make this SQL query faster", has too few words for that. When no skill stands out, but the best one scores well and matches most of what you asked, Burette adds one line with the names of up to three possible skills. The AI knows your whole conversation, so it decides whether one of them fits. Words in a skill's own name and description count for more than words from its example requests. Each name is shown this way at most once per session, and a later request can still bring a clear hint for it.
 
 When your message has several lines, Burette asks about each short line on its own before it looks at longer lines and the whole message. So a greeting, code, a log or an email around your request does not hide it. Long text matches some skill by chance, so it only counts when a skill covers half of it. Of a very long message, Burette reads the start and the end.
+
+Notes on the same line, as in "shorten this: met the caterer, budget is 12k", are told apart by length. Greetings and thanks are set aside. When what is left opens with a short sentence, that sentence is the request. The rest only counts when a skill covers much of the whole line, when you name the skill, or when a later sentence is a question. This is a guess, and [about one in six](accuracy.md#results) such messages still gets a line it does not need. Put the notes on a new line to avoid it.
 
 When nothing comes close, nothing is added to the conversation. An AI tool connected through [MCP](../reference/mcp-tools.md) can still ask Burette for its best few candidates with `find_skill`; there are no thresholds on that path, and the AI judges which candidate fits.
 
