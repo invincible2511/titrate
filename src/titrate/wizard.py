@@ -144,6 +144,10 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     for line in installer.report_lines(installer.install(home, exe, hook=hook, mcp=mcp, packs=packs, features=features,
                                                           agents=agents, memory=memory)):
         out(f"  {line}")
+    if hook:
+        from .router import prepare
+
+        prepare()
     out("")
     out("Done. Check any time with: titrate doctor")
     return 0

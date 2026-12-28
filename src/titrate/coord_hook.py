@@ -6,6 +6,7 @@ sessions wrote those, and a hook's text reaches the model without anyone asking 
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import os
@@ -50,6 +51,7 @@ def _attach(data: dict, folder: str, key: str, call: dict) -> dict:
         # one that was open before, and dropped out while quiet, still hears what was sent to all meanwhile
         session.update(hooked=True, since=session["started"] if new else 0)
     session["seen"] = time.time()
+    session["hints"] = hashlib.sha256(call["session_id"].encode()).hexdigest()[:16]
     return session
 
 

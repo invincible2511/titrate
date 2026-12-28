@@ -161,6 +161,30 @@ def _write_log(folder: Path, entries: list[dict]) -> None:
         f.write(text)
 
 
+def _forget_in_log(folder: Path, project: str, name: str) -> bool:
+    """Remove the entries about one name from both log files; whether any was removed."""
+    removed = False
+    for log_name in ("log.jsonl", "log.1.jsonl"):
+        path = folder / log_name
+        if not path.exists():
+            continue
+        lines, kept = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True), []
+        for line in lines:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                kept.append(line)
+                continue
+            if isinstance(entry, dict) and entry.get("project") == project and name in (
+                    entry.get("who"), entry.get("name"), entry.get("to")):
+                removed = True
+            else:
+                kept.append(line)
+        if len(kept) != len(lines):
+            router.write_atomic(path, "".join(kept), private=True)
+    return removed
+
+
 def _log(data: dict, project: str, who: str, action: str, **more) -> None:
     """Remember what was done. A message's text is not repeated here: it is kept once, and for less long. Of many paths
     only the first are named, so that no session can push the others' entries out with one call."""
@@ -437,12 +461,57 @@ def stop(start: Path | str, name: str) -> None:
         session = next((s for s in data["sessions"].values() if s["project"] == project and s["name"] == name), None)
         if session is None:
             raise CoordError(f"no session named {name!r} in this project; see titrate coord status")
-        data["stopped"][session["id"]] = {"at": time.time(), "project": project, "name": name}
+        data["stopped"][session["id"]] = {"at": time.time(), "project": project, "name": name,
+                                          "hints": session.get("hints")}   # for purge
         for m in data["messages"]:
             if m.get("from_id") == session["id"]:
                 m["withheld"] = True   # the log still shows the user what it wrote
         _remove(data, session["id"])
         _log(data, project, "you", "stop", name=name)
+
+
+def purge(start: Path | str, name: str) -> None:
+    """For the user: put a session out, as stop does, and erase what is kept about it: also one that was stopped or has
+    left. The log knows sessions by name only, so an earlier one of the same name goes too."""
+    if name in ("you", "all"):
+        raise CoordError(f"nothing is kept about {name!r} in this project; see titrate coord log")
+    with _transaction() as data:
+        project, folder = _key(start), state_dir()
+        ids = {sid for sid, s in data["sessions"].items() if s.get("project") == project and s.get("name") == name}
+        ids |= {sid for sid, s in data["stopped"].items()
+                if s.get("project") == project and s.get("name") == name}
+        try:
+            in_log = _forget_in_log(folder, project, name)
+
+            def about(m: dict) -> bool:
+                return (m.get("project") == project
+                        and (m.get("from_id") in ids or m.get("to_id") in ids
+                             or m.get("from") == name or m.get("to") == name))
+
+            messages = [m for m in data["messages"] if about(m)]
+            if not ids and not messages and not in_log:
+                raise CoordError(f"nothing is kept about {name!r} in this project; see titrate coord log")
+            hints = [s["hints"] for sid, s in (*data["sessions"].items(), *data["stopped"].items())
+                     if sid in ids and isinstance(s.get("hints"), str) and re.fullmatch(r"[0-9a-f]{16}", s["hints"])]
+            data["messages"] = [m for m in data["messages"] if not about(m)]
+            for m in data["messages"]:
+                if isinstance(m.get("read_by"), list):
+                    m["read_by"] = [x for x in m["read_by"] if x not in ids]
+            for s in data["sessions"].values():   # the clashes others were told about name who held the file
+                if s["project"] == project and isinstance(s.get("warned"), list):
+                    s["warned"] = [w for w in s["warned"] if f":{name}:" not in str(w)]
+            for sid in ids:
+                _remove(data, sid)
+                data["wants"] = [w for w in data["wants"] if w.get("session") != sid]
+                data["stopped"][sid] = {"at": time.time(), "project": project, "name": ""}
+            from second_brain.files import cache_dir
+
+            for hint in hints:
+                (cache_dir() / f"seen-{hint}.json").unlink(missing_ok=True)
+            (folder / "state.json.bad").unlink(missing_ok=True)
+        except OSError as exc:
+            raise CoordError(f"not everything could be erased: {exc.strerror or exc}") from exc
+        _log(data, project, "you", "purge")
 
 
 def free(start: Path | str, name: str, path: str) -> None:
@@ -664,4 +733,5 @@ def overview(project: str = "") -> dict:
                      and (m.get("to") == "all" or m.get("to_id") in here))
         return {"projects": projects, "sessions": sorted(sessions, key=lambda s: s["name"]), "wants": wants,
                 "paused": project in data["paused"], "unread": unread,
-                "stopped": sorted(str(s.get("name")) for s in data["stopped"].values() if s.get("project") == project)}
+                "stopped": sorted(str(s.get("name")) for s in data["stopped"].values()
+                                  if s.get("project") == project and s.get("name"))}

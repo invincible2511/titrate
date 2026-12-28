@@ -45,18 +45,21 @@ def cmd_route(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from .project import effective_packs
-    from .router import candidates, display_path, load_index, route
+    from .router import candidates, display_path, load_index, suggest
 
     index = load_index(packs=effective_packs(Path.cwd()))
     prompt = " ".join(args.prompt)
-    hits = candidates(index, prompt) if args.candidates else route(index, prompt)
+    hits, sure = (candidates(index, prompt), True) if args.candidates else suggest(index, prompt)
     if args.json:
-        print(json.dumps([{"name": h.name, "score": h.score, "summary": h.summary, "path": h.path} for h in hits],
+        print(json.dumps([{"name": h.name, "score": h.score, "summary": h.summary, "path": h.path,
+                           **({} if sure else {"possible": True})} for h in hits],
                          indent=2))
         return 0
     if not hits:
         print("No skill needed for this request.")
         return 0
+    if not sure:
+        print("No skill stands out. Possible ones, if one fits:")
     for h in hits:
         print(f"{h.name}  ({h.score})\n  {h.summary}\n  {display_path(h.path)}")
     return 0
@@ -96,33 +99,9 @@ def cmd_new(args: argparse.Namespace) -> int:
 
 
 def cmd_hook(args: argparse.Namespace) -> int:
-    from .hooks import claude_code, precompact
+    from .hooks import run
 
-    def guard(text: str) -> str:
-        from .guard import claude_code as check
-
-        return check(text)
-
-    def gate(text: str) -> str:
-        from .gate import claude_code as admit
-
-        return admit(text)
-
-    def coord(text: str) -> str:
-        from .coord_hook import claude_code as follow
-
-        return follow(text)
-
-    handler = {None: claude_code, "precompact": precompact, "guard": guard, "coord": coord, "gate": gate}.get(args.event)
-    if handler is None:
-        return 0   # an event from a newer release: doing nothing beats blocking it
-    try:
-        out = handler(sys.stdin.read())
-        if out:
-            print(out)
-    except Exception:
-        pass  # a hook must never block the user's request
-    return 0
+    return run(args.event)
 
 
 def parse_address(text: str) -> tuple[str, int]:
@@ -288,6 +267,10 @@ def cmd_install(args: argparse.Namespace) -> int:
         print(line)
     if args.memory:
         _say_if_twice()
+    if args.hook:
+        from .router import prepare
+
+        prepare()
     return 0
 
 
@@ -537,7 +520,7 @@ def _coord_log(entries: list[dict]) -> None:
 
     done = {"join": "joined", "leave": "left", "claim": "claimed", "release": "released", "note": "wrote to",
             "handoff": "handed over to", "pause": "paused coord", "resume": "resumed coord", "stop": "stopped",
-            "clash": "wanted", "free": "released"}
+            "purge": "purged a session", "clash": "wanted", "free": "released"}
     _notice(e["text"] for e in entries)
     for e in entries:
         what = e.get("paths") or e.get("to") or e.get("name") or ""
@@ -577,10 +560,34 @@ def _coord(args: argparse.Namespace, coord) -> int:
         coord.stop(here, args.name)
         print(f"{args.name} is out of coord and its claims are released. Let it back in with: titrate coord resume")
         return 0
+    if action == "purge":
+        if not args.yes:
+            if not sys.stdin.isatty():
+                print("titrate: purge cannot be undone; add --yes to confirm", file=sys.stderr)
+                return 2
+            if not _ask_yes(f"Erase what Titrate kept about {args.name}? This cannot be undone."):
+                print("Nothing changed.")
+                return 1
+        coord.purge(here, args.name)
+        print(f"{args.name} is out of coord, and its messages, log lines and hint history are erased. "
+              "Your notes were not touched.")
+        return 0
     if action == "log":
         _coord_log(coord.log(here, args.limit))
         return 0
     if action == "status":
+        if args.json:
+            from . import gate
+
+            key = coord._key(here)
+            now = coord.overview(key)
+            del now["projects"]   # other projects are not this folder's business
+            try:
+                held = gate.held_back() if gate.enabled() else []
+            except Exception:   # this system cannot say
+                held = []
+            print(json.dumps({"project": key, **now, "held": held}))
+            return 0
         now = coord.status(here)
         sessions = now["sessions"]
         if now["paused"]:
@@ -666,13 +673,18 @@ def _add_coord(sub) -> None:
     actions = coord.add_subparsers(dest="coord_command", metavar="action", required=True)
     actions.add_parser("on", help="offer the coord tools over MCP and let the Claude Code hooks take part")
     actions.add_parser("off", help="stop both; the commands below always work")
-    actions.add_parser("status", help="who is here and what they hold")
+    status = actions.add_parser("status", help="who is here and what they hold")
+    status.add_argument("--json", action="store_true", help="print JSON")
     log = actions.add_parser("log", help="what the sessions here did, and the messages of the last seven days")
     log.add_argument("--limit", type=int, default=20, metavar="N", help="the newest N entries (default: 20)")
     actions.add_parser("pause", help="stop all sharing in this project until you resume it")
     actions.add_parser("resume", help="end the pause, and let stopped sessions back in")
     stop = actions.add_parser("stop", help="put one session out of coord and release its claims; its other work goes on")
     stop.add_argument("name", help="its name from status")
+    purge = actions.add_parser("purge", help="put one session out and erase its messages, log lines and hint history; "
+                                             "your notes stay")
+    purge.add_argument("name", help="its name from status or log")
+    purge.add_argument("--yes", action="store_true", help="do not ask")
     join = actions.add_parser("join", help="join this project and get a session key")
     join.add_argument("--name", help="a short name for this session (default: cli-1, cli-2 and so on)")
 
@@ -863,14 +875,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _use_utf8() -> None:
-    # Windows consoles default to a legacy code page; AI tools send and expect UTF-8.
-    for stream, errors in ((sys.stdin, "strict"), (sys.stdout, "replace"), (sys.stderr, "replace")):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure:
-            reconfigure(encoding="utf-8", errors=errors)
-
-
 def _parse(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace | int:
     if [w for w in argv if not w.startswith("-")][:2] != ["memory", "read"]:
         return parser.parse_args(argv)
@@ -887,7 +891,9 @@ def _parse(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespa
 
 
 def main(argv: list[str] | None = None) -> int:
-    _use_utf8()
+    from .hooks import use_utf8
+
+    use_utf8()
     parser = build_parser()
     args = _parse(parser, list(sys.argv[1:] if argv is None else argv))
     if isinstance(args, int):

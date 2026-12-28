@@ -26,9 +26,8 @@ class Catalog:
     def _refresh(self) -> None:
         """Reload when a skill was added, edited or removed since, so a long-running server sees your own at once."""
         from .router import _fingerprint
-        from .skills import skill_files
 
-        key = _fingerprint(skill_files(self.root, self.mine))
+        key = _fingerprint(self.root, self.mine)
         if key != self._key:
             self.index = load_index(self.root, packs=self.packs, mine=self.mine)
             self.skills = {s.name: s for s in discover(self.root, self.mine)}

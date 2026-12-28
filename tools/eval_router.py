@@ -12,6 +12,7 @@ only shows memorisation. The out-of-sample figures hide each request from the in
   recall     share of requests that got the right skill as an automatic hint
   precision  share of automatic hints that were right
   top-3      share where the right skill is among the three best candidates (the find_skill path)
+  shown      share whose hint, or else line of possible skills, names the right skill: what the hook adds
 False fire is the share of near misses (should_not_trigger) that loaded the skill anyway.
 """
 
@@ -24,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from titrate.router import build_index, candidates, discover, load_examples, route
+from titrate.router import build_index, candidates, discover, load_examples, route, suggest
 from titrate.skills import content_root
 
 
@@ -77,11 +78,15 @@ def evaluate(root: Path, cases: list[dict]) -> dict:
                 top3 += 1
                 row["top3"] += 1
     full = build_index(skills, examples)
-    near = false_fire = 0
+    near = false_fire = named = 0
     for c in cases:
         for prompt in c["should_not"]:
             near += 1
-            if c["skill"] in [h.name for h in route(full, prompt)]:
+            found, hint = suggest(full, prompt)
+            if c["skill"] not in [h.name for h in found]:
+                continue
+            named += 1
+            if hint:
                 false_fire += 1
                 per_skill[c["skill"]]["false_fire"] += 1
     return {
@@ -91,6 +96,7 @@ def evaluate(root: Path, cases: list[dict]) -> dict:
         "precision": share(hit, fired),
         "top3": share(top3, total),
         "false_fire_rate": share(false_fire, near),
+        "near_misses_named": share(named, near),
         "totals": {"requests": total, "hit": hit, "fired": fired, "top3": top3, "near_misses": near,
                    "false_fire": false_fire},
         "per_skill": list(per_skill.values()),
@@ -109,16 +115,21 @@ def load_heldout(path: Path) -> list[dict]:
 
 def evaluate_heldout(index: dict, entries: list[dict]) -> dict:
     """Requests the router never saw while tuning, each with the expected skill or `none`."""
-    skill = none = hit = fired = top3 = fired_on_none = 0
+    skill = none = hit = fired = top3 = fired_on_none = shown = lines = lines_on_none = 0
     for e in entries:
-        got = [h.name for h in route(index, e["prompt"])]
+        found, hint = suggest(index, e["prompt"])
+        line = [h.name for h in found]
+        got = line if hint else []
         if e["expect"] == "none":
             none += 1
+            lines_on_none += bool(line)
             fired_on_none += bool(got)
             continue
         skill += 1
         fired += bool(got)
         hit += e["expect"] in got
+        lines += bool(line)
+        shown += e["expect"] in line
         top3 += e["expect"] in [h.name for h in candidates(index, e["prompt"], 3)]
     return {
         "requests_needing_a_skill": skill,
@@ -127,6 +138,9 @@ def evaluate_heldout(index: dict, entries: list[dict]) -> dict:
         "precision": share(hit, fired),
         "top3": share(top3, skill),
         "fired_on_no_skill_requests": share(fired_on_none, none),
+        "shown": share(shown, skill),
+        "shown_precision": share(shown, lines),
+        "shown_on_no_skill_requests": share(lines_on_none, none),
     }
 
 
@@ -148,6 +162,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Precision:  {result['precision']:.1%}  (automatic hints that were right)")
         print(f"Top-3:      {result['top3']:.1%}  (right skill among the three best candidates)")
         print(f"Fired on no-skill requests: {result['fired_on_no_skill_requests']:.1%}")
+        print(f"Shown:      {result['shown']:.1%}  (right skill in the hint or in the line of possible skills)")
+        print(f"  right when anything is shown: {result['shown_precision']:.1%}")
+        print(f"  anything shown on no-skill requests: {result['shown_on_no_skill_requests']:.1%}")
         return 0
 
     triggers = root.joinpath("evals", "triggers")
@@ -164,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Precision:  {result['precision']:.1%}  ({t['hit']} of {t['fired']} automatic hints were right)")
     print(f"Top-3:      {result['top3']:.1%}  (right skill among the three best candidates)")
     print(f"False fire: {result['false_fire_rate']:.1%}  ({t['false_fire']}/{t['near_misses']} near misses loaded it)")
+    print(f"Named:      {result['near_misses_named']:.1%}  (near misses that a hint or a line of possible skills named)")
     if args.worst:
         weakest = sorted(result["per_skill"], key=lambda r: (r["hit"] / max(1, r["should"]), -r["false_fire"]))
         print(f"\nWeakest {args.worst}:")

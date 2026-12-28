@@ -165,20 +165,60 @@ def test_index_is_cached_and_rebuilt_only_when_a_skill_changes(root, tmp_path, m
     assert len(calls) == 2
 
 
-def test_same_size_edit_with_old_timestamp_rebuilds(root, tmp_path, monkeypatch):
-    # Wheels install with fixed timestamps, so the cache key must change with content, not times.
+def test_an_upgrade_that_keeps_size_and_time_rebuilds(root, tmp_path, monkeypatch):
+    # Wheels install with fixed timestamps, so the times cannot be trusted alone: an upgrade writes a new file.
     cache = tmp_path / "cache"
     skill_md = root / "skills" / "teacher" / "writing-quiz-questions" / "SKILL.md"
-    stamp = skill_md.stat().st_mtime_ns
+    before = skill_md.stat()
     router.load_index(root, cache=cache)
-    text = skill_md.read_text(encoding="utf-8")
-    skill_md.write_text(text.replace("quiz", "QUIZ"), encoding="utf-8")
-    os.utime(skill_md, ns=(stamp, stamp))
+    new = skill_md.with_name("new")
+    new.write_bytes(skill_md.read_bytes().replace(b"quiz", b"QUIZ"))
+    os.utime(new, ns=(before.st_mtime_ns, before.st_mtime_ns))
+    os.replace(new, skill_md)
+    after = skill_md.stat()
+    assert (after.st_size, after.st_mtime_ns) == (before.st_size, before.st_mtime_ns)
     calls = []
     real_build = router.build_index
     monkeypatch.setattr(router, "build_index", lambda *args: calls.append(1) or real_build(*args))
     router.load_index(root, cache=cache)
     assert calls == [1]
+
+
+def test_your_own_skill_is_compared_by_content(root, tmp_path, monkeypatch):
+    monkeypatch.setattr(router, "mine_dir", lambda: tmp_path / "mine")
+    monkeypatch.setattr(router, "mine_files", lambda: sorted((tmp_path / "mine" / "skills").glob("*/SKILL.md")))
+    own = tmp_path / "mine" / "skills" / "watering-plants"
+    own.mkdir(parents=True)
+    for name in ("SKILL.md", "triggers.yml"):
+        path = own / name
+        path.write_text("one", encoding="utf-8")
+        stamp, before = path.stat().st_mtime_ns, router._fingerprint(root, True)
+        path.write_text("two", encoding="utf-8")
+        os.utime(path, ns=(stamp, stamp))
+        assert router._fingerprint(root, True) != before
+
+
+@pytest.mark.parametrize("change", ["add a skill", "remove a skill", "edit the examples"])
+def test_the_change_check_sees(root, tmp_path, change):
+    triggers = root / "evals" / "triggers"
+    triggers.mkdir(parents=True, exist_ok=True)
+    (triggers / "writing-quiz-questions.yml").write_text("should_trigger: [a]", encoding="utf-8")
+    before = router._fingerprint(root, False)
+    assert router._fingerprint(root, False) == before
+    folder = root / "skills" / "teacher"
+    if change == "add a skill":
+        (folder / "new-skill").mkdir()
+        (folder / "new-skill" / "SKILL.md").write_text("x", encoding="utf-8")
+    elif change == "remove a skill":
+        (folder / "writing-quiz-questions" / "SKILL.md").unlink()
+    else:
+        (triggers / "writing-quiz-questions.yml").write_text("should_trigger: [a, b]", encoding="utf-8")
+    assert router._fingerprint(root, False) != before
+
+
+def test_prepare_never_fails(monkeypatch):
+    monkeypatch.setattr(router, "load_index", lambda **_: 1 / 0)
+    router.prepare()
 
 
 def test_rebuild_removes_the_old_index(root, tmp_path):
@@ -214,6 +254,65 @@ def test_unwritable_cache_still_routes(root, tmp_path):
 def run_hook(root, cache, monkeypatch, payload):
     monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: router.load_index(root, cache=cache))
     return hooks.claude_code(payload if isinstance(payload, str) else json.dumps(payload), cache=cache)
+
+
+def ranked(*rows):
+    return [(score, terms, {"name": name, "summary": "Does it.", "path": f"{os.sep}lib{os.sep}skills{os.sep}{name}{os.sep}SKILL.md"})
+            for name, score, terms in rows]
+
+
+@pytest.mark.parametrize(("rows", "fit", "expected", "sure"), [
+    ([("a", 12, 4), ("b", 9, 3)], (8, 0.1), ["a"], True),
+    ([("a", 12, 4), ("b", 11, 4)], (8, 0.7), ["a", "b"], False),   # a near tie with a weak one is only possible
+    ([("a", 14, 3)], (3, 1.0), ["a"], False),                      # three words are never enough for a hint
+    ([("a", 10, 2), ("b", 7, 2), ("c", 6.9, 2)], (3, 0.7), ["a", "b"], False),
+    ([("a", 10, 1)], (2, 0.7), [], False),                         # nor a single one to be named
+    ([("a", 8, 2)], (3, 0.65), ["a"], False),
+    ([("a", 7.9, 2)], (3, 0.7), [], False),
+    ([("a", 9.9, 3)], (4, 0.9), [], False),                        # a longer request needs more
+    ([("a", 11, 3)], (6, 0.64), [], False),                        # too much of the request is about something else
+    ([("a", 10, 3), ("b", 9, 3), ("c", 8, 3), ("d", 7.5, 3)], (5, 0.7), ["a", "b", "c"], False),
+    ([], (5, 0), [], True),
+])
+def test_what_is_a_hint_and_what_is_only_possible(monkeypatch, rows, fit, expected, sure):
+    monkeypatch.setattr(router, "MIN_SCORE", 12.0)   # the real ones, not the fixture's
+    monkeypatch.setattr(router, "MIN_TERMS", 4)
+    monkeypatch.setattr(router, "_ranked", lambda index, prompt: ranked(*rows))
+    monkeypatch.setattr(router, "_fit", lambda index, prompt, doc: fit)
+    hits, hint = router.suggest({}, "x")
+    assert (names(hits), hint) == (expected, sure)
+    assert names(router.route({}, "x")) == (expected if sure else [])
+
+
+def test_how_much_of_a_request_a_skill_matches():
+    index, doc = {"idf": {"quiz": 3.0, "writ": 1.0}}, {"tf": {"quiz": 2, "writ": 1}}
+    assert router._fit(index, "write a quiz", doc) == (2, 1.0)
+    assert router._fit(index, "write zebra", doc) == (2, 0.25)     # a word no skill knows weighs the most
+    assert router._fit(index, "the", doc) == (0, 0.0)
+
+
+def possible_hook(monkeypatch, cache, hits, sure, session="s"):
+    monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: {})
+    monkeypatch.setattr(hooks, "suggest", lambda index, prompt: (hits, sure))
+    out = hooks.claude_code(json.dumps({"prompt": "x", "session_id": session}), cache=cache)
+    return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+
+def test_possible_skills_share_one_short_line(monkeypatch, tmp_path):
+    a, b, c = router._hits(ranked(("a", 9, 2), ("b", 8, 2), ("c", 8, 2)))
+    line = possible_hook(monkeypatch, tmp_path, [a, b], False)
+    assert line == ("[skills] Possible skills, only if one fits this request; then read its SKILL.md first. "
+                    f"In {os.sep}lib{os.sep}skills: a, b")
+    assert possible_hook(monkeypatch, tmp_path, [a, b], False) == ""             # once per session
+    assert possible_hook(monkeypatch, tmp_path, [a, c], False).endswith(": c")   # only what is new
+    assert "[skills] a: Does it. Read " in possible_hook(monkeypatch, tmp_path, [a], True)   # it can still become a hint
+    assert possible_hook(monkeypatch, tmp_path, [a], False) == ""
+
+
+def test_possible_skills_in_places_that_share_no_folder(monkeypatch):
+    monkeypatch.setattr(os.path, "commonpath", lambda paths: (_ for _ in ()).throw(ValueError("two drives")))
+    a, b = router._hits(ranked(("a", 9, 2), ("b", 8, 2)))
+    assert hooks.possible_line([a, b]).endswith(f": {os.path.dirname(a.path)}, {os.path.dirname(b.path)}")
 
 
 def test_hook_points_to_skill_once_per_session(root, tmp_path, monkeypatch):

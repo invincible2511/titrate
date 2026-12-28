@@ -20,7 +20,6 @@ from .router import cache_dir, display_path, is_titrate, printable, which
 from .skills import content_root, discover, terse_forms
 
 CHARS_PER_TOKEN = 4
-HOOK_POINTER_TOKENS = 40   # one "[skills] name: summary. Read <path>" line, only on requests that need a skill
 # a typical note pointer: a project note (their ids are the longest) with a 24-character title
 MAX_CONFIG_BYTES = 5 * 1024 * 1024
 
@@ -77,6 +76,15 @@ def compact_tokens() -> int:
     from .hooks import KEEP
 
     return tokens(KEEP) + 20
+
+
+def hint_tokens(skills) -> int:
+    """The median line the hook adds for one skill, with the paths of this installation."""
+    from .hooks import hint_line
+    from .router import Hit, plain_path
+
+    sizes = sorted(len(hint_line(Hit(s.name, 0, s.summary, plain_path(s.path / "SKILL.md")))) for s in skills)
+    return -(-sizes[len(sizes) // 2] // CHARS_PER_TOKEN) if sizes else 0
 
 
 def listing_tokens(skills, forms: dict[str, str] | None = None) -> int:
@@ -281,7 +289,7 @@ def report(home: Path | None = None, budget: int | None = None, start: Path | No
         costs["list every skill, terse"] = listing_tokens(skills, forms)
     costs |= {
         "router hook (standing)": 0,
-        "router hook (per hint)": HOOK_POINTER_TOKENS,
+        "router hook (per hint)": hint_tokens(skills),
         "compaction hook (each)": compact_tokens(),
     }
     from .agents import discover as discover_agents

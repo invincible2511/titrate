@@ -23,6 +23,7 @@ function Try({ project, packs }) {
     <input id="request" type="text" autocomplete="off" placeholder="Type a request the way you would to your AI tool" value=${text} onInput=${(e) => setText(e.target.value)} />
     <div class="answer" aria-live="polite">${!found ? html`<p class="soft">Nothing is sent anywhere. Try “write a lesson plan about fractions for year 5”.</p>`
       : found.bad ? html`<p class="bad">${found.bad}</p>` : found.hits.length ? html`<p>${names(found.hits)}<span>${found.hits[0].summary}</span></p>`
+      : found.possible.length ? html`<p><b>No skill stands out.</b> <span class="soft">Your AI tool sees these names and decides:</span> ${names(found.possible)}</p>`
       : html`<p><b>No skill would load,</b> so nothing is spent.${found.short && " The request is too short to be sure."}${found.near.length > 0 && html` <span class="soft">Nearest:</span> ${names(found.near)}`}</p>`}</div></div>`;
 }
 

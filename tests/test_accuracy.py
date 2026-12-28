@@ -16,6 +16,7 @@ MIN_PRECISION = 0.86
 MIN_RECALL = 0.42
 MIN_TOP3 = 0.79
 MAX_FALSE_FIRE = 0.02
+MAX_NAMED = 0.03   # near misses that a hint or a line of possible skills names; 0.019 in 0.10.0
 
 
 @pytest.fixture(scope="module")
@@ -48,6 +49,7 @@ def test_right_skill_is_usually_a_top_candidate(result):
 
 def test_near_misses_rarely_load_a_skill(result):
     assert result["false_fire_rate"] <= MAX_FALSE_FIRE
+    assert result["near_misses_named"] <= MAX_NAMED
 
 
 # Two request sets the router never learns from. The dev set may inform decisions (which skills to sharpen), so it
@@ -63,6 +65,12 @@ def test_near_misses_rarely_load_a_skill(result):
 #   0.7.0, with three new skills and nine held-out requests for them (302 in all): dev 0.914, 0.623, 0.892;
 #   held-out 0.970, 0.735, 0.978. Then 17 more skills (343 held-out requests): dev 0.918, 0.661, 0.913;
 #   held-out 0.967, 0.754, 0.977. The floors stay at 0.3.0's figures.
+#
+# The short sets hold requests of three to nine words and everyday messages. What counts there is what the hook shows,
+# a hint or a line of possible skills. Floors sit a little below 0.10.0 (0.9.0, with hints alone, showed the right one
+# for 0.382 of dev and 0.317 of held-out):
+#   dev      shown 0.790, right when shown 0.979, anything shown on 8 of 292 messages that need no skill
+#   held-out shown 0.596, right when shown 0.979, anything shown on 13 of 493
 EVALS = Path(__file__).resolve().parent.parent / "library" / "evals"
 FLOORS = {
     "dev": {"precision": 0.858, "recall": 0.534, "top3": 0.848, "max_no_skill_fire": 0.067},
@@ -104,6 +112,22 @@ def test_unseen_right_skill_is_usually_a_top_candidate(measured):
 def test_unseen_everyday_requests_rarely_load_a_skill(measured):
     result, floor = measured
     assert result["fired_on_no_skill_requests"] <= floor["max_no_skill_fire"]
+
+
+@pytest.mark.parametrize(("name", "shown"), [("dev", 0.75), ("heldout", 0.56)])
+def test_short_requests_are_shown_the_right_skill(name, shown):
+    folder = EVALS / name / "short"
+    if not folder.is_dir():
+        pytest.skip(f"library {name}/short set not available")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import eval_router
+
+    from titrate.router import build_index, discover, load_examples
+
+    root = content_root()
+    result = eval_router.evaluate_heldout(build_index(discover(root), load_examples(root)), eval_router.load_heldout(folder))
+    assert result["shown"] >= shown and result["shown_precision"] >= 0.95
+    assert result["shown_on_no_skill_requests"] <= 0.04
 
 
 def test_chosen_packs_keep_the_same_scores_and_hints(tmp_path):

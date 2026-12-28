@@ -463,7 +463,10 @@ def test_the_library_packs_and_requests(api):
     here = {"project": api.start["key"]}
     request = "write a lesson plan about fractions for year 5"
     assert "planning-differentiated-lessons" in [h["name"] for h in api.route({**here, "request": request})["hits"]]
-    assert api.route({**here, "request": "thanks"}) == {"hits": [], "near": [], "short": True}
+    assert api.route({**here, "request": "thanks"}) == {
+        "hits": [], "possible": [], "near": [], "short": True}
+    unsure = api.route({**here, "request": "make this SQL query faster"})
+    assert "sql-pro" in [h["name"] for h in unsure["hits"] + unsure["possible"]]
     body = api.skill({"name": "drafting-difficult-emails"})
     assert body["body"].startswith("#") and "---" not in body["body"][:5]
     for name in ("nothing", "../roles", ""):

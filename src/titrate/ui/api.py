@@ -193,14 +193,16 @@ class Api:
     def route(self, data: dict) -> dict:
         """What Burette would suggest for a request, which stays on this machine."""
         from ..project import effective_packs
-        from ..router import candidates, load_index, route
+        from ..router import candidates, load_index, suggest
 
         request = _text(data, "request", MAX_REQUEST)
         index = load_index(packs=effective_packs(Path(self._project(data))))
-        hits = route(index, request)
-        short = _short(request)   # then even the nearest skill is only a guess
-        near = [] if short else [h for h in candidates(index, request, 4) if h.name not in {x.name for x in hits}][:3]
+        found, sure = suggest(index, request)
+        hits, possible = (found, []) if sure else ([], found)
+        short = not found and _short(request)   # then even the nearest skill is only a guess
+        near = [] if short or possible else [h for h in candidates(index, request, 4) if h.name not in {x.name for x in hits}][:3]
         return {"hits": [{"name": h.name, "summary": h.summary} for h in hits],
+                "possible": [{"name": h.name, "summary": h.summary} for h in possible],
                 "near": [{"name": h.name, "summary": h.summary} for h in near], "short": short}
 
     def packs(self, data: dict) -> dict:
