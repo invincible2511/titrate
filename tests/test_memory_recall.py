@@ -22,7 +22,7 @@ NOTES = [
 def quiet_router(monkeypatch):
     """No skills unless a test asks, and a generous budget so a slow machine cannot drop pointers by chance."""
     monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: None)
-    monkeypatch.setattr(hooks, "route", lambda index, prompt: [])
+    monkeypatch.setattr(hooks, "suggest", lambda index, prompt: ([], False))
     monkeypatch.setattr(hooks, "RECALL_SECONDS", 30.0)
 
 
@@ -98,7 +98,7 @@ def test_the_hook_loads_neither_the_store_nor_the_writer_code(cfg, tmp_path):
 def test_fails_open_on_bad_settings_and_keeps_skill_hints(cfg, tmp_path, monkeypatch, extra):
     path = config.settings_path()
     path.write_text(path.read_text(encoding="utf-8") + extra.replace("'", '"'), encoding="utf-8")
-    monkeypatch.setattr(hooks, "route", lambda index, prompt: [Hit("some-skill", 1.0, "Does a thing.", "/s/SKILL.md")])
+    monkeypatch.setattr(hooks, "suggest", lambda index, prompt: ([Hit("some-skill", 1.0, "Does a thing.", "/s/SKILL.md")], True))
     text = context("which kafka clients version should billing use", tmp_path, tmp_path / "c")
     assert text == "[skills] some-skill: Does a thing. Read /s/SKILL.md if it applies."
 
@@ -106,7 +106,7 @@ def test_fails_open_on_bad_settings_and_keeps_skill_hints(cfg, tmp_path, monkeyp
 # Skills and notes together
 
 def test_skill_and_note_pointers_combine(cfg, tmp_path, monkeypatch):
-    monkeypatch.setattr(hooks, "route", lambda index, prompt: [Hit("some-skill", 1.0, "Does a thing.", "/s/SKILL.md")])
+    monkeypatch.setattr(hooks, "suggest", lambda index, prompt: ([Hit("some-skill", 1.0, "Does a thing.", "/s/SKILL.md")], True))
     prompt, cache = "which kafka clients version should billing use", tmp_path / "c"
     lines = context(prompt, tmp_path, cache).splitlines()
     assert lines[0].startswith("[skills] some-skill") and lines[1] == hooks.MEMORY_NOTICE
@@ -115,7 +115,7 @@ def test_skill_and_note_pointers_combine(cfg, tmp_path, monkeypatch):
 
 
 def test_a_seen_skill_does_not_hide_a_fresh_note(cfg, tmp_path, monkeypatch):
-    monkeypatch.setattr(hooks, "route", lambda index, prompt: [Hit("some-skill", 1.0, "Does a thing.", "/s/SKILL.md")])
+    monkeypatch.setattr(hooks, "suggest", lambda index, prompt: ([Hit("some-skill", 1.0, "Does a thing.", "/s/SKILL.md")], True))
     cache = tmp_path / "c"
     assert context("tell me about some skill please", tmp_path, cache).startswith("[skills] some-skill")
     lines = context("which kafka clients version should billing use", tmp_path, cache).splitlines()

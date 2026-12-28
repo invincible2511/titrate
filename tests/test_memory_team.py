@@ -15,7 +15,7 @@ DECISION = "---\ntitle: Pin Kafka clients to 3.7\ntags: [kafka, billing]\n---\nN
 @pytest.fixture(autouse=True)
 def quiet_router(monkeypatch):
     monkeypatch.setattr(hooks, "load_index", lambda cache=None, packs=None: None)
-    monkeypatch.setattr(hooks, "route", lambda index, prompt: [])
+    monkeypatch.setattr(hooks, "suggest", lambda index, prompt: ([], False))
     monkeypatch.setattr(hooks, "RECALL_SECONDS", 30.0)
 
 
