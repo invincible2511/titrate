@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from titrate import __main__, cli, hooks
+from titrate import __main__, cli, hooks, quick
 
 
 @pytest.mark.parametrize(("argv", "event"), [(["hook", "claude-code"], None), (["hook", "claude-code", "guard"], "guard"),
@@ -17,6 +17,7 @@ def test_hooks_skip_the_command_line(monkeypatch, argv, event):
     seen = []
     monkeypatch.setattr(sys, "argv", ["titrate", *argv])
     monkeypatch.setattr(hooks, "run", lambda e: seen.append(e) or 0)
+    monkeypatch.setattr(quick, "run", lambda: seen.append(None) or 0)
     monkeypatch.setattr(cli, "main", lambda: pytest.fail("the full command line was loaded"))
     assert __main__.main() == 0 and seen == [event]
 

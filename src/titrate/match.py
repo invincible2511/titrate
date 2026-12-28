@@ -1,0 +1,252 @@
+"""Burette's matching: which skills a request needs, from an index that router.py builds.
+
+The hook that runs on every message loads this file, and loading Python modules is most of what a hook costs. So it
+imports next to nothing: no pathlib, no hashlib, nothing else of Titrate.
+"""
+
+import os
+import re
+
+try:
+    from _sha2 import sha256  # the same function; hashlib loads OpenSSL for it, which takes longer than this whole file
+except ImportError:            # Python 3.11
+    from hashlib import sha256
+
+# Chosen by leave-one-out cross-validation on the trigger cases for accuracy first: when the hint fires it should be
+# right about 85 percent of the time, with near misses loading a skill under 1 percent. Requests it stays quiet on
+# are still covered by candidates(), which an AI can ask for.
+MAX_HITS, MIN_SCORE, MIN_TERMS = 2, 12.0, 4
+CLOSE = 0.85        # a second skill is suggested too when it scores at least this share of the first
+RATIO = 1.2         # otherwise the best skill must beat the runner-up by this factor
+# When there is no hint, the skills worth naming as possible. The best one needs this score, lower for a request of up to
+# three meaningful words since those cannot add up to more, this many matching words and this share of the request's
+# word weight. The others need this share of its score. Chosen on the trigger cases and the dev sets.
+MAX_POSSIBLE, POSSIBLE_SCORE, POSSIBLE_SHORT_SCORE, SHORT_WORDS = 3, 10.0, 8.0, 3
+POSSIBLE_TERMS, POSSIBLE_COVER, POSSIBLE_SHARE = 2, 0.65, 0.7
+# The share of the request's word weight that must be in the skill's own name and description. Example requests are also
+# about other things: "write a quiz about plants" must not make "water the plants" a request for a quiz.
+POSSIBLE_OWN = 0.5
+LINE_WORDS, LINES, WHOLE_COVER = 25, 10, 0.5   # for a message with several parts, see suggest()
+HEAD, TAIL = 4000, 2000   # characters read of a long message: a log or a file must not make the user wait
+NAME_WEIGHT = 3     # the name is the strongest signal
+INDEX_VERSION = 4
+TRIGGERS = ("evals", "triggers")
+
+# NLTK English stopwords plus request filler: ordinary vocabulary is never routing evidence.
+STOP = set("""i me my myself we our ours ourselves you your yours yourself yourselves he him his himself she her hers
+herself it its itself they them their theirs themselves what which who whom this that these those am is are was were be
+been being have has had having do does did doing a an the and but if or because as until while of at by for with about
+against between into through during before after above below to from up down in out on off over under again further
+then once here there when where why how all any both each few more most other some such no nor not only own same so
+than too very s t can will just don should now d ll m o re ve y ain aren couldn didn doesn hadn hasn haven isn ma
+mightn mustn needn shan shouldn wasn weren won wouldn also please ok via use used uses using want wants make need get
+like""".split())
+PASTE = "<pasted_content", "</pasted_content"
+PARTS = re.compile(r"([^\n]{6,300}?)(?::\s|\n)\s*\S.{19}", re.S)   # a first line, or what comes before a colon, and more
+CODE = re.compile(r"[;{}=<>|]|\w\(|\w_\w")
+NOISE = re.compile(r"https?://\S+|(?:~|\.{0,2})/[\w./-]+|`[^`]*`")
+
+
+def stem(word: str) -> str:
+    """Light suffix stripping; it only has to map request and description forms of a word to the same key."""
+    for suf, rep in (("ations", "at"), ("ation", "at"), ("ators", "at"), ("ator", "at"), ("ies", "y"), ("sses", "ss"),
+                     ("ing", ""), ("ed", ""), ("ers", ""), ("er", ""), ("ors", ""), ("or", ""), ("es", ""), ("s", ""),
+                     ("e", "")):
+        if word.endswith(suf) and len(word) - len(suf) >= 3 and not (
+            suf in ("s", "es") and word[-2:] in ("ss", "us", "is")
+        ):
+            word = word[: len(word) - len(suf)] + rep
+            if suf in ("ing", "ed") and len(word) > 3 and word[-1] == word[-2] and word[-1] not in "lsz":
+                word = word[:-1]
+            break
+    return word
+
+
+def words(text: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9][a-z0-9+#]*", text.lower())
+    return [stem(w) for w in tokens if w not in STOP and len(w) > 1 and not w.isdigit()]
+
+
+def _split(prompt: str) -> tuple[str, str]:
+    """(what the user typed, what they pasted between tags). A tag without its end counts as typed."""
+    typed, pasted, at = [], [], 0
+    while True:
+        start = prompt.find(PASTE[0], at)
+        inside = prompt.find(">", start) + 1 if start >= 0 else 0
+        end = prompt.find(PASTE[1], inside) if inside else -1
+        after = prompt.find(">", end) + 1 if end >= 0 else 0
+        if not after:
+            return "\n".join(typed + [prompt[at:]]), " ".join(pasted)
+        typed.append(prompt[at:start])
+        pasted.append(prompt[inside:end])
+        at = after
+
+
+def request_text(prompt: str) -> str:
+    """The user's own words; pasted material only counts when the user typed almost nothing around it."""
+    own, pasted = _split(prompt)
+    own = own[:HEAD]
+    if len(words(NOISE.sub(" ", own))) < 4:
+        own += " " + " ".join(pasted[:HEAD].split()[:40])
+    return NOISE.sub(" ", own)
+
+
+class Hit:
+    __slots__ = ("name", "score", "summary", "path")
+
+    def __init__(self, name: str, score: float, summary: str, path: str) -> None:
+        self.name, self.score, self.summary, self.path = name, score, summary, path
+
+    def __repr__(self) -> str:
+        return f"Hit({self.name!r}, {self.score})"
+
+
+def _ranked(index: dict, prompt: str) -> list[tuple[float, int, dict]]:
+    """(score, matched words, doc) for every skill with any match, best first."""
+    text = request_text(prompt)
+    q = set(words(text))
+    low = " " + re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
+    out = []
+    for d in index["docs"]:
+        s, hits = 0.0, 0
+        for t in q:
+            f = d["tf"].get(t)
+            if f:
+                hits += 1
+                s += index["idf"].get(t, 0) * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * d["len"] / index["avg"]))
+        if " %s " % d["name"].replace("-", " ") in low:
+            s, hits = s + 10, hits + MIN_TERMS            # named explicitly
+        if s > 0:
+            out.append((round(s, 2), hits, d))
+    out.sort(key=lambda x: -x[0])
+    return out
+
+
+def route(index: dict, prompt: str) -> list[Hit]:
+    """Skills to suggest automatically: the confident best match, and a near tie; empty when unsure."""
+    hits, sure = suggest(index, prompt)
+    return hits if sure else []
+
+
+def suggest(index: dict, prompt: str) -> tuple[list[Hit], bool]:
+    """(skills, whether they are a hint). When not, they are only possible: the AI has to judge whether one fits.
+
+    Pasted text (code, a log, an email) matches skills by chance, more the longer it is. So where a message has several
+    parts, its lines are asked about on their own, and all of it only counts when a skill covers half of it."""
+    own, pasted = _split(prompt)
+    if len(own) > HEAD + TAIL:
+        own = own[:HEAD] + "\n" + own[-TAIL:]
+    lines = [line.strip() for line in own.split("\n") if line.strip()]
+    own = "\n".join(lines)
+    parts = PARTS.match(own)
+    if not parts and not pasted:
+        return _suggest(index, prompt)
+    if parts and len(lines) == 1 and not _looks_like_code(own):   # just a sentence with a colon in it
+        hits, sure = _suggest(index, prompt)
+        return (hits, sure) if hits else _suggest(index, parts[1])
+    # The first line, the last and those between, but short ones first: long lines and code are likely the pasted part.
+    lines = [parts[1] if parts else own, *lines[:0:-1][:1], *lines[1:-1]]
+    typed = [line for line in lines if len(line.split()) <= LINE_WORDS and not _looks_like_code(line)][:LINES]
+    unsure: list[Hit] = []
+    for line in typed + [line for line in lines[:1] if line not in typed]:
+        hits, sure = _suggest(index, line)
+        if hits and (sure or line in lines[:2]):
+            return hits, sure
+        unsure = unsure or hits
+    if unsure:
+        return unsure, False
+    longer = [line for line in lines[1:] if line not in typed and not _looks_like_code(line)][:LINES]
+    for line in [*longer, prompt]:
+        hits, sure = _suggest(index, line, WHOLE_COVER)
+        if hits:
+            return hits, sure
+    return [], False
+
+
+def _looks_like_code(text: str) -> bool:
+    return len(CODE.findall(text)) >= 2
+
+
+def _suggest(index: dict, text: str, least_cover: float = 0) -> tuple[list[Hit], bool]:
+    ranked = _ranked(index, text)
+    if not ranked:
+        return [], False
+    clear = _clear(ranked)
+    best, terms, doc = ranked[0]
+    length, cover, own = _fit(index, text, doc)
+    if cover < least_cover:
+        return [], False
+    if clear:
+        return _hits(clear), True
+    if (best < (POSSIBLE_SHORT_SCORE if length <= SHORT_WORDS else POSSIBLE_SCORE) or terms < POSSIBLE_TERMS
+            or cover < POSSIBLE_COVER or own < POSSIBLE_OWN):
+        return [], False
+    return _hits([r for r in ranked[:MAX_POSSIBLE] if r[0] >= POSSIBLE_SHARE * best]), False
+
+
+def _fit(index: dict, prompt: str, doc: dict) -> tuple[int, float, float]:
+    """(meaningful words in the request, the share of their weight this skill matches, the share in its own name and
+    description). A word that no skill knows weighs as much as the rarest one."""
+    asked, rarest = set(words(request_text(prompt))), max(index["idf"].values())
+    weight = {t: index["idf"].get(t, rarest) for t in asked}
+    cover, own = (sum(w for t, w in weight.items() if t in known) / (sum(weight.values()) or 1) for known in (doc["tf"], doc["own"]))
+    return len(asked), cover, own
+
+
+def _hits(ranked: list[tuple[float, int, dict]]) -> list[Hit]:
+    return [Hit(d["name"], s, d["summary"], d["path"]) for s, _, d in ranked]
+
+
+def _clear(ranked: list[tuple[float, int, dict]]) -> list[tuple[float, int, dict]]:
+    if not ranked or ranked[0][0] < MIN_SCORE or ranked[0][1] < MIN_TERMS:
+        return []
+    picked = [ranked[0]]
+    if len(ranked) > 1:
+        s1, (s2, h2, _) = ranked[0][0], ranked[1]
+        if s2 >= CLOSE * s1 and s2 >= MIN_SCORE and h2 >= MIN_TERMS:
+            picked.append(ranked[1])
+        elif s1 < RATIO * s2:
+            return []   # a near tie with a weak runner-up is ambiguous: stay quiet and let candidates() handle it
+    return picked[:MAX_HITS]
+
+
+def candidates(index: dict, prompt: str, limit: int = 5) -> list[Hit]:
+    """The best few skills by score, with no thresholds, for an AI that is looking for a skill."""
+    return _hits(_ranked(index, prompt)[:limit])
+
+
+def _entries(folder: str) -> list[str]:
+    try:
+        return sorted(os.listdir(folder))
+    except OSError:
+        return []
+
+
+def fingerprint(top: str, mine: str | None) -> str:
+    """Changes when a skill or its example requests change. Runs on every message, so the library's files are not
+    opened: their size, times and file number are compared.
+
+    The modification time alone is not enough, because wheels install with fixed ones, and an upgrade may edit a
+    description without changing its size. An upgrade writes new files, though, which get a new creation (or, on
+    Linux and macOS, change) time and file number. The user's own skills, in mine, are few and edited by hand, so those
+    are read.
+    """
+    digest = sha256(f"{INDEX_VERSION} {top}".encode("utf-8", "replace"))
+    skills, curated = os.path.join(top, "skills"), os.path.join(top, "curated")
+    groups = [os.path.join(skills, g) for g in _entries(skills)] + [curated, os.path.join(curated, "share-alike")]
+    paths = [os.path.join(g, s, "SKILL.md") for g in groups for s in _entries(g)]
+    triggers = os.path.join(top, *TRIGGERS)
+    for path in paths + [os.path.join(triggers, n) for n in _entries(triggers) if n.endswith(".yml")]:
+        try:
+            st = os.stat(path)
+        except OSError:   # a folder without a skill, or a plain file beside the folders
+            continue
+        digest.update(f"{path} {st.st_size} {st.st_mtime_ns} {st.st_ctime_ns} {st.st_ino}\n".encode("utf-8", "replace"))
+    own = os.path.join(mine, "skills") if mine else ""
+    for path in [os.path.join(own, s, n) for s in _entries(own) for n in ("SKILL.md", "triggers.yml")] if own else []:
+        try:
+            with open(path, "rb") as f:
+                digest.update(f"{path} {os.fstat(f.fileno()).st_size}\n".encode("utf-8", "replace") + f.read())
+        except OSError:
+            continue
+    return digest.hexdigest()[:16]

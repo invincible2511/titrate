@@ -80,7 +80,7 @@ def compact_tokens() -> int:
 
 def hint_tokens(skills) -> int:
     """The median line the hook adds for one skill, with the paths of this installation."""
-    from .hooks import hint_line
+    from .quick import hint_line
     from .router import Hit, plain_path
 
     sizes = sorted(len(hint_line(Hit(s.name, 0, s.summary, plain_path(s.path / "SKILL.md")))) for s in skills)

@@ -29,7 +29,9 @@ A wrong hint costs tokens and trust, so Burette only speaks automatically when i
 
 ## When it is unsure
 
-A short request, such as "make this SQL query faster", has too few words for that. When no skill stands out, but the best one scores well and matches most of what you asked, Burette adds one line with the names of up to three possible skills. The AI knows your whole conversation, so it decides whether one of them fits. Each name is shown this way at most once per session, and a later request can still bring a clear hint for it.
+A short request, such as "make this SQL query faster", has too few words for that. When no skill stands out, but the best one scores well and matches most of what you asked, with at least half of it in the skill's own name and description, Burette adds one line with the names of up to three possible skills. The AI knows your whole conversation, so it decides whether one of them fits. Each name is shown this way at most once per session, and a later request can still bring a clear hint for it.
+
+When your message has several lines, Burette asks about each short line on its own before it looks at longer lines and the whole message. So a greeting, code, a log or an email around your request does not hide it. Long text matches some skill by chance, so it only counts when a skill covers half of it. Of a very long message, Burette reads the start and the end.
 
 When nothing comes close, nothing is added to the conversation. An AI tool connected through [MCP](../reference/mcp-tools.md) can still ask Burette for its best few candidates with `find_skill`; there are no thresholds on that path, and the AI judges which candidate fits.
 
@@ -37,4 +39,4 @@ The thresholds were not guessed: they were chosen by measuring many settings and
 
 ## Speed
 
-The index is built once and cached. It is rebuilt only when a skill or its examples change, or when you choose different packs. Setup builds it, so your first message does not wait. Matching takes about a millisecond; nearly all of the wait is Python starting. In 0.10.0 the whole hook took about 1.0 second per message on a busy Windows laptop (1.5 in 0.9.0) and 0.6 on Linux in WSL (0.7).
+The index is built once and cached. It is rebuilt only when a skill or its examples change, or when you choose different packs. Setup builds it, so your first message does not wait. Matching takes about a millisecond; nearly all of the wait is Python starting. In 0.10.0 the whole hook takes about half as long as in 0.9.0. On a very busy Windows laptop the middle time was 1.6 seconds per message (3.4 in 0.9.0) and the best 0.4 (1.1). On Linux in WSL it was 0.5 seconds (1.1), at best 0.14 (0.35). With memory on, Burette also looks through your notes, so it gains less: 1.8 seconds on Windows (3.0).

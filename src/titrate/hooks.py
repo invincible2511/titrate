@@ -13,15 +13,14 @@ from second_brain.hooks import (
     MEMORY_NOTICE,
     MEMORY_SEEN,
     RECALL_SECONDS,
-    _remember,
     _start_recall,
     memory_line,
 )
 
+from . import quick
 from .project import effective_packs
-from .router import Hit, cache_dir, load_index, suggest, which
-
-POSSIBLE_SEEN = "possible:"   # seen-cache prefix: a skill named as possible may still get a full hint later
+from .router import cache_dir, load_index, suggest, which
+from .skills import content_root
 
 KEEP = """Compaction instructions from Titrate. Keep these in the summary, exactly where quoted:
 1. Every decision, approval and constraint the user gave in this session, quoted, and whether it was one-off or standing.
@@ -35,20 +34,12 @@ Drop tool output and file contents that can be read again; keep dead ends to one
 KEEP_CHARS = 9500   # Claude Code takes up to 10,000 characters from a PreCompact hook
 
 
-def use_utf8() -> None:
-    # Windows consoles default to a legacy code page; AI tools send and expect UTF-8.
-    for stream, errors in ((sys.stdin, "strict"), (sys.stdout, "replace"), (sys.stderr, "replace")):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure:
-            reconfigure(encoding="utf-8", errors=errors)
-
-
 def run(event: str | None) -> int:
     """`titrate hook claude-code [event]`: the event on stdin, the answer on stdout. Always 0."""
+    if event is None:
+        return quick.run()
     try:
-        if event is None:
-            handler = claude_code
-        elif event == "precompact":
+        if event == "precompact":
             handler = precompact
         elif event == "guard":
             from .guard import claude_code as handler
@@ -58,7 +49,7 @@ def run(event: str | None) -> int:
             from .gate import claude_code as handler
         else:
             return 0   # an event from a newer release: doing nothing beats blocking it
-        use_utf8()
+        quick.use_utf8()
         out = handler(sys.stdin.read())
         if out:
             print(out)
@@ -97,20 +88,22 @@ def precompact(stdin_text: str) -> str:
     return (KEEP + "\nFacts at compaction time:\n" + "\n".join(facts))[:KEEP_CHARS]
 
 
-def hint_line(hit: Hit) -> str:
-    return f"[skills] {hit.name}: {hit.summary.rstrip('.')}. Read {hit.path} if it applies."
+def _leave_note(cache: str) -> None:
+    """Tells quick.py what the settings mean, so that it can answer the next messages. Not while recall is on: finding
+    notes takes the full way."""
+    from .config import chosen_packs, load_settings
+    from .router import packs_mark
 
-
-def possible_line(hits: list[Hit]) -> str:
-    """One line for skills that may not fit. Their names say what they are for, so only the folders are given, with the
-    part they share written once."""
-    folders = [os.path.dirname(h.path) for h in hits]
-    start = "[skills] Possible skills, only if one fits this request; then read its SKILL.md first"
     try:
-        base = os.path.commonpath([os.path.dirname(f) for f in folders])
-        return f"{start}. In {base}: {', '.join(os.path.relpath(f, base) for f in folders)}"
-    except ValueError:   # on two drives
-        return f"{start}: {', '.join(folders)}"
+        mark, memory = quick.settings_mark(quick.places()[0]), load_settings(strict=True).get("memory", {})
+        if isinstance(memory, dict) and memory.get("enabled") is True and memory.get("recall", True) is True:
+            return
+        note = json.dumps({"by": quick.__file__, "settings": mark, "root": str(content_root()), "packs": packs_mark(chosen_packs())})
+        path = Path(cache, quick.NOTE)
+        if not path.exists() or path.read_text(encoding="utf-8") != note:
+            quick.write_private(str(path), note)
+    except Exception:
+        pass   # it only costs speed
 
 
 def claude_code(stdin_text: str, cache: Path | None = None) -> str:
@@ -136,27 +129,10 @@ def claude_code(stdin_text: str, cache: Path | None = None) -> str:
             notes = list
         try:
             hits, sure = suggest(load_index(cache=cache, packs=effective_packs(Path(folder))), prompt)
+            _leave_note(str(cache))
         except Exception:
             hits, sure = [], True   # a broken router index must not cost the note pointers too
-        by_key = {MEMORY_SEEN + note[0]: note for note in notes()}
-        if not hits and not by_key:
-            return ""
-
-        def choose(seen: set[str]) -> list[str]:
-            new = [h.name for h in hits if h.name not in seen]
-            skills = new if sure else [POSSIBLE_SEEN + n for n in new if POSSIBLE_SEEN + n not in seen]
-            return skills + [k for k in by_key if k not in seen][:MAX_NOTES]
-
-        fresh = set(_remember(cache, session, choose))
-        lines = [hint_line(h) for h in hits if h.name in fresh]
-        possible = [h for h in hits if POSSIBLE_SEEN + h.name in fresh]
-        lines += [possible_line(possible)] if possible else []
-        pointers = [memory_line(*note) for key, note in by_key.items() if key in fresh]
-        lines += [MEMORY_NOTICE, *pointers] if pointers else []
-        if not lines:
-            return ""
-        return json.dumps(
-            {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(lines)}}
-        )
+        lines = {MEMORY_SEEN + note[0]: memory_line(*note) for note in notes()}
+        return quick.show(str(cache), session, hits, sure, lines, MEMORY_NOTICE, MAX_NOTES) if hits or lines else ""
     except Exception:
         return ""

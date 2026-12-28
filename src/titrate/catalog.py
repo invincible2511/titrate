@@ -25,9 +25,10 @@ class Catalog:
 
     def _refresh(self) -> None:
         """Reload when a skill was added, edited or removed since, so a long-running server sees your own at once."""
-        from .router import _fingerprint
+        from .match import fingerprint
+        from .skills import mine_dir
 
-        key = _fingerprint(self.root, self.mine)
+        key = fingerprint(str(self.root), str(mine_dir()) if self.mine else None)
         if key != self._key:
             self.index = load_index(self.root, packs=self.packs, mine=self.mine)
             self.skills = {s.name: s for s in discover(self.root, self.mine)}

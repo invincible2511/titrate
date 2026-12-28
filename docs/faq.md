@@ -43,7 +43,7 @@ No. Install [Titrate Second Brain](https://invincible2511.github.io/titrate-seco
 
 ## Will it slow my AI tool down?
 
-A little. In Claude Code, the check before each message took about one second on a busy Windows laptop and 0.6 seconds on Linux in WSL. Nearly all of that is Python starting; the matching takes about a millisecond. Other tools ask Titrate only when they need it.
+A little. In Claude Code, the check before each message takes 0.4 to 1.6 seconds on a Windows laptop, depending on how busy it is, and 0.1 to 0.5 on Linux in WSL. With memory on it takes longer. Nearly all of that is Python starting; the matching takes about a millisecond. Other tools ask Titrate only when they need it.
 
 ## Can I add my own skills?
 

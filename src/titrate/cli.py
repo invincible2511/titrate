@@ -896,7 +896,7 @@ def _parse(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespa
 
 
 def main(argv: list[str] | None = None) -> int:
-    from .hooks import use_utf8
+    from .quick import use_utf8
 
     use_utf8()
     parser = build_parser()

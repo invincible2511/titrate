@@ -6,17 +6,19 @@ example requests were doubled (precision 0.890, recall 0.455, top-3 0.827, false
 """
 
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
+from titrate.match import suggest
 from titrate.skills import content_root
 
 MIN_PRECISION = 0.86
 MIN_RECALL = 0.42
 MIN_TOP3 = 0.79
 MAX_FALSE_FIRE = 0.02
-MAX_NAMED = 0.03   # near misses that a hint or a line of possible skills names; 0.019 in 0.10.0
+MAX_NAMED = 0.03   # near misses that a hint or a line of possible skills names; 0.012 in 0.10.0
 
 
 @pytest.fixture(scope="module")
@@ -69,8 +71,8 @@ def test_near_misses_rarely_load_a_skill(result):
 # The short sets hold requests of three to nine words and everyday messages. What counts there is what the hook shows,
 # a hint or a line of possible skills. Floors sit a little below 0.10.0 (0.9.0, with hints alone, showed the right one
 # for 0.382 of dev and 0.317 of held-out):
-#   dev      shown 0.790, right when shown 0.979, anything shown on 8 of 292 messages that need no skill
-#   held-out shown 0.596, right when shown 0.979, anything shown on 13 of 493
+#   dev      shown 0.751, right when shown 0.994, anything shown on 7 of 292 messages that need no skill
+#   held-out shown 0.535, right when shown 0.984, anything shown on 5 of 493 (0.9.0: 3)
 EVALS = Path(__file__).resolve().parent.parent / "library" / "evals"
 FLOORS = {
     "dev": {"precision": 0.858, "recall": 0.534, "top3": 0.848, "max_no_skill_fire": 0.067},
@@ -114,7 +116,7 @@ def test_unseen_everyday_requests_rarely_load_a_skill(measured):
     assert result["fired_on_no_skill_requests"] <= floor["max_no_skill_fire"]
 
 
-@pytest.mark.parametrize(("name", "shown"), [("dev", 0.75), ("heldout", 0.56)])
+@pytest.mark.parametrize(("name", "shown"), [("dev", 0.72), ("heldout", 0.5)])
 def test_short_requests_are_shown_the_right_skill(name, shown):
     folder = EVALS / name / "short"
     if not folder.is_dir():
@@ -127,7 +129,7 @@ def test_short_requests_are_shown_the_right_skill(name, shown):
     root = content_root()
     result = eval_router.evaluate_heldout(build_index(discover(root), load_examples(root)), eval_router.load_heldout(folder))
     assert result["shown"] >= shown and result["shown_precision"] >= 0.95
-    assert result["shown_on_no_skill_requests"] <= 0.04
+    assert result["shown_on_no_skill_requests"] <= 0.03
 
 
 def test_chosen_packs_keep_the_same_scores_and_hints(tmp_path):
@@ -145,3 +147,81 @@ def test_chosen_packs_keep_the_same_scores_and_hints(tmp_path):
     assert only["creating-assessment-rubrics"] == full["creating-assessment-rubrics"]
     assert [h.name for h in router.route(teacher, request)] == ["creating-assessment-rubrics"]
     assert router.route(teacher, "help me write a firm email to my landlord about the heating") == []
+
+
+PASTES = ["\nselect * from orders o join users u on o.user_id = u.id where lower(u.name) = 'x'",
+          ": const x = items.filter(i => i.active).map(i => i.name).sort()",
+          "\n\nDear team, the quarterly numbers are in and we missed the target by four percent because two deals moved. "
+          "Please send me your updated forecast by Friday so that I can prepare the slides for the board meeting next week.",
+          ' <pasted_content id="1">\nWARN queue length 812\nERROR connection refused after 3 retries\n</pasted_content>']
+
+
+def _names(hits):
+    return [h.name for h in hits]
+
+
+@pytest.fixture(scope="module")
+def library():
+    from titrate.router import build_index, discover, load_examples
+
+    root = content_root()
+    return build_index(discover(root), load_examples(root))
+
+
+@pytest.mark.parametrize("paste", PASTES)
+def test_pasted_text_changes_nothing(library, paste):
+    asked = suggest(library, "make this SQL query faster")
+    pasted = suggest(library, "make this SQL query faster" + paste)
+    assert _names(asked[0]) == _names(pasted[0]) == ["sql-pro"]
+    assert suggest(library, "thanks, looks good" + paste)[0] == []
+
+
+def test_a_request_after_the_pasted_text_counts(library):
+    for paste in PASTES[:3]:
+        assert _names(suggest(library, paste.lstrip(": \n") + "\n\nmake this SQL query faster")[0]) == ["sql-pro"]
+
+
+def test_a_request_spread_over_lines_still_gets_its_skill(library):
+    text = "We are a team of five.\nOur backend is in Python.\nPlease design a REST API with FastAPI and Pydantic for orders.\nKeep it simple."
+    assert "fastapi-expert" in _names(suggest(library, text)[0])
+
+
+def test_a_sentence_with_a_colon_is_read_whole(library):
+    text = "I need a job description for our new warehouse manager: must-have skills, salary range and how to apply"
+    assert _names(suggest(library, text)[0]) == ["writing-job-descriptions"]
+
+
+@pytest.mark.parametrize("around", ["Hello there,\n\n{}", "We are a small team.\n{}\nKeep it short and simple.", "Hi Claude,\n{}\nThanks a lot!"])
+def test_a_request_between_other_lines_counts(library, around):
+    for request, skill in (("make this SQL query faster", "sql-pro"),
+                           ("please write a job description for a warehouse manager with must-have skills", "writing-job-descriptions")):
+        assert skill in _names(suggest(library, around.format(request))[0])
+    assert suggest(library, around.format("that looks right to me"))[0] == []
+
+
+def test_a_request_between_other_lines_is_found_as_often_as_alone(library):
+    folder = EVALS / "dev" / "short"
+    if not folder.is_dir():
+        pytest.skip("library dev/short set not available")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import eval_router
+
+    cases = [(e["prompt"], e["expect"]) for e in eval_router.load_heldout(folder) if e["expect"] != "none"][::3]
+    alone = sum(e in _names(suggest(library, r)[0]) for r, e in cases)
+    between = sum(e in _names(suggest(library, f"Hi Claude,\n{r}\nThanks a lot!")[0]) for r, e in cases)
+    assert between >= 0.95 * alone > 0
+
+
+@pytest.mark.parametrize("text", ["<pasted_content x>" * 5000, "abc def ghi" + "\n" * 100_000 + "short", "abc def ghi" + " " * 100_000 + "x",
+                                  "2026 ERROR refused x(1) y(2)\n" * 20_000])
+def test_a_huge_message_takes_no_time(library, text):
+    start = time.perf_counter()
+    suggest(library, text)
+    assert time.perf_counter() - start < 3   # below 0.1 s; looking at all of it took up to 21 s
+
+
+def test_text_between_paste_tags_is_told_apart():
+    from titrate.match import _split
+
+    assert _split('fix <pasted_content id="1">a</pasted_content> this <pasted_content>b</pasted_content id="1">') == ("fix \n this \n", "a b")
+    assert _split("fix <pasted_content>a") == ("fix <pasted_content>a", "")

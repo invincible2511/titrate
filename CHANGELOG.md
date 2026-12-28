@@ -8,11 +8,12 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 - Short, everyday requests now get help too. When no skill stands out, one line may name up to three possible ones, and your AI tool decides whether one fits. Clear hints work as before. See [How Burette picks a skill](https://invincible2511.github.io/titrate/concepts/how-burette-works/#when-it-is-unsure).
 - `titrate coord purge` puts a session out and erases what Titrate kept about it: messages, log lines and hint history. Your notes stay. See [Work in several sessions](https://invincible2511.github.io/titrate/how-to/work-in-several-sessions/#see-what-happened-pause-or-stop).
-- `titrate coord status --json` for scripts and editor extensions.
+- `titrate coord status --json` for scripts and editor extensions. See [Work in several sessions](https://invincible2511.github.io/titrate/how-to/work-in-several-sessions/#see-what-happened-pause-or-stop).
 
 ### Changed
 
-- The Claude Code hook adds less waiting to each message, and setup prepares the skill index, so the first message no longer waits for it.
+- The Claude Code hook adds about half as much waiting to each message as before, or about 40% less with memory on, and setup prepares the skill index, so the first message no longer waits for it.
+- Text pasted with a request, such as code, a log or an email, no longer hides the right skill or brings up a wrong one. Notes pasted on the same line as the request still can.
 - `titrate doctor` measures what a hint costs from the real lines: about 90 tokens, not the 40 we had estimated.
 - `titrate route` and the dashboard show possible skills when none stands out. In `--json` output these carry `"possible": true`.
 

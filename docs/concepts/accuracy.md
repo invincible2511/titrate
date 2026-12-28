@@ -42,11 +42,13 @@ On short requests that the router was never tuned on (230 that need a skill, 493
 
 | Measure | 0.10.0 | 0.9.0 |
 |---|---|---|
-| Right skill shown | 59.6% | 31.7% |
-| Right skill among those shown, when anything is | 97.9% | 97.3% |
-| Something shown for messages that need no skill | 2.6% (13 of 493) | 0.6% (3 of 493) |
+| Right skill shown | 53.5% | 31.7% |
+| Right skill among those shown, when anything is | 98.4% | 97.3% |
+| Something shown for messages that need no skill | 1.0% (5 of 493) | 0.6% (3 of 493) |
 
-The gain comes from the [line of possible skills](how-burette-works.md#when-it-is-unsure). Clear hints follow the same rule as in 0.9.0, so the tables above and below are unchanged. On the longer held-out requests the right skill is now shown for 84.5%, and 4 of the 34 that need no skill get a line. An earlier version of the rule missed our limit of 5% for messages that need no skill, so it was made stricter on the dev requests and then judged again, also on 208 newly written messages: 3 of them got a line.
+The gain comes from the [line of possible skills](how-burette-works.md#when-it-is-unsure). Clear hints follow the same rule as in 0.9.0, so the tables above and below are unchanged. On the longer held-out requests the right skill is now shown for 82.8%, and 3 of the 34 that need no skill get a line. Earlier versions of the rule showed the right skill for up to 59.6%, but also added a line to 13 of the 493 messages that need none, so the rule was made stricter on the dev requests and then judged again.
+
+Pasted text used to hide the request: with a query, a log or an email pasted in, chance matches in it could outweigh your own words. Burette now asks about the lines of a message one by one. On the short dev requests, with five kinds of pasted text on the lines below or code after a colon, the right skill is shown as often as without it. Notes pasted into the same line as the request can still add a wrong line.
 
 On the dev set:
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from titrate import hooks, router
+from titrate import hooks, match, quick, router
 from titrate.router import prepare  # the real one: conftest.py takes it out of setup
 
 SKILLS = {
@@ -72,8 +72,8 @@ def root(tmp_path):
 def fixture_scale_thresholds(monkeypatch):
     # The tuned thresholds fit the real library of about a hundred skills (guarded in test_accuracy.py); a small
     # fixture scores lower, so these tests check the routing logic with thresholds scaled to it.
-    monkeypatch.setattr(router, "MIN_SCORE", 4.0)
-    monkeypatch.setattr(router, "MIN_TERMS", 3)
+    monkeypatch.setattr(match, "MIN_SCORE", 4.0)
+    monkeypatch.setattr(match, "MIN_TERMS", 3)
 
 
 @pytest.fixture
@@ -86,14 +86,14 @@ def names(hits):
 
 
 def test_stem_maps_forms_to_one_key():
-    assert router.stem("queries") == router.stem("query")
-    assert router.stem("running") == "run"
-    assert router.stem("rubrics") == router.stem("rubric")
-    assert router.stem("class") == "class"
+    assert match.stem("queries") == match.stem("query")
+    assert match.stem("running") == "run"
+    assert match.stem("rubrics") == match.stem("rubric")
+    assert match.stem("class") == "class"
 
 
 def test_words_drop_stopwords_digits_and_single_letters():
-    assert router.words("Please make me a quiz for 9 kids") == ["quiz", "kid"]
+    assert match.words("Please make me a quiz for 9 kids") == ["quiz", "kid"]
 
 
 @pytest.mark.parametrize(
@@ -121,7 +121,7 @@ def test_candidates_rank_without_thresholds(index):
 
 def test_never_more_than_two_hits(index):
     prompt = "rubric quiz postgresql code review all at once"
-    assert len(router.route(index, prompt)) <= router.MAX_HITS
+    assert len(router.route(index, prompt)) <= match.MAX_HITS
 
 
 def test_pasted_material_is_ignored_when_the_user_wrote_enough(index):
@@ -188,18 +188,17 @@ def test_an_upgrade_that_keeps_size_and_time_rebuilds(root, tmp_path, monkeypatc
     assert calls == [1]
 
 
-def test_your_own_skill_is_compared_by_content(root, tmp_path, monkeypatch):
-    monkeypatch.setattr(router, "mine_dir", lambda: tmp_path / "mine")
-    monkeypatch.setattr(router, "mine_files", lambda: sorted((tmp_path / "mine" / "skills").glob("*/SKILL.md")))
+def test_your_own_skill_is_compared_by_content(root, tmp_path):
+    mine = str(tmp_path / "mine")
     own = tmp_path / "mine" / "skills" / "watering-plants"
     own.mkdir(parents=True)
     for name in ("SKILL.md", "triggers.yml"):
         path = own / name
         path.write_text("one", encoding="utf-8")
-        stamp, before = path.stat().st_mtime_ns, router._fingerprint(root, True)
+        stamp, before = path.stat().st_mtime_ns, match.fingerprint(str(root), mine)
         path.write_text("two", encoding="utf-8")
         os.utime(path, ns=(stamp, stamp))
-        assert router._fingerprint(root, True) != before
+        assert match.fingerprint(str(root), mine) != before
 
 
 @pytest.mark.parametrize("change", ["add a skill", "remove a skill", "edit the examples"])
@@ -207,8 +206,8 @@ def test_the_change_check_sees(root, tmp_path, change):
     triggers = root / "evals" / "triggers"
     triggers.mkdir(parents=True, exist_ok=True)
     (triggers / "writing-quiz-questions.yml").write_text("should_trigger: [a]", encoding="utf-8")
-    before = router._fingerprint(root, False)
-    assert router._fingerprint(root, False) == before
+    before = match.fingerprint(str(root), None)
+    assert match.fingerprint(str(root), None) == before
     folder = root / "skills" / "teacher"
     if change == "add a skill":
         (folder / "new-skill").mkdir()
@@ -217,14 +216,14 @@ def test_the_change_check_sees(root, tmp_path, change):
         (folder / "writing-quiz-questions" / "SKILL.md").unlink()
     else:
         (triggers / "writing-quiz-questions.yml").write_text("should_trigger: [a, b]", encoding="utf-8")
-    assert router._fingerprint(root, False) != before
+    assert match.fingerprint(str(root), None) != before
 
 
 def test_setup_has_the_installed_command_build_its_own_index(monkeypatch, tmp_path):
     ran = []
-    monkeypatch.setattr(subprocess, "run", lambda cmd, **more: ran.append((cmd, more["cwd"])))
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **more: ran.append((cmd, more["cwd"], more["input"])))
     prepare("some-titrate")   # under uvx this process is another copy, whose index the hook would not use
-    assert ran == [(["some-titrate", "route", "--json", "x"], Path.home())]
+    assert ran == [(["some-titrate", "hook", "claude-code"], Path.home(), '{"prompt": "x"}')]
     monkeypatch.undo()
     prepare(str(tmp_path / "missing"))   # and never fails
 
@@ -279,34 +278,35 @@ def ranked(*rows):
             for name, score, terms in rows]
 
 
-@pytest.mark.parametrize(("rows", "fit", "expected", "sure"), [
-    ([("a", 12, 4), ("b", 9, 3)], (8, 0.1), ["a"], True),
-    ([("a", 12, 4), ("b", 11, 4)], (8, 0.7), ["a", "b"], False),   # a near tie with a weak one is only possible
-    ([("a", 14, 3)], (3, 1.0), ["a"], False),                      # three words are never enough for a hint
-    ([("a", 10, 2), ("b", 7, 2), ("c", 6.9, 2)], (3, 0.7), ["a", "b"], False),
-    ([("a", 10, 1)], (2, 0.7), [], False),                         # nor a single one to be named
-    ([("a", 8, 2)], (3, 0.65), ["a"], False),
-    ([("a", 7.9, 2)], (3, 0.7), [], False),
-    ([("a", 9.9, 3)], (4, 0.9), [], False),                        # a longer request needs more
-    ([("a", 11, 3)], (6, 0.64), [], False),                        # too much of the request is about something else
-    ([("a", 10, 3), ("b", 9, 3), ("c", 8, 3), ("d", 7.5, 3)], (5, 0.7), ["a", "b", "c"], False),
-    ([], (5, 0), [], True),
+@pytest.mark.parametrize(("rows", "fit", "expected", "sure"), [   # fit: words asked, share matched, share of its own
+    ([("a", 12, 4), ("b", 9, 3)], (8, 0.1, 0.1), ["a"], True),
+    ([("a", 12, 4), ("b", 11, 4)], (8, 0.7, 0.7), ["a", "b"], False),  # a near tie with a weak one is only possible
+    ([("a", 14, 3)], (3, 1.0, 0.5), ["a"], False),                     # three words are never enough for a hint
+    ([("a", 10, 2), ("b", 7, 2), ("c", 6.9, 2)], (3, 0.7, 0.5), ["a", "b"], False),
+    ([("a", 10, 1)], (2, 0.7, 0.7), [], False),                        # nor a single one to be named
+    ([("a", 10, 3)], (3, 0.9, 0.49), [], False),                       # too few of its own
+    ([("a", 8, 2)], (3, 0.65, 0.5), ["a"], False),
+    ([("a", 7.9, 2)], (3, 0.7, 0.7), [], False),
+    ([("a", 9.9, 3)], (4, 0.9, 0.9), [], False),                       # a longer request needs more
+    ([("a", 11, 3)], (6, 0.64, 0.6), [], False),                       # too much of the request is about something else
+    ([("a", 10, 3), ("b", 9, 3), ("c", 8, 3), ("d", 7.5, 3)], (5, 0.7, 0.7), ["a", "b", "c"], False),
+    ([], (5, 0, 0), [], False),
 ])
 def test_what_is_a_hint_and_what_is_only_possible(monkeypatch, rows, fit, expected, sure):
-    monkeypatch.setattr(router, "MIN_SCORE", 12.0)   # the real ones, not the fixture's
-    monkeypatch.setattr(router, "MIN_TERMS", 4)
-    monkeypatch.setattr(router, "_ranked", lambda index, prompt: ranked(*rows))
-    monkeypatch.setattr(router, "_fit", lambda index, prompt, doc: fit)
+    monkeypatch.setattr(match, "MIN_SCORE", 12.0)   # the real ones, not the fixture's
+    monkeypatch.setattr(match, "MIN_TERMS", 4)
+    monkeypatch.setattr(match, "_ranked", lambda index, prompt: ranked(*rows))
+    monkeypatch.setattr(match, "_fit", lambda index, prompt, doc: fit)
     hits, hint = router.suggest({}, "x")
     assert (names(hits), hint) == (expected, sure)
     assert names(router.route({}, "x")) == (expected if sure else [])
 
 
 def test_how_much_of_a_request_a_skill_matches():
-    index, doc = {"idf": {"quiz": 3.0, "writ": 1.0}}, {"tf": {"quiz": 2, "writ": 1}}
-    assert router._fit(index, "write a quiz", doc) == (2, 1.0)
-    assert router._fit(index, "write zebra", doc) == (2, 0.25)     # a word no skill knows weighs the most
-    assert router._fit(index, "the", doc) == (0, 0.0)
+    index, doc = {"idf": {"quiz": 3.0, "writ": 1.0}}, {"tf": {"quiz": 2, "writ": 1}, "own": ["quiz"]}
+    assert match._fit(index, "write a quiz", doc) == (2, 1.0, 0.75)
+    assert match._fit(index, "write zebra", doc) == (2, 0.25, 0.0)     # a word no skill knows weighs the most
+    assert match._fit(index, "the", doc) == (0, 0.0, 0.0)
 
 
 def possible_hook(monkeypatch, cache, hits, sure, session="s"):
@@ -317,7 +317,7 @@ def possible_hook(monkeypatch, cache, hits, sure, session="s"):
 
 
 def test_possible_skills_share_one_short_line(monkeypatch, tmp_path):
-    a, b, c = router._hits(ranked(("a", 9, 2), ("b", 8, 2), ("c", 8, 2)))
+    a, b, c = match._hits(ranked(("a", 9, 2), ("b", 8, 2), ("c", 8, 2)))
     line = possible_hook(monkeypatch, tmp_path, [a, b], False)
     assert line == ("[skills] Possible skills, only if one fits this request; then read its SKILL.md first. "
                     f"In {os.sep}lib{os.sep}skills: a, b")
@@ -329,8 +329,8 @@ def test_possible_skills_share_one_short_line(monkeypatch, tmp_path):
 
 def test_possible_skills_in_places_that_share_no_folder(monkeypatch):
     monkeypatch.setattr(os.path, "commonpath", lambda paths: (_ for _ in ()).throw(ValueError("two drives")))
-    a, b = router._hits(ranked(("a", 9, 2), ("b", 8, 2)))
-    assert hooks.possible_line([a, b]).endswith(f": {os.path.dirname(a.path)}, {os.path.dirname(b.path)}")
+    a, b = match._hits(ranked(("a", 9, 2), ("b", 8, 2)))
+    assert quick.possible_line([a, b]).endswith(f": {os.path.dirname(a.path)}, {os.path.dirname(b.path)}")
 
 
 def test_hook_points_to_skill_once_per_session(root, tmp_path, monkeypatch):

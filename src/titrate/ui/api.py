@@ -414,7 +414,7 @@ class Api:
 
 def _short(request: str) -> bool:
     """Whether a request has too few telling words for the router to be sure of any skill."""
-    from ..router import MIN_TERMS, request_text, words
+    from ..match import MIN_TERMS, request_text, words
 
     return len(set(words(request_text(request)))) < MIN_TERMS
 
