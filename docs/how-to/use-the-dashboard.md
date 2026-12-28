@@ -32,7 +32,7 @@ Everything the sessions did, newest first, with the messages they left each othe
 
 ## Skills: what would load
 
-Type a request the way you would to your AI tool and see which skill would load, if any. Below it you can read every skill and turn [packs](choose-packs.md) on or off.
+Type a request the way you would to your AI tool and see which skill would load, if any, or which possible ones your AI tool would be told about. Below it you can read every skill and turn [packs](choose-packs.md) on or off.
 
 **Your own** holds the skills and agents you [write yourself](write-your-own.md). You can try a skill with a request before you save it. What you typed stays while you look at other pages. If the file was changed in another program since you opened it, the dashboard says so instead of overwriting it, and lets you copy your text and load the newer version.
 

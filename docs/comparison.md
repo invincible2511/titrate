@@ -24,12 +24,12 @@ Titrate is not always the right choice. This page says when it helps, when somet
 | At the start of a session | names and descriptions of all skills | nothing in Claude Code; about 300 tokens in other tools |
 | With 120 skills, listed in full | about 13,500 tokens | the same as with five |
 | Who picks | the AI model, from the list | Titrate suggests, and the AI model decides |
-| When it misses | a skill whose description was cut or dropped is hard to find | a hint may not come: about one in four fitting requests do not get the right one |
+| When it misses | a skill whose description was cut or dropped is hard to find | a hint may not come: about one in four fitting requests do not get the right one, and of short requests about two in five are not shown it |
 | Setup | copy a folder | install a program |
 
 Claude Code keeps its list short on purpose. By default it gives the list 1% of the model's context window, and when the skills do not fit, it [leaves out the descriptions](https://code.claude.com/docs/en/skills) of those you use least. That protects your context, but a skill without its description is hard for the model to choose. Titrate keeps every description searchable outside the context, so the number of skills does not matter.
 
-A model that sees the whole list picks very well. In our test, which listed the 100 the library had then, a small model chose right for about 99% of the requests; Titrate's automatic hint is right for 75%. So with few skills, a plain list is the better choice. When the AI asks Titrate itself, through the MCP tools, the right skill is among the three best candidates for 98% of the requests. [How accuracy is measured](concepts/accuracy.md) and [Token costs](concepts/tokens.md) have the tests behind these numbers.
+A model that sees the whole list picks very well. In our test, which listed the 100 the library had then, a small model chose right for about 99% of the requests; Titrate's automatic hint finds the right one for 75%. So with few skills, a plain list is the better choice. When the AI asks Titrate itself, through the MCP tools, the right skill is among the three best candidates for 98% of the requests. [How accuracy is measured](concepts/accuracy.md) and [Token costs](concepts/tokens.md) have the tests behind these numbers.
 
 ## Custom instructions, such as CLAUDE.md
 

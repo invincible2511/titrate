@@ -27,10 +27,14 @@ A wrong hint costs tokens and trust, so Burette only speaks automatically when i
 - the best skill must score highly and match several words of the request;
 - it must clearly beat the runner-up. If two skills are nearly tied and both qualify, both are suggested; if the runner-up is close but weak, Burette stays quiet.
 
-When it stays quiet, nothing is added to the conversation. An AI tool connected through [MCP](../reference/mcp-tools.md) can still ask Burette for its best few candidates with `find_skill`; there are no thresholds on that path, and the AI judges which candidate fits.
+## When it is unsure
+
+A short request, such as "make this SQL query faster", has too few words for that. When no skill stands out, but the best one scores well and matches most of what you asked, Burette adds one line with the names of up to three possible skills. The AI knows your whole conversation, so it decides whether one of them fits. Each name is shown at most once per session.
+
+When nothing comes close, nothing is added to the conversation. An AI tool connected through [MCP](../reference/mcp-tools.md) can still ask Burette for its best few candidates with `find_skill`; there are no thresholds on that path, and the AI judges which candidate fits.
 
 The thresholds were not guessed: they were chosen by measuring many settings and keeping the one with the best balance, as described in [How accuracy is measured](accuracy.md).
 
 ## Speed
 
-The index is built once and cached. It is rebuilt only when a skill or its examples change, or when you choose different packs. In our measurements on a Windows laptop, the hook added about 0.15 seconds on top of Python's own start-up.
+The index is built once and cached. It is rebuilt only when a skill or its examples change, or when you choose different packs. Setup builds it, so your first message does not wait. Matching takes about a millisecond; nearly all of the wait is Python starting. In 0.10.0 the whole hook took about 1.0 second per message on a busy Windows laptop (1.5 in 0.9.0) and 0.6 on Linux in WSL (0.7).

@@ -79,11 +79,16 @@ You stay in charge of what sessions tell each other. No session is offered these
 titrate coord log             # who joined, claimed, released and wrote what; --limit 100 for more
 titrate coord pause           # no session in this project can join, claim, send or read
 titrate coord stop web        # put one session out: its claims end and its messages are withheld
+titrate coord purge web       # as stop, and erase its messages, log lines and hint history; asks first
 titrate coord resume          # end the pause and let stopped sessions back in
 titrate coord off             # turn it off for your AI tools in every project, at once
 ```
 
 These only stop the sharing, and letting go of claims always works. The commands on this page keep working in a terminal after `titrate coord off`. A session that is paused or stopped here goes on with its own work, so close it in its own window if you want it to end.
+
+Purge also works for a session that was stopped or has left, by the name the log shows. It cannot be undone. It erases only what Titrate kept: your notes, your files and the AI tool's own chat history stay.
+
+For scripts and editor extensions, `titrate coord status --json` prints the sessions here, their claims, what is wanted, and heavy commands that wait.
 
 ## Good to know
 

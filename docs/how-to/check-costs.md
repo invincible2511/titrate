@@ -16,7 +16,7 @@ Titrate {{ version }}: 120 skills in ~/...
 Token cost
   list every skill up front    ~13,514 tokens
   router hook (standing)       ~0 tokens
-  router hook (per hint)       ~40 tokens
+  router hook (per hint)       ~90 tokens
   compaction hook (each)       ~205 tokens
   agents, all (standing)       ~1,435 tokens
   MCP tools (standing)         ~292 tokens

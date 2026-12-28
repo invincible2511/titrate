@@ -7,13 +7,13 @@ description: "How a request becomes a skill hint in Titrate: matched on your com
 
 An AI tool can only use what is in its context, and everything in its context costs tokens and attention. Titrate keeps skills and notes outside the context, and brings one in when your request needs it.
 
-![A request goes to Titrate on your computer. If a skill clearly fits, one line of about 40 tokens is added and the AI opens the skill. If nothing fits, nothing is added.](../assets/how-it-works.svg)
+![A request goes to Titrate on your computer. If a skill clearly fits, one line of about 90 tokens is added and the AI opens the skill. If nothing fits, nothing is added.](../assets/how-it-works.svg)
 
 ## From request to skill
 
 1. **You type a request.** Before Claude Code sends it, it runs Titrate's hook.
 2. **Titrate compares it with every skill.** This takes a fraction of a second, uses no AI model and sends nothing anywhere. [How Burette picks a skill](how-burette-works.md) explains the matching.
-3. **One line is added, or none.** Only a clear match counts. The line holds the skill's name, what it does and where it is.
+3. **One line is added, or none.** For a clear match, the line holds the skill's name, what it does and where it is. When no skill stands out, it may name up to three possible ones instead.
 4. **The AI decides.** It opens the skill if it applies, and only then is the full text read: about 1,900 tokens for a typical skill.
 
 Each skill is suggested at most once per session.
@@ -45,5 +45,5 @@ Everything below is off until you turn it on, and `titrate doctor` shows what ea
 ## What it does not do
 
 - It does not make the model better. A skill gives the model a method, checks and limits for one kind of task.
-- It does not always speak up. It would rather stay quiet than suggest the wrong skill: on our test requests, about one in four that had a fitting skill did not get the right hint. [How accuracy is measured](accuracy.md) has the numbers.
+- It does not always speak up. It would rather stay quiet than suggest the wrong skill: on our test requests, about one in four that had a fitting skill did not get the right hint, and short requests are harder. [How accuracy is measured](accuracy.md) has the numbers.
 - It does not change what you type or what the AI answers.

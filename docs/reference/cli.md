@@ -229,8 +229,12 @@ titrate coord off [-h]
 Who is here and what they hold.
 
 ```text
-titrate coord status [-h]
+titrate coord status [-h] [--json]
 ```
+
+| Option | Meaning |
+|---|---|
+| `--json` | print JSON |
 
 ### titrate coord log
 
@@ -271,6 +275,19 @@ titrate coord stop [-h] name
 | Option | Meaning |
 |---|---|
 | `name` | its name from status |
+
+### titrate coord purge
+
+Put one session out and erase its messages, log lines and hint history; your notes stay.
+
+```text
+titrate coord purge [-h] [--yes] name
+```
+
+| Option | Meaning |
+|---|---|
+| `name` | its name from status or log |
+| `--yes` | do not ask |
 
 ### titrate coord join
 

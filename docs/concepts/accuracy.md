@@ -8,11 +8,12 @@ Claims about AI tooling are cheap. Titrate's accuracy figures come from tests an
 
 ## The test data
 
-All three sets live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library) under `evals/`.
+All sets live in [ai-skills-library](https://github.com/invincible2511/ai-skills-library) under `evals/`.
 
 - **Trigger cases** (`evals/triggers/`): for every skill, at least twelve requests that should load it (half of them short) and six or more near misses that should not, many aimed at the skills it is most often confused with. A near miss sounds related but needs a different skill, or no skill. Burette learns from the requests that should load a skill.
 - **Dev set** (`evals/dev/`): 264 requests written by a different model that never saw the trigger cases, two per skill (four for two skills) plus 60 everyday requests that need no skill. Burette never learns from them, but they may inform decisions, such as which skills to sharpen, so over time they can flatter the router.
 - **Held-out set** (`evals/heldout/`): 343 requests written from the skill descriptions alone, by a writer that never saw any example request. One to three per skill, plus 34 everyday requests that need no skill. Requests too close to a trigger case or dev request were removed, as were a few whose expected skill a review found debatable; none were rewritten. This set is only ever used to measure, never to decide anything. The 50 requests for the 20 skills added in 0.7.0 were written the same way, by a different model, from their descriptions alone.
+- **Short sets** (`evals/dev/short/` and `evals/heldout/short/`, new in 0.10.0): requests of about three to nine words, two per skill, and everyday messages that need none, such as "thanks, looks good" or "what time is it". Two different models wrote them from the skill descriptions alone. The first may inform decisions, the second only measures.
 
 ## The measures
 
@@ -20,6 +21,7 @@ All three sets live in [ai-skills-library](https://github.com/invincible2511/ai-
 |---|---|
 | **Precision** | When Burette suggests a skill, how often is it the right one? |
 | **Recall** | Of the requests that need a skill, how many get the right automatic hint? |
+| **Shown** | How often does the hook name the right skill, in a hint or in its line of possible skills? |
 | **Top-3** | How often is the right skill among Burette's three best candidates (the path MCP tools use)? |
 | **False fire** | How often does a near miss, or an everyday request, load a skill it should not? |
 
@@ -35,6 +37,16 @@ On the held-out set, the fairest test:
 | Fires on everyday requests that need no skill | 0% (0 of 34) | 0% |
 
 Since 0.4.0 (precision 97.5%, recall 74.5%, top-3 98.5% on 293 requests), 20 skills and 50 held-out requests for them were added. On the 41 requests for the 17 skills added last: precision 97.2%, recall 85.4%, top-3 100%. On the 302 older ones: precision 96.6%, recall 73.9%, top-3 97.4%, so a few older requests now meet a new skill that shares their words, such as a cover letter to a hiring manager and the new job description skill.
+
+On short requests that the router was never tuned on (230 that need a skill, 493 that need none):
+
+| Measure | 0.10.0 | 0.9.0 |
+|---|---|---|
+| Right skill shown | 59.6% | 31.7% |
+| Right skill among those shown, when anything is | 97.9% | 97.3% |
+| Something shown for messages that need no skill | 2.6% (13 of 493) | 0.6% (3 of 493) |
+
+The gain comes from the [line of possible skills](how-burette-works.md#when-it-is-unsure). Clear hints follow the same rule as in 0.9.0, so the tables above and below are unchanged. On the longer held-out requests the right skill is now shown for 84.5%, and 4 of the 34 that need no skill get a line. An earlier version of the rule missed our limit of 5% for messages that need no skill, so it was made stricter on the dev requests and then judged again, also on 208 newly written messages: 3 of them got a line.
 
 On the dev set:
 
@@ -56,8 +68,8 @@ Before example requests were added, Burette matched only rare words from skill n
 These use the harder dev set, so they are the cautious reading:
 
 - When a hint appears, it is right about nine times in ten.
-- About six in ten requests that need a skill get an automatic hint. The rest get no hint, which costs nothing; through MCP, the right skill is still in the top three about 90% of the time.
-- Short requests ("help me say no to this") are the hardest: a few words rarely say which of more than 100 skills is meant. Adding more example requests per skill is the most effective way to improve this.
+- About six in ten requests that need a skill get a clear hint, and more get a line of possible skills. For the rest nothing is added, which costs nothing; through MCP, the right skill is still in the top three about 90% of the time.
+- Short requests ("help me say no to this") are the hardest: a few words rarely say which of more than 100 skills is meant, so they get possible skills rather than a clear hint. Adding more example requests per skill is the most effective way to improve this.
 
 ## Rerun the numbers
 
@@ -67,6 +79,7 @@ From a checkout:
 python tools/eval_router.py                              # trigger cases, out of sample
 python tools/eval_router.py --heldout library/evals/dev
 python tools/eval_router.py --heldout library/evals/heldout
+python tools/eval_router.py --heldout library/evals/heldout/short
 python tools/audit_skills.py                             # per skill: cost, pass or fail, confused pairs
 python -m pytest -q tests/test_accuracy.py tests/test_audit.py   # the regression guards
 ```
