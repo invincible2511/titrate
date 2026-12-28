@@ -255,7 +255,7 @@ class Command:
 def _enter(command: Command, wait: float, waiting=None) -> str:
     """Record the command as running once there is room, and return "". Otherwise, after wait seconds, say why not."""
     deadline = time.monotonic() + wait
-    busy = None
+    busy, last = None, ""
     while True:
         now, why = pressure.memory(), ""   # measured before the lock is taken, so that nobody waits for it
         with _state() as data:
@@ -268,8 +268,9 @@ def _enter(command: Command, wait: float, waiting=None) -> str:
                     return ""
         if data is None:   # many commands start at once; past the deadline a broken lock must not stop the work
             if time.monotonic() >= deadline:
-                return ""
+                return last   # "" unless there was no room when the state could last be read
             continue
+        last = why or last
         if why is None:
             busy = pressure.cpu_busy()
             continue

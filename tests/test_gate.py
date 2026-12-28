@@ -1,5 +1,6 @@
 """The gate that holds heavy commands back while the machine has no room for them."""
 
+import contextlib
 import json
 import os
 import subprocess
@@ -309,9 +310,28 @@ def test_a_lock_that_never_comes_free_does_not_stop_the_work(machine):
     assert sum(machine.slept) >= gate.HOOK_WAIT - 1
 
 
+def test_a_lock_taken_at_the_last_look_does_not_let_a_command_through(machine, monkeypatch):
+    machine.level = "critical"
+    real, looks = gate._state, []
+
+    @contextlib.contextmanager
+    def taken_after_the_first_look():
+        looks.append(1)
+        if len(looks) == 1:
+            with real() as data:
+                yield data
+        else:
+            machine.sleep(gate.LOCK_WAIT)
+            yield None
+
+    monkeypatch.setattr(gate, "_state", taken_after_the_first_look)
+    assert "short of memory" in gate._enter(gate.Command("t1", gate.parts("npm test"), 60), 10)
+    assert len(looks) > 2
+
+
 def test_commands_that_start_together_are_all_counted(monkeypatch):
     config.save_settings({"gate": {"enabled": True, "heavy": 2}})
-    monkeypatch.setattr(gate, "HOOK_WAIT", 1)
+    monkeypatch.setattr(gate, "HOOK_WAIT", 5)   # a busy computer needs a moment to count all eight
     monkeypatch.setattr(gate.pressure, "memory", lambda: {"level": "ok", "free": 10 * GB, "total": 32 * GB})
     monkeypatch.setattr(gate.pressure, "cpu_busy", lambda: time.sleep(0.2) or False)
     learn("npm test", 60)

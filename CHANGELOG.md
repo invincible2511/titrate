@@ -17,6 +17,10 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 - `titrate doctor` measures what a hint costs from the real lines: about 90 tokens, not the 40 we had estimated.
 - `titrate route` and the dashboard show possible skills when none stands out. In `--json` output these carry `"possible": true`.
 
+### Fixed
+
+- On a very busy computer the guard for heavy commands could let a waiting command start although it had just seen that there was no room.
+
 ## [0.9.0] - 2026-12-28
 
 ### Added
