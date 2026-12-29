@@ -116,7 +116,7 @@ def test_missing_command_is_part_of_the_plan_and_failure_keeps_the_skill_choice(
     lines = []
     assert wizard.run(ScriptedAsker("custom", ["teacher"], ["hook"], True), out=lines.append, home=home) == 2
     plan_line = lines.index("Titrate will:") + 1
-    assert lines[plan_line].startswith("  - install a lasting titrate command")
+    assert lines[plan_line].startswith("  - install the titrate command")
     assert any("Run this yourself" in line for line in lines)        # no uv on the empty PATH
     assert not (home / ".claude" / "settings.json").exists()
     assert config.chosen_packs() == ["teacher"]

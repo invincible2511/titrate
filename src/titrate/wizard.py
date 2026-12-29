@@ -69,13 +69,13 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     else:
         packs, hook, mcp, memory, features, agents = _choose(ask, out, home, own)
 
-    exe, reason = installer.find_executable() if (hook or mcp or features) else ("titrate", "")
+    exe = installer.find_executable()[0] if (hook or mcp or features) else "titrate"
     needs_command = exe is None
     steps = installer.plan(home, hook=hook, mcp=mcp, features=features, agents=agents, memory=memory)
     out("")
     out("Titrate will:")
     if needs_command:
-        out(f"  - install a lasting titrate command ({reason}): {installer.INSTALL_COMMAND}")
+        out(f"  - install the titrate command: {installer.INSTALL_COMMAND}")
     for step in steps or ["connect nothing yet (no supported tools chosen)"]:
         out(f"  - {step}")
     if packs:
