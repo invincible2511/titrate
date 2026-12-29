@@ -20,6 +20,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Fixed
 
 - On a very busy computer the guard for heavy commands could let a waiting command start although it had just seen that there was no room.
+- A held back command that you let through once in the dashboard could stay held back when the computer's clock was corrected at that moment.
 
 ## [0.9.0] - 2026-12-28
 

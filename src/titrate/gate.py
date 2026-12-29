@@ -165,7 +165,7 @@ def _load(path: Path) -> dict:
         "refused": {k: v for k, v in (refused if isinstance(refused, dict) else {}).items()
                     if isinstance(v, list) and len(v) == 2 and all(map(_number, v)) and now - v[1] < 15 * 60},
         "allowed": {k: at for k, at in (allowed if isinstance(allowed, dict) else {}).items()
-                    if _number(at) and 0 <= now - at < ALLOWED_SECONDS},
+                    if _number(at) and abs(now - at) < ALLOWED_SECONDS},   # a clock may be set back a little
     }
 
 

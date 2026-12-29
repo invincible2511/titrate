@@ -310,6 +310,16 @@ def test_a_lock_that_never_comes_free_does_not_stop_the_work(machine):
     assert sum(machine.slept) >= gate.HOOK_WAIT - 1
 
 
+def test_a_clock_that_steps_back_does_not_take_back_what_the_user_allowed(machine, monkeypatch):
+    for _ in range(gate.ASK_AFTER):
+        gate._refusals("s", ["npm run build"], True)
+    assert gate.allow(gate.held_back()[0]["id"])
+    now = time.time()
+    monkeypatch.setattr(gate.time, "time", lambda: now - 1)
+    assert gate.held_back() == [] and gate._was_allowed("s", ["npm run build"])
+    assert not gate._was_allowed("s", ["npm run build"])   # once
+
+
 def test_a_lock_taken_at_the_last_look_does_not_let_a_command_through(machine, monkeypatch):
     machine.level = "critical"
     real, looks = gate._state, []
