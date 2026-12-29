@@ -263,6 +263,32 @@ def test_an_opening_that_hands_over_to_notes_is_the_request(library, opening):
     assert suggest(library, opening + QUERY_NOTES)[0] == []
 
 
+JOB = "write a job description for a warehouse manager with must-have skills and salary range"
+
+
+@pytest.mark.parametrize("lead", ["Task: ", "Here is the task: ", "My request: ", "Please help: ", "Urgent - ", "Actually - ", "Quick one - ", "For work - ",
+                                  "Next step - ", "Let me try again: ", "New one: ", "Second try: ", "Client project - "])
+def test_a_few_words_that_introduce_the_request_do_not_hide_it(library, lead):
+    assert "writing-job-descriptions" in _names(suggest(library, lead + JOB)[0])
+    assert suggest(library, lead + "what time is it")[0] == []
+
+
+@pytest.mark.parametrize("text", ["This query crawls. Please add the right index and look at the plan.", "This Dockerfile fails. Can you help?"])
+def test_a_short_sentence_about_the_problem_counts(library, text):
+    assert suggest(library, text)[0]
+
+
+@pytest.mark.parametrize("greeting", ["", "Hi,\n", "Hi Claude,\n", "Hello there,\n\n"])
+def test_a_greeting_on_its_own_line_does_not_let_pasted_text_win(library, greeting):
+    paste = "\n\nMeeting minutes from the project kickoff, action items and decisions, agenda for the next meeting\nBest,\nTom"
+    assert _names(suggest(library, greeting + "make this SQL query faster" + paste)[0]) == ["sql-pro"]
+
+
+@pytest.mark.parametrize("opening", ["Hey summarize: ", "Hi translate: "])
+def test_a_one_word_request_after_a_greeting_is_not_a_name(library, opening):
+    assert suggest(library, opening + QUERY_NOTES)[0] == []
+
+
 @pytest.mark.parametrize("question", ["Can you make this SQL query faster?", "(Can you make this SQL query faster?)", "Could you make this SQL query faster?"])
 def test_a_question_after_the_notes_counts(library, question):
     assert _names(suggest(library, "Shorten this. We run a shop and orders grew a lot last year. " + question)[0]) == ["sql-pro"]

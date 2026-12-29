@@ -47,13 +47,17 @@ PASTE = "<pasted_content", "</pasted_content"
 PARTS = re.compile(r"([^\n]{6,300}?)(?::\s|\n)\s*\S.{19}", re.S)   # a first line, or what comes before a colon, and more
 SENTENCES = re.compile("(?<=[.!?:;]) |(?<=[.!?][)\"']) | [-\u2013\u2014] ")
 ENDS = ".!?;\"')"   # a sentence that ends otherwise, with a colon or a dash, hands over to what follows
-# What people say before a request, as in "Hi Claude, ...", "Ok great, next one: ..." and "Quick question: ...", and the
-# replies that ask for nothing, as in "that works."
-GREETING = re.compile(r"""(?:(?:(?:hi|hello|hey|dear|good\ (?:morning|afternoon|evening))(?:\ there|\ again)?(?:\ \w+)?
+# What people say before a request, as in "Hi Claude, ...", "Ok great, next one: ..." and "Quick question: ...".
+GREETING = re.compile(r"""(?:(?:(?:hi|hello|hey|dear|good\ (?:morning|afternoon|evening))(?:\ there|\ again|\ claude|\ all)?(?:\ \w+(?=[,.!]|$))?
     |(?:thanks|thank\ you|great|good|perfect|nice|cool|ok|okay|yes|sure)(?:\ (?:a\ lot|so\ much|again|you|great|good|perfect|thanks))?
     |(?:(?:a|one|another|quick|next|my)\ )*question|(?:and\ )?(?:next|one\ more|another|last)(?:\ (?:one|thing))?)(?:[,.!:]+\s*|$))+""",
                       re.I | re.X)
-REPLY = re.compile(r"(?:that|this|it)(?:'s| is)?(?: \w+){1,2}[.!]$", re.I)
+POINTS = re.compile(r"\b(?:this|that|it|these|those)\b", re.I)   # "proofread this: ..." is about what follows
+# How a request starts, as notes rarely do. Things people note down to do, like "call" and "buy", are left out.
+ASKS = re.compile(r"""(?:please\ |now\ )*(?:(?:can|could|would|will)\ you|i(?:\ need|\ want|'d\ like)|help|how\ (?:do|can|should|to)|what|why|which|should
+    |write|make|create|draft|build|design|plan|fix|add|rewrite|review|check|audit|explain|summari[sz]e|prepare|set\ up|turn|give|cut|improve|outline
+    |translate|analy[sz]e|compare|convert|debug|find|generate|optimi[sz]e|refactor|research|suggest|test|tighten|speed\ up|shorten|edit|develop
+    |calculate|estimate|deploy|configure|implement|investigate|recommend|show|list|organi[sz]e|proofread|critique|migrate|document|update)\b""", re.I | re.X)
 CODE = re.compile(r"[;{}=<>|]|\w\(|\w_\w")
 NOISE = re.compile(r"https?://\S+|(?:~|\.{0,2})/[\w./-]+|`[^`]*`")
 
@@ -80,6 +84,10 @@ made right wrong true exactly agreed done next later again back first second las
 lot better best mind changed change instead maybe really still yet already today tomorrow yesterday now new old go going
 keep let say said tell show give look see know think try put turn simply simple plain hello hi hey bye remind stop wait
 continue start""".split()}
+REPLY = CHAT | {"work", "help"}   # in "that works." and "this helps a lot."
+# Openings like "Task: ..." and "Urgent - ...", which only introduce the request.
+LABELS = CHAT | {stem(w) for w in """task request urgent important actually priority asap work job step help todo reminder question note update issue
+ticket idea goal topic subject project homework part item number option version sorry well anyway""".split()}
 
 
 def words(text: str) -> list[str]:
@@ -161,6 +169,7 @@ def suggest(index: dict, prompt: str) -> tuple[list[Hit], bool]:
     if len(own) > HEAD + TAIL:
         own = own[:HEAD] + "\n" + own[-TAIL:]
     lines = [line.strip() for line in own.split("\n") if line.strip()]
+    lines = [line for line in lines if _sentences(line)] or lines   # a greeting on its own line is not the first
     own = "\n".join(lines)
     parts = PARTS.match(own)
     several = parts or len(lines) > 1 and len(own) > len(lines[0]) + 20
@@ -194,18 +203,22 @@ def _line(index: dict, text: str) -> tuple[list[Hit], bool]:
     fit one perfectly ("Meeting minutes: ..."). Background comes in full sentences, so a short opening is the request:
     then only it and later questions count. Otherwise every sentence does."""
     text = " ".join(text.split())
-    sentences = _sentences(text)
-    text = " ".join(sentences) or text
-    if len(sentences) < 2:
-        return _suggest(index, text)
-    hands_over = sentences[0][-1] not in ENDS
-    opening = len(sentences[0].split()) <= (COLON_WORDS if hands_over else OPENING_WORDS)
+    sentences = _sentences(text) or [text]
+    while True:
+        hands_over = sentences[0][-1:] not in tuple(ENDS)
+        opening = len(sentences[0].split()) <= (COLON_WORDS if hands_over else OPENING_WORDS)
+        if len(sentences) < 2:
+            return _suggest(index, sentences[0])
+        first, sure = _suggest(index, sentences[0], ALONE_COVER) if opening else ([], False)
+        if sure:
+            return first, sure
+        if first or not (opening and hands_over and _introduces(sentences[0], sentences[1])):
+            break
+        sentences = sentences[1:]
+    text = " ".join(sentences)
     asked = [s for i, s in enumerate(sentences) if not (opening and i) or s.rstrip("\"')]* ").endswith("?")]
     if len(asked) > LINES:
         asked = [*asked[:LINES - 1], asked[-1]]
-    first, sure = _suggest(index, sentences[0], ALONE_COVER) if opening else ([], False)
-    if sure:
-        return first, sure
     hits, sure = _suggest(index, text)
     if first:   # possible from the opening alone, and a hint when the whole line makes it one
         both = [h for h in hits if sure and h.name in [f.name for f in first]]
@@ -231,11 +244,17 @@ def _line(index: dict, text: str) -> tuple[list[Hit], bool]:
     return unsure, False
 
 
+def _introduces(opening: str, rest: str) -> bool:
+    """Whether an opening only leads to the request, as in "Urgent - ..." and "Client project: write ..."."""
+    said = set(words(opening))
+    return not POINTS.search(opening) and (bool(said - CHAT) and said <= LABELS or bool(ASKS.match(rest)))
+
+
 def _sentences(text: str) -> list[str]:
     """The sentences that say something, without greetings and replies, which must not count against the rest."""
     found = [GREETING.sub("", s, count=1) if GREETING.match(s) else s for s in SENTENCES.split(text)]
-    found = [s for s in found if words(s) and not REPLY.match(s)]
-    kept = [s for s in found if set(words(s)) - CHAT]
+    found = [s for s in found if words(s)]
+    kept = [s for s in found if set(words(s)) - (REPLY if POINTS.match(s) else CHAT)]
     # "Try again: ..." and "What do you think - ..." hand over to what follows. Unless that is short, it is only notes.
     if kept and found[0] != kept[0] and found[0][-1] not in ENDS and len(kept[0].split()) > OPENING_WORDS:
         kept.insert(0, found[0])

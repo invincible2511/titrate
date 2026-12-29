@@ -57,20 +57,20 @@ Notes on the same line as the request are harder, because nothing marks where th
 |---|---|---|
 | A skill suggested although none is needed | 16.5% (17 of 103) | 58.3% (60 of 103) |
 
-So about one in six such messages still gets a line it does not need, more often when the notes come first. Put the notes on a new line and they no longer count. The price is a slightly lower share of clear hints on long requests: 64.2% on the dev set instead of 66.1%, and the same 75.4% on the held-out set.
+So about one in six such messages still gets a line it does not need, more often when the notes come first. Put the notes on a new line and they no longer count. The price is a slightly lower share of clear hints on long requests: 64.6% on the dev set instead of 66.1%, and the same 75.4% on the held-out set.
 
 On the dev set:
 
 | Measure | Now | In 0.3.0 |
 |---|---|---|
 | Precision | 91.6% | 85.8% |
-| Recall | 64.2% | 53.4% |
+| Recall | 64.6% | 53.4% |
 | Top-3 | 91.3% | 84.8% |
 | Fires on everyday requests that need no skill | 3.3% (2 of 60) | 6.7% |
 
 The gain comes from more example requests per skill, clearer descriptions and removing two overlapping skills. The held-out requests are plainer than the dev requests, which is why every figure is higher there; the comparison that matters is now against 0.3.0 on the same set.
 
-On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 87.4%, recall 42.6%, top-3 82.2%, and 1.0% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
+On the trigger cases, measured out of sample (each request is hidden from Burette's examples before it is routed): precision 87.3%, recall 42.6%, top-3 82.2%, and 1.0% of near misses load the skill. These cases deliberately include very short, vague requests, which is why recall is lower here.
 
 Before example requests were added, Burette matched only rare words from skill names, and recall on the trigger cases was about 11%.
 
