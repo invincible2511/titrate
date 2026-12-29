@@ -54,7 +54,7 @@ class Api:
             ("POST", "/api/pause"): self.pause, ("POST", "/api/stop"): self.stop, ("POST", "/api/free"): self.free,
             ("POST", "/api/allow"): self.allow, ("POST", "/api/route"): self.route, ("POST", "/api/packs"): self.packs,
             ("POST", "/api/feature"): self.feature, ("POST", "/api/limit"): self.limit,
-            ("POST", "/api/connect"): self.connect, ("POST", "/api/save"): self.save, ("POST", "/api/try"): self.attempt,
+            ("POST", "/api/connect"): self.connect, ("POST", "/api/disconnect"): self.disconnect, ("POST", "/api/save"): self.save, ("POST", "/api/try"): self.attempt,
             ("POST", "/api/share-agent"): self.share_agent,
         }
 
@@ -89,7 +89,7 @@ class Api:
             now, problem = coord.overview(key), None
         except (coord.CoordError, OSError) as exc:
             key, projects = self.start["key"], {self.start["key"]: {"name": self.start["name"], "sessions": 0, "wants": 0}}
-            now, problem = {"sessions": [], "wants": [], "paused": False, "stopped": [], "unread": 0}, str(exc)
+            now, problem = {"sessions": [], "wants": [], "paused": False, "stopped": [], "unread": 0, "labels": {}}, str(exc)
         listed = sorted(({"key": k, **p} for k, p in projects.items()), key=lambda p: (-p["sessions"], p["name"].lower()))
         mark = None
         with contextlib.suppress(OSError):
@@ -110,7 +110,8 @@ class Api:
 
     def log(self, data: dict) -> dict:
         try:
-            return {"entries": coord.log(self._project(data), LOG_ENTRIES)}
+            entries = coord.log(self._project(data), LOG_ENTRIES)
+            return {"entries": entries, "labels": coord.labels(entries)}
         except coord.CoordError as exc:
             raise Refused(str(exc)) from exc
 
@@ -311,12 +312,13 @@ class Api:
         ]
         if ladder:
             features.append({"id": "ladder", "on": True, "tokens": adds(ladder=True)})
+        ours = {c.get("tool") for c in config.load_manifest().get("changes", [])}
         can = {tool for tool, _ in install.mcp_steps(self.home, "titrate")}
         tools = []
         for tool in (t["tool"] for t in detect_tools(self.home)):
             entry = "VS Code (Copilot)" if tool == "VS Code" else tool
             on = found.get(f"{entry} MCP", False) or tool == "Claude Code" and (plugin or found["Claude Code hook"])
-            tools.append({"id": entry, "name": tool, "on": on, "can": entry in can})
+            tools.append({"id": entry, "name": tool, "on": on, "can": entry in can, "ours": entry in ours})
         table = saved.get("ui") if isinstance(saved.get("ui"), dict) else {}
         budget, heavy = table.get("budget"), gate.settings_table().get("heavy")
         total = 0
@@ -410,6 +412,16 @@ class Api:
             raise Refused(reason[0].upper() + reason[1:], 409)
         with self.lock:
             return _outcome(install.connect(self.home, exe, tool), f"{tool} cannot be connected from here.")
+
+    def disconnect(self, data: dict) -> dict:
+        tool = _text(data, "tool")
+        with self.lock:
+            left = install.disconnect(tool)
+        if left is None:
+            raise Refused(f"Titrate did not connect {tool} itself, so take it out in that tool's own settings.", 409)
+        if left:
+            raise Refused("Not everything could be taken out: " + "; ".join(left), 409)
+        return {"ok": True}
 
 
 def _short(request: str) -> bool:

@@ -15,7 +15,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import coord, router
+from . import coord, router, titles
 
 EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd")
 EDIT_TOOLS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
@@ -51,6 +51,8 @@ def _attach(data: dict, folder: str, key: str, call: dict) -> dict:
         # one that was open before, and dropped out while quiet, still hears what was sent to all meanwhile
         session.update(hooked=True, since=session["started"] if new else 0)
     session["seen"] = time.time()
+    if isinstance(call.get("transcript_path"), str):   # where the user's dashboard finds its title
+        session["transcript"] = call["transcript_path"][:1000]
     # the prompt hook's list of what it showed carries this name, and purge has to find it
     seen = hashlib.sha256(call["session_id"].encode()).hexdigest()[:16]
     names, now = coord._names(data["hints"].get(seen, {})), [session["project"], session["name"]]
@@ -180,12 +182,14 @@ def claude_code(stdin_text: str) -> str:
         if event == "PreToolUse" and not joining and data.get("tool_name") not in EDIT_TOOLS:
             return ""
         folder = cwd if isinstance(cwd, str) and cwd else os.getcwd()
+        title = titles.read(data.get("transcript_path")) if event == "SessionEnd" else ""
         with coord._transaction(wait=WAIT) as state:
             key = _key(session_id)
             sid = coord._hash(key)[:8]
             if event == "SessionEnd":
                 if sid in state["sessions"]:
-                    coord._log(state, state["sessions"][sid]["project"], state["sessions"][sid]["name"], "leave")
+                    coord._log(state, state["sessions"][sid]["project"], state["sessions"][sid]["name"], "leave",
+                               **({"title": title} if title else {}))
                 coord._remove(state, sid)
                 return ""
             stopped = sid in state["stopped"]

@@ -195,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _call(self, method: str, path: str, data: dict) -> None:
         if not self._known():
-            return self._json(401, {"error": "Open the dashboard with: titrate ui"})
+            return self._json(401, {"error": "Open the dashboard with: titrate dashboard"})
         self.server.last = time.monotonic()
         if (method, path) == ("POST", "/api/code"):
             return self._json(200, {"code": self.server.new_code()})

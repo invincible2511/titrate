@@ -44,6 +44,12 @@ def test_join_without_name_numbers_sessions(project):
     assert coord.heartbeat(first["key"])["id"] == first["id"]
 
 
+def test_a_stopped_name_is_not_given_out_again(project):
+    first = join(project)["name"]
+    coord.stop(project, first)
+    assert join(project)["name"] != first
+
+
 def test_join_names_clash_and_invalid_values(project, tmp_path):
     first = join(project, "alpha")
     assert first["name"] == "alpha"

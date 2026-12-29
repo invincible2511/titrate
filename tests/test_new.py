@@ -81,7 +81,7 @@ def test_the_command_reports_problems(home, capsys):
     assert "not a usable name" in capsys.readouterr().err
     assert cli.main(["new", "skill", "writing-release-notes", WHAT]) == 0
     out = capsys.readouterr().out
-    assert "Created" in out and 'titrate route "a request that needs writing-release-notes"' in out
+    assert "Created" in out and 'titrate find "a request that needs writing-release-notes"' in out
     assert json.loads(json.dumps(out))   # plain text, no stray control characters
 
 

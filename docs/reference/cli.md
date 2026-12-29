@@ -11,21 +11,22 @@ Every command, with its options. Run `titrate <command> --help` for the same tex
 | Command | What it does |
 |---|---|
 | [`titrate list`](#titrate-list) | list the skills that ship with Titrate |
-| [`titrate route`](#titrate-route) | show which skills a request would load, if any |
+| [`titrate find`](#titrate-find) | find the skill that fits a task |
 | [`titrate chore`](#titrate-chore) | hand a simple task about files to your cheaper model (the [ladder] in your settings) |
 | [`titrate new`](#titrate-new) | start your own skill or agent from a template |
 | [`titrate hook`](#titrate-hook) | run as an AI tool hook (reads the event from stdin) |
 | [`titrate mcp`](#titrate-mcp) | run as an MCP server over stdio: find_skill, get_skill, memory and coord when they are on, and chore with a model ladder |
 | [`titrate doctor`](#titrate-doctor) | show token costs, AI tools found and where Titrate is connected |
-| [`titrate ui`](#titrate-ui) | open the dashboard: AI sessions at work, their log, your skills and Titrate's settings |
+| [`titrate dashboard`](#titrate-dashboard) | open the dashboard: AI sessions at work, their log, your skills and Titrate's settings |
 | [`titrate setup`](#titrate-setup) | guided setup: choose skills and connect your AI tools |
 | [`titrate install`](#titrate-install) | connect Titrate to the AI tools found on this machine |
+| [`titrate update`](#titrate-update) | update Titrate, however it was installed |
 | [`titrate sync`](#titrate-sync) | apply this project's shared titrate.toml: packs and instruction files |
 | [`titrate uninstall`](#titrate-uninstall) | remove Titrate from your AI tools; keep or delete your data |
 | [`titrate coord`](#titrate-coord) | let AI sessions in one project see each other, claim files and leave notes |
 | [`titrate gate`](#titrate-gate) | hold heavy commands back while this machine is short of memory or busy |
 | [`titrate run`](#titrate-run) | run a heavy command once this machine has room for it, at low priority |
-| [`titrate memory`](#titrate-memory) | your own notes, searchable on this machine (off by default) |
+| [`titrate memory`](#titrate-memory) | your own notes, kept on this computer and found again by your AI tools |
 
 ## titrate list
 
@@ -40,12 +41,12 @@ titrate list [-h] [--role ROLE] [--json]
 | `--role` | only skills for this role (or 'curated') |
 | `--json` | print JSON |
 
-## titrate route
+## titrate find
 
-Show which skills a request would load, if any.
+Find the skill that fits a task.
 
 ```text
-titrate route [-h] [--candidates] [--json] prompt [prompt ...]
+titrate find [-h] [--candidates] [--json] prompt [prompt ...]
 ```
 
 | Option | Meaning |
@@ -119,12 +120,12 @@ titrate doctor [-h] [--budget BUDGET] [--json]
 | `--budget` | your own standing token budget; warns and exits 1 when over |
 | `--json` | print JSON |
 
-## titrate ui
+## titrate dashboard
 
 Open the dashboard: AI sessions at work, their log, your skills and Titrate's settings.
 
 ```text
-titrate ui [-h] [--browser] [--no-open] [--port PORT]
+titrate dashboard [-h] [--browser] [--no-open] [--port PORT]
 ```
 
 | Option | Meaning |
@@ -146,13 +147,14 @@ titrate setup [-h]
 Connect Titrate to the AI tools found on this machine.
 
 ```text
-titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--guard]
-                       [--coord] [--gate] [--memory] [--packs PACKS] [--exe EXE] [--dry-run]
-                       [--yes]
+titrate install [-h] [--recommended] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]]
+                       [--guard] [--coord] [--gate] [--memory] [--packs PACKS] [--exe EXE]
+                       [--dry-run] [--yes]
 ```
 
 | Option | Meaning |
 |---|---|
+| `--recommended` | the usual choice: skills, memory, session sharing and overload protection |
 | `--no-hook` | skip the Claude Code router hook |
 | `--no-mcp` | skip MCP server entries |
 | `--compact` | Claude Code: keep decisions and the next step when a session is compacted |
@@ -164,6 +166,18 @@ titrate install [-h] [--no-hook] [--no-mcp] [--compact] [--agents [NAMES]] [--gu
 | `--packs` | comma-separated packs to route to, or 'all' (default: keep the saved choice) |
 | `--exe` | path of the titrate command for hooks and MCP (default: found on PATH) |
 | `--dry-run` | show what would change and stop |
+| `--yes` | do not ask for confirmation |
+
+## titrate update
+
+Update Titrate, however it was installed.
+
+```text
+titrate update [-h] [--yes]
+```
+
+| Option | Meaning |
+|---|---|
 | `--yes` | do not ask for confirmation |
 
 ## titrate sync
@@ -274,7 +288,7 @@ titrate coord stop [-h] name
 
 | Option | Meaning |
 |---|---|
-| `name` | its name from status |
+| `name` | its title, or its name from status |
 
 ### titrate coord purge
 
@@ -286,7 +300,7 @@ titrate coord purge [-h] [--yes] name
 
 | Option | Meaning |
 |---|---|
-| `name` | its name from status or log |
+| `name` | its title, or its name from status or log |
 | `--yes` | do not ask |
 
 ### titrate coord join
@@ -421,7 +435,7 @@ titrate run [-h] [--wait MINUTES] ...
 
 ## titrate memory
 
-Your own notes, searchable on this machine (off by default).
+Your own notes, kept on this computer and found again by your AI tools.
 
 ```text
 titrate memory [-h] action ...

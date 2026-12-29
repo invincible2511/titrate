@@ -57,7 +57,7 @@ const TOOLS = { "claude-code": "Claude Code", claude: "Claude Code", opencode: "
 export const toolName = (id) => TOOLS[id] || (id || "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 const PATHS = {
-  bench: "M9 3h6M10 3v6.2L4.9 17.6A2.2 2.2 0 0 0 6.8 21h10.4a2.2 2.2 0 0 0 1.9-3.4L14 9.2V3M7.4 14.5h9.2",
+  bench: "M4 4h11v8H8.5L4 15.5zM18 9h2v11.5L15.5 17H9v-2",
   log: "M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h7",
   skills: "M12 7C10 5.4 7 4.9 3.5 5.2v13c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.8v-13C17 4.9 14 5.4 12 7ZM12 7v13",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",
@@ -81,11 +81,18 @@ const PATHS = {
 export const Icon = ({ name, size = 20 }) => html`<svg class="icon" viewBox="0 0 24 24" width=${size} height=${size} fill="none" stroke="currentColor"
   stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${PATHS[name]} /></svg>`;
 
+// What to call a session: its title, or its tool and start time. The short name stays in use between programs.
+const labels = {};
+export const learn = (more) => Object.assign(labels, more);
+export const who = (name) => name === "you" ? "You" : (name || "").split(" and ").map((n) => labels[n] || n).join(" and ");
+// The same inside a sentence, where a title needs its quotation marks.
+export const called = (name) => name === "you" ? "you" : (name || "").split(" and ").map((n) => labels[n] ? `“${labels[n]}”` : n).join(" and ");
+
 // One calm colour for each session, the same everywhere it is named.
 const hues = new Map();
 export const hue = (name) => { if (!hues.has(name)) hues.set(name, hues.size % 6); return `tint-${hues.get(name)}`; };
 export const Mark = ({ name, small }) => html`<span class=${cx("mark", name === "you" ? "mark-you" : hue(name), small && "small")} aria-hidden="true">${
-  name === "you" ? "You" : name.replace(/^(claude|opencode|codex|cursor|mcp|cli)-(?=.)/, "").slice(0, 2)}</span>`;
+  name === "you" ? "You" : (who(name).match(/[\p{L}\p{N}]+/gu) || [name]).slice(0, 2).map((w) => [...w][0].toUpperCase()).join("")}</span>`;
 
 export const Path = ({ path }) => {
   const at = path.lastIndexOf("/");

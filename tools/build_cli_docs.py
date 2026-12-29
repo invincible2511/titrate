@@ -27,11 +27,12 @@ def render() -> str:
     parser = build_parser()
     subparsers = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     helps = {c.dest: c.help for c in subparsers._choices_actions}
+    commands = {name: sub for name, sub in subparsers.choices.items() if name in helps}   # without the old names
     lines = [NOTE, "", "# Commands", "",
              "Every command, with its options. Run `titrate <command> --help` for the same text in your terminal.", ""]
     lines += ["| Command | What it does |", "|---|---|"]
-    lines += [f"| [`titrate {name}`](#titrate-{name}) | {helps.get(name, '')} |" for name in subparsers.choices]
-    for name, sub in subparsers.choices.items():
+    lines += [f"| [`titrate {name}`](#titrate-{name}) | {helps.get(name, '')} |" for name in commands]
+    for name, sub in commands.items():
         section(lines, f"titrate {name}", sub, helps.get(name, ""), 2)
     return HEAD + "\n" + "\n".join(lines) + "\n"
 

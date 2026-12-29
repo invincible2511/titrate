@@ -74,6 +74,16 @@ def test_the_home_page_shows_the_measured_token_costs():
     assert f"about {listing:,} tokens" in page and f"| about {tools} |" in page and hook == 0
 
 
+def test_the_home_page_and_the_readme_install_the_same_way():
+    import re
+
+    top = (ROOT / "web" / "src" / "home" / "Top.astro").read_text(encoding="utf-8")
+    raw = re.search(r"const raw = '(.+)'", top).group(1)
+    lines = [line.replace("${raw}", raw) for line in re.findall(r"code: `(.+)` }", top)]
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert len(lines) == 2 and all(f"\n{line}\n" in readme for line in lines)
+
+
 def test_the_example_on_the_home_page_gives_real_answers():
     import json
 

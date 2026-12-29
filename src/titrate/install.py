@@ -26,7 +26,7 @@ from second_brain.connect import claude_state
 
 from . import config
 from .doctor import app_config_dir
-from .router import is_titrate, which, write_atomic
+from .router import display_path, is_titrate, which, write_atomic
 
 HOOK_ARGS = ["hook", "claude-code"]
 HOOK_TIMEOUT = 10   # seconds; the router answers in well under one
@@ -65,6 +65,8 @@ FEATURES = {
 INSTALL_COMMAND = "uv tool install titrate-ai"
 KEPT = "kept, because it changed after Titrate added it"
 DONE = {"removed", "nothing to remove", "file is gone", KEPT}
+RECOMMENDED = ("coord", "gate")   # with the hook, the MCP tools and memory: what a new install gets unless told otherwise
+RECOMMENDED_TOKENS = 1500   # about what that adds to each AI session; a test measures it, so that setup need not
 ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
 
 
@@ -99,15 +101,23 @@ def mcp_targets(home: Path, exe: str) -> list[dict]:
 
 def find_executable() -> tuple[str | None, str]:
     """An absolute path to a lasting `titrate` command, or None with the reason."""
-    # Every folder on PATH, not the first match: uvx and npx put their own short-lived copy in front of an installed one.
-    found = [exe for folder in os.environ.get("PATH", "").split(os.pathsep) for exe in [which("titrate", path=folder)] if exe]
-    lasting = next((exe for exe in found if not _temporary(exe)), None) or _uv_command()
+    found = _on_path()
+    lasting = lasting_command(found) or _uv_command()
     if lasting:
         # absolute(), not resolve(): a package manager's symlink keeps working after upgrades, its target may not.
         return str(Path(lasting).absolute()), ""
     if found:
         return None, f"titrate is running from a temporary uvx environment; install it for good with: {INSTALL_COMMAND}"
     return None, f"the titrate command is not on PATH; install it with: {INSTALL_COMMAND}"
+
+
+def _on_path() -> list[str]:
+    """Every titrate command on PATH, not the first alone: uvx and npx put their own short-lived copy in front of an installed one."""
+    return [exe for folder in os.environ.get("PATH", "").split(os.pathsep) for exe in [which("titrate", path=folder)] if exe]
+
+
+def lasting_command(found: list[str] | None = None) -> str | None:
+    return next((exe for exe in (_on_path() if found is None else found) if not _temporary(exe)), None)
 
 
 def _temporary(exe: str) -> bool:
@@ -575,8 +585,34 @@ def mcp_steps(home: Path, exe: str) -> list[tuple]:
 
 
 def connect(home: Path, exe: str, tool: str) -> list[dict]:
-    """Add the MCP server to one tool; empty when it is not one Titrate can connect here."""
-    return _apply([step for step in mcp_steps(home, exe) if step[0] == tool])
+    """Add the MCP server to one tool, and to Claude Code its hooks too; empty when it is not one Titrate can connect here."""
+    steps = [step for step in mcp_steps(home, exe) if step[0] == tool]
+    if tool == "Claude Code" and claude_dir(home).exists():
+        from . import coord, gate
+
+        wanted = [PROMPT, *(FEATURES["coord"][0] if coord.enabled() else ()), *(FEATURES["gate"][0] if gate.enabled() else ())]
+        # what a switch turned on or off since then counts, not what was there
+        wanted += [h for h in _taken_out(tool, "events") if h in CLAUDE_HOOKS and h not in wanted
+                   and not h.endswith((":coord", ":gate"))]
+        steps += [(tool, lambda h=h: add_claude_hook(home, exe, h)) for h in wanted]
+    names = _taken_out(tool, "agents")
+    if steps and names:
+        from .agents import discover
+
+        steps += [(tool, lambda d=folder, a=agent: add_agent(tool, d, a)) for t, folder in agent_targets(home) if t == tool
+                  for agent in discover() if agent.name in names]
+    return _apply(steps)
+
+
+def _taken_out_file() -> Path:
+    return config.config_dir() / "disconnected.json"
+
+
+def _taken_out(tool: str, kind: str) -> list[str]:
+    """The Claude Code hooks ("events") or the agents a disconnect took out of a tool, so that connecting it brings them back."""
+    was = (_read_json(_taken_out_file())[0] or {}).get(tool)
+    names = was.get(kind) if isinstance(was, dict) else None
+    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
 
 
 def add_feature(home: Path, exe: str, name: str) -> list[dict]:
@@ -637,7 +673,6 @@ def _delete_data(delete_notes: bool) -> list[str]:
     """Delete Titrate's own folder, except memory notes unless delete_notes. Notes outside it are never deleted."""
     from second_brain.connect import _remove_tree, memory_folders
 
-    from .router import display_path
 
     own = config.config_dir()
     folders = memory_folders()
@@ -683,6 +718,45 @@ def _delete_data(delete_notes: bool) -> list[str]:
     return report
 
 
+def _undo(change: dict) -> str:
+    """Take back one recorded change; what came of it, which is in DONE when nothing of it is left."""
+    try:
+        if change.get("kind") == "hook":
+            event = change.get("event", PROMPT)
+            outcome = (remove_claude_hook(Path(change["file"]), event) if event in CLAUDE_HOOKS
+                       else f"this version cannot remove a {event} hook")
+        elif change.get("kind") == "agent":
+            outcome = remove_agent(Path(change["file"]), change.get("sha256"))
+        elif change.get("kind") == "mcp":
+            outcome = remove_json_mcp(Path(change["file"]), change["keys"], change.get("entry"))
+        elif change.get("kind") == "mcp-cli":
+            if change.get("tool") == "Codex":
+                result = codex_mcp("remove", Path(change["file"]))
+            else:
+                result = claude_mcp("remove")
+            outcome = result["status"] if result["status"] in DONE else result.get("reason") or "not removed"
+        else:
+            outcome = "nothing to remove"
+    except Exception as exc:
+        outcome = f"{type(exc).__name__}: {exc}"
+    return outcome
+
+
+def disconnect(tool: str) -> list[str] | None:
+    """Undo what Titrate added to one tool, and nothing else; the reasons for what is left, or None when Titrate added nothing."""
+    changes = config.load_manifest().get("changes", [])
+    ours = [c for c in changes if c.get("tool") == tool]
+    if not ours:
+        return None
+    was = {"events": [c.get("event", PROMPT) for c in ours if c.get("kind") == "hook"],
+           "agents": [Path(c["file"]).stem for c in ours if c.get("kind") == "agent" and c.get("file")]}
+    config.write_atomic(_taken_out_file(), json.dumps({**(_read_json(_taken_out_file())[0] or {}), tool: was}, indent=2))
+    outcomes = [(c, _undo(c)) for c in ours]
+    left = [c for c, outcome in outcomes if outcome not in DONE]
+    config.save_manifest({"changes": [c for c in changes if c.get("tool") != tool or c in left]})
+    return [f"{display_path(c.get('file', tool))} {outcome}" for c, outcome in outcomes if outcome not in DONE]
+
+
 def uninstall(delete_data: bool, delete_notes: bool = False) -> list[str]:
     """Undo every recorded change, keeping a record of any that could not be undone.
 
@@ -692,25 +766,7 @@ def uninstall(delete_data: bool, delete_notes: bool = False) -> list[str]:
 
     report, left = [], []
     for change in config.load_manifest().get("changes", []):
-        try:
-            if change.get("kind") == "hook":
-                event = change.get("event", PROMPT)
-                outcome = (remove_claude_hook(Path(change["file"]), event) if event in CLAUDE_HOOKS
-                           else f"this version cannot remove a {event} hook")
-            elif change.get("kind") == "agent":
-                outcome = remove_agent(Path(change["file"]), change.get("sha256"))
-            elif change.get("kind") == "mcp":
-                outcome = remove_json_mcp(Path(change["file"]), change["keys"], change.get("entry"))
-            elif change.get("kind") == "mcp-cli":
-                if change.get("tool") == "Codex":
-                    result = codex_mcp("remove", Path(change["file"]))
-                else:
-                    result = claude_mcp("remove")
-                outcome = result["status"] if result["status"] in DONE else result.get("reason") or "not removed"
-            else:
-                outcome = "nothing to remove"
-        except Exception as exc:
-            outcome = f"{type(exc).__name__}: {exc}"
+        outcome = _undo(change)
         report.append(f"{change.get('tool')} ({change.get('kind')}): {outcome}")
         if outcome not in DONE:
             left.append(change)
