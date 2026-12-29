@@ -60,7 +60,7 @@ The latest version is **{{ version }}**, released on {{ date }}. [What is new](p
     npx titrate-ai
     ```
 
-[Get started](get-started.md) goes on from here.
+[Get started](get-started.md) goes on from here. Working in VS Code? The [Titrate extension](https://marketplace.visualstudio.com/items?itemName=invincible2511.titrate) shows your AI sessions beside your code.
 
 ## Files of this release
 

@@ -14,7 +14,7 @@ What works where, as tested in this release. Anything not listed here is not sup
 | Claude Desktop | no | yes | `titrate install` |
 | Codex | no | yes | `titrate install` (through `codex mcp add`) |
 | Cursor | no | yes | `titrate install` |
-| VS Code (GitHub Copilot) | no | yes | `titrate install` |
+| VS Code (GitHub Copilot) | no | yes | `titrate install`; the [Titrate extension](https://marketplace.visualstudio.com/items?itemName=invincible2511.titrate) adds a panel with your AI sessions |
 | OpenCode | no | yes | `titrate install` |
 | Windsurf | no | yes | `titrate install` |
 | Gemini CLI | no | yes | `titrate install` |
