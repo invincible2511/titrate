@@ -19,7 +19,7 @@ from pathlib import Path
 
 from second_brain import locks
 
-from . import router
+from . import router, titles
 from .config import config_dir, load_settings
 from .redact import redact
 
@@ -414,12 +414,13 @@ def join(start: Path, name: str | None = None, tool: str = "cli") -> dict:
         _not_paused(data, project)
         _check_name(tool, "tool")
         live = [s for s in data["sessions"].values() if s.get("project") == project]
-        taken = {s.get("name") for s in live}
+        taken, stopped = ({s.get("name") for s in group if s.get("project") == project}
+                          for group in (live, data["stopped"].values()))
         if name is not None:
             _check_name(name, "name")
             if name == "all":
                 raise CoordError("the name all means every session; choose another name")
-            if name in {s.get("name") for s in data["stopped"].values() if s.get("project") == project}:
+            if name in stopped:
                 raise CoordError(f"the user stopped the session {name} in this project; choose another name")
             if _claims_authority(name):
                 raise CoordError(f"the name {name} could be taken for a person or the system; choose another name")
@@ -428,7 +429,7 @@ def join(start: Path, name: str | None = None, tool: str = "cli") -> dict:
         else:
             tool = "mcp" if _claims_authority(tool) else tool
             n = 1
-            while f"{tool}-{n}" in taken:
+            while f"{tool}-{n}" in taken | stopped:   # one name for two sessions would confuse the user
                 n += 1
             name = f"{tool}-{n}"
         while True:
@@ -484,12 +485,14 @@ def stop(start: Path | str, name: str) -> None:
         session = next((s for s in data["sessions"].values() if s["project"] == project and s["name"] == name), None)
         if session is None:
             raise CoordError(f"no session named {name!r} in this project; see titrate coord status")
-        data["stopped"][session["id"]] = {"at": time.time(), "project": project, "name": name}
+        title = titles.read(session.get("transcript"))
+        data["stopped"][session["id"]] = {"at": time.time(), "project": project, "name": name, "tool": session["tool"],
+                                          "started": session["started"], "title": title}
         for m in data["messages"]:
             if m.get("from_id") == session["id"]:
                 m["withheld"] = True   # the log still shows the user what it wrote
         _remove(data, session["id"])
-        _log(data, project, "you", "stop", name=name)
+        _log(data, project, "you", "stop", name=name, **({"title": title} if title else {}))
 
 
 def purge(start: Path | str, name: str) -> bool:
@@ -741,7 +744,7 @@ def _title(root: str) -> str:
 def overview(project: str = "") -> dict:
     """For the user's dashboard: every project with something in it, and all that is known about one of them."""
     if not (state_dir() / "state.json").exists():
-        return {"projects": {}, "sessions": [], "wants": [], "paused": False, "stopped": [], "unread": 0}
+        return {"projects": {}, "sessions": [], "wants": [], "paused": False, "stopped": [], "unread": 0, "labels": {}}
     with _transaction(write=False) as data:
         projects: dict[str, dict] = {}
 
@@ -771,7 +774,25 @@ def overview(project: str = "") -> dict:
         unread = sum(1 for m in data["messages"]
                      if m.get("project") == project and m.get("withheld") is not True and not m.get("read_by")
                      and (m.get("to") == "all" or m.get("to_id") in here))
-        return {"projects": projects, "sessions": sorted(sessions, key=lambda s: s["name"]), "wants": wants,
-                "paused": project in data["paused"], "unread": unread,
-                "stopped": sorted(str(s.get("name")) for s in data["stopped"].values()
-                                  if s.get("project") == project and s.get("name"))}
+        out = [s for s in data["stopped"].values() if s.get("project") == project and s.get("name")]
+        paused, files = project in data["paused"], {s["name"]: s.get("transcript") for s in here.values()}
+    labels = {str(s["name"]): titles.tidy(s.get("title")) or titles.fallback(str(s["tool"]), s["started"])
+              for s in out if "tool" in s and _number(s.get("started"))}
+    for s in sessions:   # read once the state is free again, so that no hook waits for it
+        s["title"] = titles.read(files[s["name"]])
+        labels[s["name"]] = s["title"] or titles.fallback(s["tool"], s["started"])
+    return {"projects": projects, "sessions": sorted(sessions, key=lambda s: s["name"]), "wants": wants,
+            "paused": paused, "unread": unread, "stopped": sorted(str(s["name"]) for s in out),
+            "labels": titles.distinct(labels)}
+
+
+def labels(entries: list[dict]) -> dict[str, str]:
+    """What to call the sessions in the log, those that have left included."""
+    found: dict[str, str] = {}
+    for e in entries:
+        name = e.get("name") if e["action"] == "stop" else e["who"]
+        if isinstance(name, str) and e["action"] in ("leave", "stop") and titles.tidy(e.get("title")):
+            found[name] = titles.tidy(e["title"])
+        elif isinstance(name, str) and e["action"] == "join" and isinstance(e.get("tool"), str):
+            found.setdefault(name, titles.fallback(e["tool"], e["at"]))
+    return titles.distinct(found)

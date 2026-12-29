@@ -16,6 +16,11 @@ _names.ON = False
 def __getattr__(name: str) -> str:
     # Looked up lazily: importlib.metadata costs over 100 ms, and the router hook runs on every request.
     if name == "__version__":
+        from pathlib import Path
+
+        beside = [*Path(__file__).parent.parent.glob("titrate_ai-*.dist-info")]
+        if len(beside) == 1:   # says the same as importlib.metadata, which takes a third of a second to load
+            return beside[0].name.removeprefix("titrate_ai-").removesuffix(".dist-info")
         from importlib.metadata import PackageNotFoundError, version
 
         try:

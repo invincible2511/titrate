@@ -9,6 +9,7 @@ import sys
 
 import titrate
 
+from .look import paint, person
 from .skills import CURATED, discover, roles
 
 HTTP_PORT = 8766  # `titrate mcp --http`
@@ -41,6 +42,21 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _hits(hits) -> None:
+    """The skills found, as a person reads them: lines that fit the window, and no score."""
+    import shutil
+    import textwrap
+
+    from .router import display_path
+
+    columns = min(100, max(40, shutil.get_terminal_size().columns - 1))
+    for h in hits:
+        print()
+        print(paint(h.name, "bold", "brand"))
+        print(textwrap.fill(h.summary, columns, initial_indent="  ", subsequent_indent="  "))
+        print(paint(f"  {display_path(h.path)}", "soft"))
+
+
 def cmd_route(args: argparse.Namespace) -> int:
     from pathlib import Path
 
@@ -60,6 +76,9 @@ def cmd_route(args: argparse.Namespace) -> int:
         return 0
     if not sure:
         print("No skill stands out. Possible ones, if one fits:")
+    if person():
+        _hits(hits)
+        return 0
     for h in hits:
         print(f"{h.name}  ({h.score})\n  {h.summary}\n  {display_path(h.path)}")
     return 0
@@ -91,7 +110,7 @@ def cmd_new(args: argparse.Namespace) -> int:
         print(f"Created {display_path(path)}")
     if args.kind == "skill":
         print("Fill in its steps, add a few requests that should pick it to triggers.yml, then try it:")
-        print(f'  titrate route "a request that needs {args.name}"')
+        print(f'  titrate find "a request that needs {args.name}"')
     else:
         print("Fill in its steps and tools, then add it to Claude Code and OpenCode:")
         print(f"  titrate install --no-hook --no-mcp --agents {args.name}")
@@ -230,6 +249,12 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     home = Path.home()
     exe = args.exe
+    if args.recommended:
+        from .install import RECOMMENDED, second_brain_connections
+
+        for feature in RECOMMENDED:
+            setattr(args, feature, True)
+        args.memory = args.memory or not second_brain_connections(home)   # its notes and tools would come twice
     features = tuple(f for f in ("compact", "guard", "coord", "gate") if getattr(args, f))
     agents, error = _parse_agents(args.agents) if args.agents is not None else ([], "")
     if error:
@@ -400,7 +425,29 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
             return 1
     for line in uninstall(delete_data=delete, delete_notes=notes):
         print(line)
+    from .program import way
+
+    remove = way()["remove"]
+    if remove:
+        print(f"Your AI tools no longer use Titrate. To remove the program too, close them and run: {remove}")
     return 0
+
+
+def cmd_update(args: argparse.Namespace) -> int:
+    from .program import update
+
+    return update(lambda: args.yes or sys.stdin.isatty() and _ask_yes("Go ahead?"))
+
+
+def cmd_home(parser: argparse.ArgumentParser) -> int:
+    from . import home
+
+    def do(*words: str):
+        args = parser.parse_args(words)
+        return args.func(args)
+
+    return home.run({"dashboard": lambda: do("dashboard"), "find": lambda words: do("find", "--", words),
+                     "setup": lambda: do("setup"), "doctor": lambda: do("doctor"), "update": lambda: do("update")})
 
 
 def cmd_setup(args: argparse.Namespace) -> int:
@@ -515,18 +562,43 @@ def _removed(sent: dict) -> None:
         print(f"Taken out before sending: {', '.join(sent['removed'])}", file=sys.stderr)
 
 
-def _coord_log(entries: list[dict]) -> None:
+def _labels(coord, here) -> dict[str, str]:
+    """What to call each session here, those that have left included. For people only: titles come from chats, and an AI
+    session can run these commands too."""
+    from .titles import distinct
+
+    key = coord._key(here)
+    return distinct({**coord.labels(coord.log(key, 5000)), **coord.overview(key)["labels"]})
+
+
+def _which(coord, here, typed: str) -> str:
+    """The short name of the session a person means, by that name or by its title."""
+    labels = _labels(coord, here)
+    if typed in labels:
+        return typed
+    title = typed.strip().casefold()
+    found = [name for name, label in labels.items() if label.casefold() in (title, f"{title} ({name})".casefold())]
+    if len(found) > 1:
+        raise coord.CoordError(f'"{typed}" is the title of {" and ".join(sorted(found))}; give one of those names')
+    return found[0] if found else typed
+
+
+def _coord_log(entries: list[dict], labels: dict[str, str]) -> None:
     import time
 
     done = {"join": "joined", "leave": "left", "claim": "claimed", "release": "released", "note": "wrote to",
             "handoff": "handed over to", "pause": "paused coord", "resume": "resumed coord", "stop": "stopped",
             "purge": "purged a session", "clash": "wanted", "free": "released"}
     _notice(e["text"] for e in entries)
+
+    def called(names) -> str:   # a clash can name several
+        return " and ".join(f'"{labels[n]}"' if n in labels else n for n in str(names or "").split(" and "))
+
     for e in entries:
-        what = e.get("paths") or e.get("to") or e.get("name") or ""
-        line = f"{e['who']} {done.get(e['action'], e['action'])} {', '.join(map(str, what)) if isinstance(what, list) else what}"
+        what = e.get("paths") or called(e.get("to") or e.get("name"))
+        line = f"{called(e['who'])} {done.get(e['action'], e['action'])} {', '.join(map(str, what)) if isinstance(what, list) else what}"
         line += f" and {e['more']} more" if e.get("more") else ""
-        line += {"clash": f", held by {e.get('name')}", "free": f" from {e.get('name')}"}.get(e["action"], "")
+        line += {"clash": f", held by {called(e.get('name'))}", "free": f" from {called(e.get('name'))}"}.get(e["action"], "")
         if e.get("text"):
             line += f": {_indented(e['text'])}"
         print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(e['at']))} {line.rstrip()}")
@@ -557,20 +629,25 @@ def _coord(args: argparse.Namespace, coord) -> int:
         print("Coord goes on in this project" if coord.resume(here) else "Coord was not paused in this project")
         return 0
     if action == "stop":
-        coord.stop(here, args.name)
+        name = _which(coord, here, args.name)
+        coord.stop(here, name)
         print(f"{args.name} is out of coord and its claims are released. Let it back in with: titrate coord resume")
         return 0
     if action == "purge":
+        name = _which(coord, here, args.name)
+        if args.yes and name != args.name:   # nobody is asked, and a title can be anything a chat was about
+            print(f'titrate: "{args.name}" is the title of {name}; with --yes, give that name', file=sys.stderr)
+            return 2
         if not args.yes:
             if not sys.stdin.isatty():
                 print("titrate: purge cannot be undone; add --yes to confirm", file=sys.stderr)
                 return 2
-            if any(s["name"] == args.name for s in coord.status(here)["sessions"]):
+            if any(s["name"] == name for s in coord.status(here)["sessions"]):
                 print(f"{args.name} is at work here now. It is put out of coord, and its next message starts a new hint history.")
             if not _ask_yes(f"Erase what Titrate kept about {args.name}? This cannot be undone."):
                 print("Nothing changed.")
                 return 1
-        if coord.purge(here, args.name):
+        if coord.purge(here, name):
             print(f"{args.name} is out of coord, and its messages, log lines and hint history are erased. "
                   "Your notes were not touched.")
         else:
@@ -578,7 +655,7 @@ def _coord(args: argparse.Namespace, coord) -> int:
                   "under this name. Your notes were not touched.")
         return 0
     if action == "log":
-        _coord_log(coord.log(here, args.limit))
+        _coord_log(coord.log(here, args.limit), _labels(coord, here) if person() else {})
         return 0
     if action == "status":
         if args.json:
@@ -594,14 +671,16 @@ def _coord(args: argparse.Namespace, coord) -> int:
             print(json.dumps({"project": key, **now, "held": held}))
             return 0
         now = coord.status(here)
-        sessions = now["sessions"]
+        sessions, labels = now["sessions"], _labels(coord, here) if person() else {}
         if now["paused"]:
             print("Paused by you; carry on with: titrate coord resume")
         _notice(c["reason"] for s in sessions for c in s["claims"])
         if not sessions:
             print("No sessions have joined in this project")
         for s in sessions:
-            print(f"{s['name']} (joined {_clock(s['started'])}, last seen {_clock(s['seen'])})")
+            if s["name"] in labels:
+                print(paint(labels[s["name"]], "bold"))
+            print(f"{'  ' if labels else ''}{s['name']} (joined {_clock(s['started'])}, last seen {_clock(s['seen'])})")
             for c in s["claims"]:
                 print(f"  {c['path']} until {_clock(c['until'])}" + (f": {c['reason']}" if c["reason"] else ""))
         return 0
@@ -685,10 +764,10 @@ def _add_coord(sub) -> None:
     actions.add_parser("pause", help="stop all sharing in this project until you resume it")
     actions.add_parser("resume", help="end the pause, and let stopped sessions back in")
     stop = actions.add_parser("stop", help="put one session out of coord and release its claims; its other work goes on")
-    stop.add_argument("name", help="its name from status")
+    stop.add_argument("name", help="its title, or its name from status")
     purge = actions.add_parser("purge", help="put one session out and erase its messages, log lines and hint history; "
                                              "your notes stay")
-    purge.add_argument("name", help="its name from status or log")
+    purge.add_argument("name", help="its title, or its name from status or log")
     purge.add_argument("--yes", action="store_true", help="do not ask")
     join = actions.add_parser("join", help="join this project and get a session key")
     join.add_argument("--name", help="a short name for this session (default: cli-1, cli-2 and so on)")
@@ -730,7 +809,7 @@ def _add_gate(sub) -> None:
 
 
 def _add_memory(sub) -> None:
-    memory = sub.add_parser("memory", help="your own notes, searchable on this machine (off by default)")
+    memory = sub.add_parser("memory", help="your own notes, kept on this computer and found again by your AI tools")
     actions = memory.add_subparsers(dest="memory_command", metavar="action", required=True, parser_class=_Parser,
                                     help="add, forget, on, off, recall, where, check, rebuild, backup, drill, read, review or"
                                          " import")
@@ -797,15 +876,42 @@ class _Version(argparse.Action):
         parser.exit()
 
 
+GROUPS = (("Every day", ("dashboard", "find", "list", "memory", "new", "update")),
+          ("Set up", ("setup", "install", "doctor", "sync", "uninstall")),
+          ("Several sessions and heavy work", ("coord", "gate", "run", "chore")),
+          ("Used by your AI tools", ("mcp", "hook")))
+
+
+class _Main(argparse.ArgumentParser):
+    """The first page of help, with the commands in groups instead of one long list."""
+
+    def format_help(self) -> str:
+        import shutil
+        import textwrap
+
+        about = {name: a.help or "" for x in self._actions if isinstance(x, argparse._SubParsersAction)
+                 for a in x._choices_actions for name in [a.dest.split(" ")[0]]}
+        columns = min(100, max(50, shutil.get_terminal_size().columns - 1))
+        lines = [paint("Titrate", "bold", "brand") + ": skills, memory, teamwork and protection for your AI tools.", "",
+                 "  titrate            your home screen, or the guided setup the first time",
+                 "  titrate <command>  one of these; add --help to see its options"]
+        for title, names in GROUPS:
+            lines += ["", paint(title, "bold")]
+            for name in names:
+                first, *rest = textwrap.wrap(about.get(name, ""), columns - 14) or [""]
+                lines += [f"  {name:<11} {first}", *(" " * 14 + line for line in rest)]
+        return "\n".join([*lines, "", "  --version   show the version", ""])
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="titrate", description="Exactly enough context for your AI tools.")
+    parser = _Main(prog="titrate")
     parser.add_argument("--version", action=_Version, nargs=0, help="show program's version number and exit")
-    sub = parser.add_subparsers(dest="command", metavar="command")
+    sub = parser.add_subparsers(dest="command", metavar="command", parser_class=argparse.ArgumentParser)
     listing = sub.add_parser("list", help="list the skills that ship with Titrate")
     listing.add_argument("--role", help="only skills for this role (or 'curated')")
     listing.add_argument("--json", action="store_true", help="print JSON")
     listing.set_defaults(func=cmd_list)
-    routing = sub.add_parser("route", help="show which skills a request would load, if any")
+    routing = sub.add_parser("find", aliases=["route"], help="find the skill that fits a task")
     routing.add_argument("prompt", nargs="+", help="the request, as you would type it to your AI tool")
     routing.add_argument("--candidates", action="store_true",
                          help="show the best few skills by score instead of only confident suggestions")
@@ -833,7 +939,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--budget", type=int, help="your own standing token budget; warns and exits 1 when over")
     doctor.add_argument("--json", action="store_true", help="print JSON")
     doctor.set_defaults(func=cmd_doctor)
-    ui = sub.add_parser("ui", help="open the dashboard: AI sessions at work, their log, your skills and Titrate's settings")
+    ui = sub.add_parser("dashboard", aliases=["ui"], help="open the dashboard: AI sessions at work, their log, your skills and Titrate's settings")
     ui.add_argument("--browser", action="store_true", help="open it in a browser tab instead of a window of its own")
     ui.add_argument("--no-open", action="store_true", help="only print the address")
     ui.add_argument("--port", type=_port, metavar="PORT", help="use this port (default: 8767, or a free one)")
@@ -841,6 +947,8 @@ def build_parser() -> argparse.ArgumentParser:
     setup = sub.add_parser("setup", help="guided setup: choose skills and connect your AI tools")
     setup.set_defaults(func=cmd_setup)
     inst = sub.add_parser("install", help="connect Titrate to the AI tools found on this machine")
+    inst.add_argument("--recommended", action="store_true", help="the usual choice: skills, memory, session sharing and "
+                      "overload protection")
     inst.add_argument("--no-hook", dest="hook", action="store_false", help="skip the Claude Code router hook")
     inst.add_argument("--no-mcp", dest="mcp", action="store_false", help="skip MCP server entries")
     inst.add_argument("--compact", action="store_true", help="Claude Code: keep decisions and the next step when a "
@@ -858,6 +966,9 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument("--dry-run", action="store_true", help="show what would change and stop")
     inst.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     inst.set_defaults(func=cmd_install)
+    update = sub.add_parser("update", help="update Titrate, however it was installed")
+    update.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    update.set_defaults(func=cmd_update)
     sync = sub.add_parser("sync", help="apply this project's shared titrate.toml: packs and instruction files")
     sync.add_argument("--packs", help="comma-separated packs this project routes to, or 'all' to drop the project's choice so each "
                       "person's own applies")
@@ -899,19 +1010,25 @@ def main(argv: list[str] | None = None) -> int:
     from .quick import use_utf8
 
     use_utf8()
+    # On Windows titrate.exe is also an archive on this list. Python would open it to look for packages and keep it open,
+    # and then no update could replace it as long as an AI tool runs `titrate mcp`.
+    if sys.path and sys.path[0].lower().endswith(".exe"):
+        del sys.path[0]
     parser = build_parser()
     args = _parse(parser, list(sys.argv[1:] if argv is None else argv))
     if isinstance(args, int):
         return args
-    if not hasattr(args, "func"):
+    try:
+        if hasattr(args, "func"):
+            return args.func(args)
         from .wizard import interactive
 
-        if interactive():   # `uvx titrate-ai` or a bare `titrate` in a terminal starts the guided setup
-            return cmd_setup(args)
+        if interactive():   # a bare `titrate` in a terminal: the guided setup once, then the home screen
+            from .home import is_set_up
+
+            return cmd_home(parser) if is_set_up() else cmd_setup(args)
         parser.print_help()
         return 0
-    try:
-        return args.func(args)
     except FileNotFoundError as exc:
         print(f"titrate: {exc}", file=sys.stderr)
         return 2

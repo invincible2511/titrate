@@ -13,8 +13,8 @@ Titrate asks what to do with your data:
 
 ```text
 What about your settings and data (chosen packs, connections)?
-  1) Keep my data, remove Titrate only (default)
-  2) Delete my settings and data
+  > Keep my data, remove Titrate only
+    Delete my settings and data
 ```
 
 **Keep my data** removes Titrate's hook and MCP entries and the agent files it added from every tool it changed, deletes its cache, and leaves your settings in place. An agent file you edited after Titrate added it is kept, and so are the skills and agents you wrote yourself, even when you delete your data. If you install Titrate again, it picks them up.
@@ -39,7 +39,7 @@ If a note cannot be deleted, uninstall says how many files were left and names o
 
 ## Remove the command
 
-Uninstall removes Titrate from your tools. To remove the `titrate` command itself:
+Uninstall removes Titrate from your tools, and its last line shows how to remove the `titrate` command itself. Do that second, so that no AI tool is left calling a command that is gone. With uv it is:
 
 ```bash
 uv tool uninstall titrate-ai

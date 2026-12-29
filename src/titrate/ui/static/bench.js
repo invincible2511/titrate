@@ -1,6 +1,6 @@
 // Who is at work, what they hold, and what needs the user.
 import { html, useEffect, useMemo, useState } from "/preact-htm.js";
-import { Action, Icon, Mark, Path, ago, clock, cx, gb, get, left, list, number, plural, post, toolName, words } from "/lib.js";
+import { Action, Icon, Mark, Path, ago, called, clock, cx, gb, get, learn, left, list, number, plural, post, toolName, who, words } from "/lib.js";
 
 const LINE = "Other AI sessions may be at work in this project. Before you edit files, call coord_join with this folder, then coord_claim the files you change.";
 
@@ -12,13 +12,13 @@ export function told(e) {
     case "leave": return "Left";
     case "claim": return `Took ${files}`;
     case "release": return `Let go of ${files}`;
-    case "note": return `Wrote to ${e.to === "all" ? "everyone" : e.to}`;
+    case "note": return `Wrote to ${e.to === "all" ? "everyone" : called(e.to)}`;
     case "handoff": return "Handed over to everyone";
-    case "clash": return `Wanted ${files}, which ${e.name} holds`;
-    case "free": return `Released ${files} from ${e.name}`;
+    case "clash": return `Wanted ${files}, which ${called(e.name)} holds`;
+    case "free": return `Released ${files} from ${called(e.name)}`;
     case "pause": return "Paused sharing";
     case "resume": return "Resumed sharing";
-    case "stop": return `Stopped ${e.name}`;
+    case "stop": return `Stopped ${called(e.name)}`;
     case "purge": return "Erased a session";
     default: return e.action;
   }
@@ -30,7 +30,7 @@ export function useLog(state, say) {
   const [entries, set] = useState(null);
   useEffect(() => {
     let on = true;
-    get("/api/log", { project: state.project }).then((r) => on && set(r.entries.reverse())).catch((e) => e.status && say(e.message, "bad"));
+    get("/api/log", { project: state.project }).then((r) => { if (on) { learn({ ...r.labels, ...state.labels }); set(r.entries.reverse()); } }).catch((e) => e.status && say(e.message, "bad"));
     return () => { on = false; };
   }, [state.project, state.log]);
   return entries;
@@ -45,14 +45,14 @@ function Ring({ share }) {
 function Session({ s, now, wants, act }) {
   const mine = wants.filter((w) => w.name === s.name), taken = (path) => wants.some((w) => w.held.some((h) => h.name === s.name && h.path === path));
   const quiet = now - s.seen;
-  return html`<article class="session" aria-label=${s.name}>
-    <header><${Mark} name=${s.name} /><div><h2>${s.name}</h2><p>${toolName(s.tool)}</p></div>
+  return html`<article class="session" aria-label=${who(s.name)}>
+    <header><${Mark} name=${s.name} /><div><h2>${who(s.name)}</h2><p title=${`Its short name in commands and messages: ${s.name}`}>${toolName(s.tool)}</p></div>
       <span class=${cx("pulse", quiet < 120 && "on")}>${quiet < 120 ? "Active now" : `Seen ${ago(quiet)}`}</span></header>
     ${s.claims.length || mine.length ? html`<ul class="held scroll" tabindex=${s.claims.length > 5 ? 0 : undefined} aria-label="Files it holds">
-      ${mine.map((w) => html`<li key=${"want" + w.path} class="clash"><${Icon} name="warn" size="18" /><${Path} path=${w.path} /><span class="when">held by ${w.held[0]?.name}</span></li>`)}
+      ${mine.map((w) => html`<li key=${"want" + w.path} class="clash"><${Icon} name="warn" size="18" /><${Path} path=${w.path} /><span class="when">held by ${called(w.held[0]?.name)}</span></li>`)}
       ${s.claims.map((c) => html`<li key=${c.path} class=${taken(c.path) && "clash"} title=${c.reason || undefined}><${Ring} share=${(c.until - now) / 1800} /><${Path} path=${c.path} /><span class="when">${left(c.until - now)}</span></li>`)}
     </ul>` : html`<p class="nothing">Holds no files right now.</p>`}
-    <footer><span>Joined at ${clock(s.started)}</span><button class="btn small quiet" onClick=${() => act.stop(s.name)}>Stop<span class="sr"> ${s.name}</span></button></footer>
+    <footer><span>Joined at ${clock(s.started)}</span><button class="btn small quiet" onClick=${() => act.stop(s.name)}>Stop<span class="sr"> ${who(s.name)}</span></button></footer>
   </article>`;
 }
 
@@ -83,11 +83,11 @@ export function Bench({ state, act, say, attempt, settings, heading, projects })
   <div class="duo"><div class="scroll pane">
     ${state.problem && html`<p class="note bad"><${Icon} name="warn" /><span>${state.problem}</span></p>`}
     ${state.paused && html`<p class="note"><${Icon} name="pause" /><span><b>Sharing is paused in ${name}.</b> Sessions keep working, but cannot see each other, claim files or send messages.</span></p>`}
-    ${state.stopped.length > 0 && !state.paused && html`<p class="note"><${Icon} name="stop" /><span><b>You stopped ${list(state.stopped)}.</b> Stopped sessions stay out until you let them back in.</span><${Action} class="btn small" run=${() => act.pause(false)}>Let back in<//></p>`}
+    ${state.stopped.length > 0 && !state.paused && html`<p class="note"><${Icon} name="stop" /><span><b>You stopped ${list(state.stopped.map(called))}.</b> Stopped sessions stay out until you let them back in.</span><${Action} class="btn small" run=${() => act.pause(false)}>Let back in<//></p>`}
     ${needs > 0 && html`<section class="needs" aria-label="Needs you"><h2>${words(needs)} ${needs === 1 ? "thing needs" : "things need"} you</h2>
-      ${wants.map((w) => html`<div key=${w.name + w.path} class="need"><${Icon} name="file" /><div><b>${w.name} and ${list(w.held.map((h) => h.name))} both want ${w.path}</b>
-        <p>${w.held[0]?.name} had it first and holds ${w.held[0]?.path === w.path ? "it" : w.held[0]?.path} until ${clock(w.held[0]?.until || now)}. ${w.name} was told to check with you.</p></div>
-        <${Action} class="btn need" run=${async () => { for (const h of w.held) await act.free(h.name, h.path); }}>Release it from ${list(w.held.map((h) => h.name))}<//></div>`)}
+      ${wants.map((w) => html`<div key=${w.name + w.path} class="need"><${Icon} name="file" /><div><b>${called(w.name)} and ${list(w.held.map((h) => called(h.name)))} both want ${w.path}</b>
+        <p>${called(w.held[0]?.name)} had it first and holds ${w.held[0]?.path === w.path ? "it" : w.held[0]?.path} until ${clock(w.held[0]?.until || now)}. ${called(w.name)} was told to check with you.</p></div>
+        <${Action} class="btn need" run=${async () => { for (const h of w.held) await act.free(h.name, h.path); }}>Release it from ${list(w.held.map((h) => called(h.name)))}<//></div>`)}
       ${machine.held.map((h) => html`<div key=${h.id} class="need"><${Icon} name="pause" /><div><b>A heavy command was held back ${number(h.count)} times</b>
         <p>${{ critical: "This machine is nearly out of memory.", tight: "Memory is short.", ok: "Other heavy commands are running." }[machine.level] || "This machine was busy."} Your AI session can tell you which command it is. Letting it run once may slow everything down.</p></div>
         <${Action} class="btn need" run=${() => act.allow(h.id)}>Let it run once<//></div>`)}</section>`}
@@ -102,9 +102,9 @@ export function Bench({ state, act, say, attempt, settings, heading, projects })
   <aside class="scroll pane rail" aria-label="This computer and recent activity">
     <section class="tile"><h2>Memory</h2><${Memory} machine=${machine} used=${state.used} /></section>
     <section class="tile"><h2>Heavy commands</h2>${machine.heavy_limit ? html`<div class="slots" aria-hidden="true">${[...Array(Math.min(12, machine.heavy_limit)).keys()].map((i) => html`<i key=${i} class=${i < machine.heavy_running && "on"}></i>`)}</div>
-      <p><b>${number(machine.heavy_running)} running</b><span class="soft">${machine.gate ? `at most ${number(machine.heavy_limit)} at once` : "the gate is off"}</span></p>` : html`<p class="soft">Not known on this system.</p>`}</section>
+      <p><b>${number(machine.heavy_running)} running</b><span class="soft">${machine.gate ? `at most ${number(machine.heavy_limit)} at once` : "overload protection is off"}</span></p>` : html`<p class="soft">Not known on this system.</p>`}</section>
     <section class="tile grow"><h2>Activity</h2>${recent.length ? html`<ol class="feed">${recent.map((e) => html`<li key=${entryKey(e)} class=${e.action === "clash" && "clash"}><${Mark} name=${e.who} small />
-      <div><b>${e.who === "you" ? "You" : e.who}</b> <time>${clock(e.at)}</time><p>${told(e)}</p></div></li>`)}</ol><a class="more" href="#log">Open the log</a>`
+      <div><b>${who(e.who)}</b> <time>${clock(e.at)}</time><p>${told(e)}</p></div></li>`)}</ol><a class="more" href="#log">Open the log</a>`
       : html`<p class="soft">${entries ? "Nothing has happened here yet." : "Loading"}</p>`}</section>
   </aside></div>`;
 }

@@ -273,7 +273,13 @@ def test_a_taken_port_gives_another_unless_it_was_asked_for(live, project, monke
 
 # the command
 
-def test_the_command_opens_the_page_and_cleans_up(project, monkeypatch, capsys):
+@pytest.fixture
+def no_timer(monkeypatch):
+    """The timer that ends an unused dashboard would go on in the background, and wake up on another test's clock."""
+    monkeypatch.setattr(server.Server, "stop_when_idle", lambda self: None)
+
+
+def test_the_command_opens_the_page_and_cleans_up(no_timer, project, monkeypatch, capsys):
     monkeypatch.chdir(project)
     shown = []
     monkeypatch.setattr(window, "show", lambda address, app: shown.append((address, app)) or True)
@@ -284,7 +290,7 @@ def test_the_command_opens_the_page_and_cleans_up(project, monkeypatch, capsys):
     assert not server._record().exists() and address not in capsys.readouterr().out
 
 
-def test_the_address_is_printed_when_no_browser_opens(project, monkeypatch, capsys):
+def test_the_address_is_printed_when_no_browser_opens(no_timer, project, monkeypatch, capsys):
     monkeypatch.chdir(project)
     monkeypatch.setattr(server.Server, "serve_forever", lambda self: None)
     monkeypatch.setattr(window, "show", lambda *a, **k: pytest.fail("asked not to open") if k else False)
@@ -669,13 +675,64 @@ def test_broken_settings_are_never_overwritten(api):
     assert config.settings_path().read_text(encoding="utf-8") == "packs = ["
 
 
+def test_disconnecting_a_tool_takes_out_only_what_titrate_added(api, monkeypatch):
+    pytest.importorskip("mcp")
+    own = {"mcpServers": {"mine": {"command": "x"}}}
+    for name in (".cursor", ".gemini"):
+        (Path.home() / name).mkdir(parents=True)
+    (Path.home() / ".cursor" / "mcp.json").write_text(json.dumps(own), encoding="utf-8")
+    monkeypatch.setattr(install, "find_executable", lambda: ("/usr/bin/titrate", ""))
+    for tool in ("Cursor", "Gemini CLI"):
+        api.connect({"tool": tool})
+    api.disconnect({"tool": "Cursor"})
+    assert json.loads((Path.home() / ".cursor" / "mcp.json").read_text(encoding="utf-8")) == own
+    tools = {t["name"]: (t["on"], t["ours"]) for t in api.settings({})["tools"]}   # this computer may have more of them
+    assert (tools["Cursor"], tools["Gemini CLI"]) == ((False, False), (True, True))
+    with pytest.raises(Refused, match="did not connect Cursor itself"):
+        api.disconnect({"tool": "Cursor"})
+    (Path.home() / ".gemini" / "settings.json").write_text("// mine", encoding="utf-8")
+    with pytest.raises(Refused, match="Not everything"):
+        api.disconnect({"tool": "Gemini CLI"})
+    assert [c["tool"] for c in config.load_manifest()["changes"]] == ["Gemini CLI"]   # so that a later try can finish
+
+
+def test_claude_code_comes_back_with_the_hooks_of_what_is_on(api, monkeypatch):
+    (Path.home() / ".claude").mkdir(parents=True)
+    monkeypatch.setattr(install, "find_executable", lambda: ("/usr/bin/titrate", ""))
+    monkeypatch.setattr(install, "mcp_steps", lambda home, exe: [])
+    config.save_settings({"coord": {"enabled": True}})
+    api.connect({"tool": "Claude Code"})
+    hooks = json.loads((Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]
+    assert {"UserPromptSubmit", "SessionStart", "SessionEnd"} <= set(hooks)
+    api.disconnect({"tool": "Claude Code"})
+    assert "titrate" not in (Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8")
+
+
+def test_a_reconnected_claude_code_has_its_optional_hooks_and_agents_again(api, monkeypatch):
+    from titrate.agents import discover
+
+    folder = Path.home() / ".claude"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(install, "find_executable", lambda: ("/usr/bin/titrate", ""))
+    monkeypatch.setattr(install, "mcp_steps", lambda home, exe: [])
+    agent = discover()[0]
+    install.install(Path.home(), "/usr/bin/titrate", hook=True, mcp=False, packs=None, features=("compact", "coord"), agents=[agent])
+    api.disconnect({"tool": "Claude Code"})
+    assert not list((folder / "agents").glob("*.md"))
+    config.save_settings({"coord": {"enabled": False}})
+    api.connect({"tool": "Claude Code"})
+    hooks = json.loads((folder / "settings.json").read_text(encoding="utf-8"))["hooks"]
+    assert "PreCompact" in hooks and "SessionStart" not in hooks   # sharing was turned off in between
+    assert [p.stem for p in (folder / "agents").glob("*.md")] == [agent.name]
+
+
 def test_connecting_one_tool_leaves_the_others_alone(api, monkeypatch):
     pytest.importorskip("mcp")
     for name in (".cursor", ".gemini"):
         (Path.home() / name).mkdir(parents=True)
     monkeypatch.setattr(install, "find_executable", lambda: ("/usr/bin/titrate", ""))
     tools = {t["name"]: t for t in api.settings({})["tools"]}
-    assert tools["Cursor"] == {"id": "Cursor", "name": "Cursor", "on": False, "can": True}
+    assert tools["Cursor"] == {"id": "Cursor", "name": "Cursor", "on": False, "can": True, "ours": False}
     api.connect({"tool": "Cursor"})
     assert {t["name"]: t["on"] for t in api.settings({})["tools"]}["Cursor"] is True
     assert not (Path.home() / ".gemini" / "settings.json").exists()

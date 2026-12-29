@@ -11,7 +11,7 @@
 - **Protection from overload**, optional: when several sessions run builds and tests at once, the gate holds commands back while your computer is nearly out of memory. Automatic in Claude Code, and `titrate run` for everything else.
 - **A guard for risky commands**, optional, in Claude Code: commands that match your rules are stopped. A safety net for mistakes, not a security boundary.
 - **A cheaper model for simple chores**, optional: hand them to a hosted or local model you choose.
-- **A dashboard**: `titrate ui` shows who is at work, which files each session holds and what every feature costs, and lets you decide when two want the same file.
+- **A dashboard**: `titrate dashboard` shows who is at work, which files each session holds and what every feature costs, and lets you decide when two want the same file.
 - **Measured accuracy**, guarded by tests that fail if a release gets worse.
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
 - **Private**: no account and no telemetry. Skills and notes are matched on your machine; only the cheaper model, if you set one up, is sent the files you give it.

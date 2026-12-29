@@ -6,9 +6,9 @@ const ABOUT = {
   skills: ["Skills", "Finds the right skill when a request needs one, and stays quiet when none does."],
   memory: ["Memory", "Keeps notes on this computer that all your AI tools can search."],
   coord: ["Sharing between sessions", "Sessions in one project see each other, claim the files they edit and leave messages."],
-  gate: ["Gate for heavy commands", "Holds builds and tests back while this machine is short of memory. Claude Code only."],
+  gate: ["Overload protection", "Holds builds and tests back while this computer is short of memory. Claude Code only."],
   compact: ["Keep decisions when a session is compacted", "Decisions, open questions and the next step survive when a long session is shortened. Claude Code only."],
-  ladder: ["Model ladder", "Hands simple chores to your cheaper model. Set up in your settings file."],
+  ladder: ["Cheaper model for simple chores", "Hands small jobs to a model you chose. Set up in your settings file."],
 };
 
 function Cylinder({ settings }) {
@@ -38,7 +38,7 @@ function Limit({ id, title, text, value, save }) {
     onInput=${(e) => set(e.target.value)} onBlur=${done} onKeyDown=${(e) => { if (e.key === "Enter") done(); }} /></li>`;
 }
 
-export function Settings({ settings: kept, attempt, heading }) {
+export function Settings({ settings: kept, attempt, heading, ask, state }) {
   const settings = kept.data;
   const turn = (f, on) => {
     kept.set((s) => ({ ...s, features: s.features.map((x) => x.id === f.id ? { ...x, on } : x) }));
@@ -46,6 +46,8 @@ export function Settings({ settings: kept, attempt, heading }) {
   };
   const limit = (id, value) => kept.during(() => attempt(() => post("/api/limit", { id, value }), "Saved"));
   const connect = (t) => kept.during(() => attempt(() => post("/api/connect", { tool: t.id }), `${t.name} is connected. Restart it to use Titrate.`));
+  const disconnect = (t) => ask({ title: `Disconnect ${t.name}?`, yes: "Disconnect", text: `Titrate takes out only what it added to ${t.name}. Your notes and settings stay, and you can connect it again here.`,
+    run: () => kept.during(() => attempt(() => post("/api/disconnect", { tool: t.id }), `${t.name} is disconnected. Restart it to finish.`)) });
   if (!settings) return html`<header class="bar"><h1 ref=${heading} tabindex="-1">Settings</h1></header>${kept.bad ? html`<${Failed} why=${kept.bad} again=${kept.load} />` : html`<div class="wait" aria-busy="true"><i></i><i></i><i></i></div>`}`;
   const sum = total(settings), over = sum - settings.budget;
   return html`<header class="bar"><div><h1 ref=${heading} tabindex="-1">Settings</h1><p>Saved in ${settings.file}</p></div></header>
@@ -54,10 +56,11 @@ export function Settings({ settings: kept, attempt, heading }) {
       <p class=${cx("verdict", over > 0 && "bad")}>${!settings.measured ? "The cost cannot be measured, because the MCP server does not load. Run titrate mcp in a terminal to see why." : over > 0 ? `That is ${number(over)} more than your limit of ${number(settings.budget)}. Turn something off, or raise the limit.`
         : `Each session pays this once. Listing all ${number(settings.skills)} skills up front, as most collections do, would take about ${number(settings.all_skills)}.`}</p>
       <ul class="features">${settings.features.map((f) => html`<${Feature} key=${f.id} f=${f} measured=${settings.measured} turn=${turn} />`)}</ul></div></section>
-    <div class="halves"><section class="tile"><h2>Your AI tools</h2><ul class="lines">${settings.tools.map((t) => html`<li key=${t.id}><b>${t.name}</b>${t.on ? html`<span class="good"><${Icon} name="check" size="18" />Connected</span>`
+    <div class="halves"><section class="tile"><h2>Your AI tools</h2><ul class="lines">${settings.tools.map((t) => html`<li key=${t.id}><b>${t.name}</b>${t.on ? html`<span class="good"><${Icon} name="check" size="18" />Connected</span>${t.ours && html`<button class="btn small quiet" onClick=${() => disconnect(t)}>Disconnect<span class="sr"> ${t.name}</span></button>`}`
         : t.can ? html`<${Action} class="btn small" run=${() => connect(t)}>Connect<span class="sr"> ${t.name}</span><//>` : html`<span class="soft">Connect it by hand</span>`}</li>`)}
         ${!settings.tools.length && html`<li class="soft">No AI tools were found on this computer.</li>`}</ul></section>
       <section class="tile"><h2>Limits</h2><ul class="lines"><${Limit} id="budget" title="Tokens per session" text="The dashboard warns you above this." value=${settings.budget} save=${limit} />
         <${Limit} id="heavy" title="Heavy commands at once" text=${settings.heavy_chosen ? "Chosen by you." : "Worked out from your memory and processors."} value=${settings.heavy} save=${limit} /></ul></section></div>
+    <p class="soft">Titrate ${state?.version}. To update it, type <code>titrate update</code> in a terminal. To remove it, type <code>titrate uninstall</code>.</p>
   </div></div>`;
 }

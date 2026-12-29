@@ -37,38 +37,38 @@ def home(tmp_path, monkeypatch):
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.setattr(install.Path, "home", lambda: home)
     monkeypatch.setattr(install, "find_executable", lambda: (EXE, ""))
-    monkeypatch.setattr(wizard, "mcp_tokens", lambda memory=False: 965 if memory else 292)
+    monkeypatch.setattr(wizard, "mcp_tokens", lambda memory=False, coord=False: 292 + 673 * memory + 543 * coord)
     return home
 
 
 def test_full_setup_connects_claude_code_with_chosen_packs(home):
     (home / ".claude").mkdir()
-    ask = ScriptedAsker(["teacher", "student"], ["hook", "mcp"], True)
+    ask = ScriptedAsker("custom", ["teacher", "student"], ["hook", "mcp"], True)
     lines = []
     assert wizard.run(ask, out=lines.append, home=home) == 0
     assert config.chosen_packs() == ["teacher", "student"]
     settings = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"] == EXE
     assert any("Claude Code (hook): added" in line for line in lines)
-    packs_question = ask.asked[0]
+    packs_question = ask.asked[1]
     assert packs_question[2][0] == wizard.ALL and "teacher" in packs_question[2]
 
 
 def test_all_skills_means_no_pack_filter(home):
     (home / ".claude").mkdir()
-    assert wizard.run(ScriptedAsker([wizard.ALL], ["hook"], True), out=lambda _: None, home=home) == 0
+    assert wizard.run(ScriptedAsker("custom", [wizard.ALL], ["hook"], True), out=lambda _: None, home=home) == 0
     assert config.chosen_packs() is None
 
 
 def test_connect_options_only_offer_what_is_possible(home, monkeypatch):
-    ask = ScriptedAsker([wizard.ALL], [], True)                      # no Claude Code
+    ask = ScriptedAsker("custom", [wizard.ALL], [], True)                      # no Claude Code
     assert wizard.run(ask, out=lambda _: None, home=home) == 0
-    assert ask.asked[1][2] == ["mcp", "memory"]
+    assert ask.asked[2][2] == ["mcp", "memory"]
 
 
 def test_memory_is_offered_ticked_and_brings_the_mcp_server(home):
     (home / ".cursor").mkdir()
-    ask, lines = ScriptedAsker([wizard.ALL], ["memory"], True), []
+    ask, lines = ScriptedAsker("custom", [wizard.ALL], ["memory"], True), []
     assert wizard.run(ask, out=lines.append, home=home) == 0
     assert ask.checked == ["mcp", "memory"] and any("turn memory on" in line for line in lines)
     assert config.load_settings()["memory"] == {"enabled": True}
@@ -76,13 +76,13 @@ def test_memory_is_offered_ticked_and_brings_the_mcp_server(home):
 
 
 def test_unticking_memory_leaves_it_off(home):
-    assert wizard.run(ScriptedAsker([wizard.ALL], ["mcp"], True), out=lambda _: None, home=home) == 0
+    assert wizard.run(ScriptedAsker("custom", [wizard.ALL], ["mcp"], True), out=lambda _: None, home=home) == 0
     assert "memory" not in config.load_settings()
 
 
 def test_memory_turned_off_before_is_offered_unticked(home):
     config.save_settings({"memory": {"enabled": False}})
-    ask = ScriptedAsker([wizard.ALL], ["mcp"], True)
+    ask = ScriptedAsker("custom", [wizard.ALL], ["mcp"], True)
     assert wizard.run(ask, out=lambda _: None, home=home) == 0
     assert ask.checked == ["mcp"] and config.load_settings()["memory"] == {"enabled": False}
 
@@ -91,20 +91,20 @@ def test_memory_is_left_to_a_second_brain_connected_on_its_own(home):
     (home / ".cursor").mkdir()
     entry = {"mcpServers": {"second-brain": {"command": "/opt/second-brain", "args": ["mcp"]}}}
     (home / ".cursor" / "mcp.json").write_text(json.dumps(entry), encoding="utf-8")
-    ask, lines = ScriptedAsker([wizard.ALL], ["mcp"], True), []
+    ask, lines = ScriptedAsker("custom", [wizard.ALL], ["mcp"], True), []
     assert wizard.run(ask, out=lines.append, home=home) == 0
-    assert ask.asked[1][2] == ["mcp"] and any("already keeps your notes here (Cursor MCP)" in line for line in lines)
+    assert ask.asked[2][2] == ["mcp"] and any("already keeps your notes here (Cursor MCP)" in line for line in lines)
     assert "second-brain" in json.loads((home / ".cursor" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]
     config.save_settings({"memory": {"enabled": True}})   # both on
     lines.clear()
-    assert wizard.run(ScriptedAsker([wizard.ALL], ["mcp"], True), out=lines.append, home=home) == 0
+    assert wizard.run(ScriptedAsker("custom", [wizard.ALL], ["mcp"], True), out=lines.append, home=home) == 0
     assert any("notes and tools come twice" in line for line in lines) and not any("leaves memory" in line for line in lines)
 
 
 def test_saying_no_changes_nothing(home):
     (home / ".claude").mkdir()
     lines = []
-    assert wizard.run(ScriptedAsker([wizard.ALL], ["hook"], False), out=lines.append, home=home) == 1
+    assert wizard.run(ScriptedAsker("custom", [wizard.ALL], ["hook"], False), out=lines.append, home=home) == 1
     assert "Nothing changed." in lines
     assert not (home / ".claude" / "settings.json").exists()
     assert not config.settings_path().exists()
@@ -114,9 +114,9 @@ def test_missing_command_is_part_of_the_plan_and_failure_keeps_the_skill_choice(
     (home / ".claude").mkdir()
     monkeypatch.setattr(install, "find_executable", lambda: (None, "the titrate command is not on PATH"))
     lines = []
-    assert wizard.run(ScriptedAsker(["teacher"], ["hook"], True), out=lines.append, home=home) == 2
+    assert wizard.run(ScriptedAsker("custom", ["teacher"], ["hook"], True), out=lines.append, home=home) == 2
     plan_line = lines.index("Titrate will:") + 1
-    assert lines[plan_line].startswith("  - install a lasting titrate command")
+    assert lines[plan_line].startswith("  - install the titrate command")
     assert any("Run this yourself" in line for line in lines)        # no uv on the empty PATH
     assert not (home / ".claude" / "settings.json").exists()
     assert config.chosen_packs() == ["teacher"]
@@ -127,20 +127,20 @@ def test_declining_the_plan_installs_no_command(home, monkeypatch):
     monkeypatch.setattr(install, "find_executable", lambda: (None, "not on PATH"))
     called = []
     monkeypatch.setattr(wizard, "install_command", lambda out: called.append(1))
-    assert wizard.run(ScriptedAsker([wizard.ALL], ["hook"], False), out=lambda _: None, home=home) == 1
+    assert wizard.run(ScriptedAsker("custom", [wizard.ALL], ["hook"], False), out=lambda _: None, home=home) == 1
     assert called == []
 
 
 def test_choosing_all_clears_an_earlier_choice_of_packs(home):
     (home / ".claude").mkdir()
-    wizard.run(ScriptedAsker(["teacher"], ["hook"], True), out=lambda _: None, home=home)
+    wizard.run(ScriptedAsker("custom", ["teacher"], ["hook"], True), out=lambda _: None, home=home)
     assert config.chosen_packs() == ["teacher"]
-    wizard.run(ScriptedAsker([wizard.ALL], ["hook"], True), out=lambda _: None, home=home)
+    wizard.run(ScriptedAsker("custom", [wizard.ALL], ["hook"], True), out=lambda _: None, home=home)
     assert config.chosen_packs() is None
 
 
 def test_an_empty_choice_asks_again(home, monkeypatch):
-    ask = ScriptedAsker([], ["student"], [], True)
+    ask = ScriptedAsker("custom", [], ["student"], [], True)
     lines = []
     assert wizard.run(ask, out=lines.append, home=home) == 0
     assert "Pick at least one, or All skills." in lines
@@ -186,7 +186,31 @@ def test_compaction_is_offered_unticked_and_added_when_chosen(home):
             defaults.update({value: on for _, value, on in choices})
             return super().checkbox(message, choices)
 
-    assert wizard.run(Recording([wizard.ALL], ["hook", "compact"], True), out=lambda _: None, home=home) == 0
+    assert wizard.run(Recording("custom", [wizard.ALL], ["hook", "compact"], True), out=lambda _: None, home=home) == 0
     assert defaults["compact"] is False and defaults["hook"] is True
     settings = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert set(settings["hooks"]) == {"UserPromptSubmit", "PreCompact"}
+
+
+def test_recommended_asks_one_question_and_turns_the_usual_parts_on(home):
+    (home / ".claude").mkdir()
+    ask, lines = ScriptedAsker("recommended", True), []
+    assert wizard.run(ask, out=lines.append, home=home) == 0
+    assert [kind for kind, _, _ in ask.asked] == ["select", "confirm"]
+    saved = config.load_settings()
+    assert all(saved[part]["enabled"] is True for part in ("memory", "coord", "gate"))
+    events = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]
+    assert {"UserPromptSubmit", "SessionStart", "PreToolUse", "SessionEnd"} <= set(events) and "PreCompact" not in events
+
+
+def test_recommended_leaves_memory_to_a_second_brain_that_is_there(home, monkeypatch):
+    monkeypatch.setattr(install, "second_brain_connections", lambda home: ["Cursor"])
+    ask, lines = ScriptedAsker("recommended", True), []
+    assert wizard.run(ask, out=lines.append, home=home) == 0
+    assert "memory" not in config.load_settings() and "leaves memory to it" in "\n".join(lines)
+
+
+def test_recommended_keeps_the_packs_chosen_before(home):
+    config.save_settings({"packs": ["teacher"]})
+    assert wizard.run(ScriptedAsker("recommended", True), out=lambda _: None, home=home) == 0
+    assert config.chosen_packs() == ["teacher"]

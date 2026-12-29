@@ -1,4 +1,5 @@
 import json
+import sys
 
 import pytest
 
@@ -14,7 +15,9 @@ def test_version_flag(capsys):
 
 def test_no_command_prints_help(capsys):
     assert cli.main([]) == 0
-    assert "usage: titrate" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    commands = next(a for a in cli.build_parser()._actions if a.dest == "command")
+    assert [n for n in (c.dest.split(" ")[0] for c in commands._choices_actions) if f"\n  {n} " not in out] == []   # each in a group
 
 
 def test_list_shows_every_skill_once(capsys):
@@ -72,3 +75,8 @@ def test_missing_skills_give_a_clear_error_not_a_traceback(capsys, monkeypatch):
     monkeypatch.setattr(cli, "discover", missing)
     assert cli.main(["list"]) == 2
     assert capsys.readouterr().err.strip() == "titrate: Titrate skills not found."
+
+
+def test_the_windows_program_is_not_kept_open_as_an_archive(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "path", ["C:/bin/titrate.exe", *sys.path])
+    assert cli.main(["list", "--json"]) == 0 and "C:/bin/titrate.exe" not in sys.path

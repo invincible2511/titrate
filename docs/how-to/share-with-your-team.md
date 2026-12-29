@@ -4,7 +4,7 @@ description: "Commit one titrate.toml file and everyone on the project gets the 
 
 # Share a setup with your team
 
-A `titrate.toml` file at the root of a project gives everyone who works on it the same Titrate setup. Commit it, and each person's router hook, MCP tools and `titrate route` use the project's packs while they work there. It can also keep a short note in the instruction files that other AI tools read, so tools without the Claude Code hook still reach for skills.
+A `titrate.toml` file at the root of a project gives everyone who works on it the same Titrate setup. Commit it, and each person's router hook, MCP tools and `titrate find` use the project's packs while they work there. It can also keep a short note in the instruction files that other AI tools read, so tools without the Claude Code hook still reach for skills.
 
 ## Create the file
 

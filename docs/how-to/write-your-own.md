@@ -20,7 +20,7 @@ This creates two files in the `mine/skills/writing-release-notes/` folder next t
 Your skills count in every pack choice. Burette suggests them in Claude Code, and `find_skill` and `get_skill` find them for any MCP tool, as soon as you save the files. Check how a request routes:
 
 ```bash
-titrate route "write the release notes for these merged changes"
+titrate find "write the release notes for these merged changes"
 ```
 
 The description matters most: say what the skill does and when to use it, with the words someone would type when they need it. If a library skill already has the same name, the library's stays and `titrate doctor` says yours is not used.

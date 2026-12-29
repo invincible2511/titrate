@@ -333,7 +333,7 @@ def test_status_json_has_the_keys_and_no_secret(run):
     code, out, err = run("status", "--json")
     assert code == 0 and err == ""
     summary = json.loads(out)
-    assert set(summary) == {"project", "paused", "sessions", "wants", "stopped", "unread", "held"}
+    assert set(summary) == {"project", "paused", "sessions", "wants", "stopped", "unread", "held", "labels"}
     assert summary["project"] == coord.project_key(coord.project_root(Path.cwd()))
     assert isinstance(summary["paused"], bool) and isinstance(summary["unread"], int)
     assert isinstance(summary["held"], list)

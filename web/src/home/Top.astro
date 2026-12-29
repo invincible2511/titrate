@@ -1,5 +1,5 @@
 ---
-import { Code } from '@astrojs/starlight/components';
+import { Code, Tabs, TabItem } from '@astrojs/starlight/components';
 import site from '../../site.mjs';
 import asks from './demo.json';
 
@@ -8,6 +8,11 @@ const costs = [
 	{ way: 'Listing all 120 skills', tokens: 13500 },
 	{ way: "Titrate's MCP tools", tokens: 300 },
 	{ way: "Titrate's hook in Claude Code", tokens: 0 },
+];
+const raw = 'https://raw.githubusercontent.com/invincible2511/titrate/main';
+const installs = [
+	{ system: 'Windows', lang: 'powershell', code: `powershell -ExecutionPolicy ByPass -c "irm ${raw}/install.ps1 | iex"` },
+	{ system: 'macOS, Linux', lang: 'bash', code: `curl -LsSf ${raw}/install.sh | sh` },
 ];
 const most = costs[0].tokens;
 const number = (n: number) => n.toLocaleString('en');
@@ -19,9 +24,16 @@ const number = (n: number) => n.toLocaleString('en');
 		<p>Titrate is the free, open source toolkit that finds the right skill for a task, remembers your decisions, coordinates your AI sessions, and helps keep heavy work from overloading your computer. It works with Claude Code, Cursor and any MCP tool.</p>
 		<p class="buttons">
 			<a class="go first" href={`${site.base}/get-started/`}>Get started</a>
-			<a class="go" href={`${site.base}/download/`}>Download</a>
+			<a class="go" href={`${site.base}/download/`}>Other ways to install</a>
 		</p>
-		<Code code={'uv tool install titrate-ai\ntitrate'} lang="bash" frame="none" />
+		<div class="install">
+			<Tabs syncKey="system">
+				{installs.map(({ system, lang, code }) => (
+					<TabItem label={system}><Code code={code} lang={lang} frame="none" wrap /></TabItem>
+				))}
+			</Tabs>
+			<p class="small">One line installs it and asks how to set it up. Nothing changes until you say yes.</p>
+		</div>
 	</div>
 
 	<form class="demo" autocomplete="off">
@@ -64,6 +76,9 @@ const number = (n: number) => n.toLocaleString('en');
 	};
 	form?.addEventListener('change', show);
 	if (form) show();
+	// Windows is shown first; everyone else gets the other line, until they pick one themselves.
+	if (!/Windows/.test(navigator.userAgent) && !localStorage.getItem('starlight-synced-tabs__system'))
+		document.querySelectorAll<HTMLElement>('.install [role="tab"]')[1]?.click();
 </script>
 
 <style>
@@ -72,6 +87,7 @@ const number = (n: number) => n.toLocaleString('en');
 	.words { min-width: 0; }
 	.words p { margin-top: 1.2rem; font-size: 1.15rem; max-width: 34em; line-height: 1.6; }
 	.words .buttons { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-block: 1.6rem 1.4rem; font-size: 1rem; }
+	.words .install .small { margin-top: 0.6rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
 	.demo article.shown { visibility: visible; }
 	.costs { padding-block: 2rem 1rem; border-top: 1px solid var(--sl-color-hairline); }
 	.costs h2 { font-size: var(--sl-text-h2); font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; color: var(--sl-color-white); text-wrap: balance; }
