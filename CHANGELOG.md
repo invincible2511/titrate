@@ -4,6 +4,8 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-29
+
 ### Added
 
 - Short, everyday requests now get help too. When no skill stands out, one line may name up to three possible ones, and your AI tool decides whether one fits. Clear hints work as before. See [How Burette picks a skill](https://invincible2511.github.io/titrate/concepts/how-burette-works/#when-it-is-unsure).
