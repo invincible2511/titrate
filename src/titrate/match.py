@@ -86,7 +86,7 @@ keep let say said tell show give look see know think try put turn simply simple 
 continue start""".split()}
 REPLY = CHAT | {"work", "help"}   # in "that works." and "this helps a lot."
 # Openings like "Task: ..." and "Urgent - ...", which only introduce the request.
-LABELS = CHAT | {stem(w) for w in """task request urgent important actually priority asap work job step help todo reminder question note update issue
+LABELS = CHAT | {stem(w) for w in """task request urgent important actually priority asap work job step help todo reminder question note issue
 ticket idea goal topic subject project homework part item number option version sorry well anyway""".split()}
 
 
@@ -169,7 +169,8 @@ def suggest(index: dict, prompt: str) -> tuple[list[Hit], bool]:
     if len(own) > HEAD + TAIL:
         own = own[:HEAD] + "\n" + own[-TAIL:]
     lines = [line.strip() for line in own.split("\n") if line.strip()]
-    lines = [line for line in lines if _sentences(line)] or lines   # a greeting on its own line is not the first
+    # A greeting on its own line is not the first. A reply is: "looks good, thanks" asks nothing about a paste below it.
+    lines = [line for line in lines if not GREETING.match(line) or GREETING.sub("", line, count=1).strip()] or lines
     own = "\n".join(lines)
     parts = PARTS.match(own)
     several = parts or len(lines) > 1 and len(own) > len(lines[0]) + 20
@@ -247,7 +248,7 @@ def _line(index: dict, text: str) -> tuple[list[Hit], bool]:
 def _introduces(opening: str, rest: str) -> bool:
     """Whether an opening only leads to the request, as in "Urgent - ..." and "Client project: write ..."."""
     said = set(words(opening))
-    return not POINTS.search(opening) and (bool(said - CHAT) and said <= LABELS or bool(ASKS.match(rest)))
+    return not POINTS.search(opening) and (bool(said - CHAT) and said <= LABELS or bool(ASKS.match(rest)) and not ASKS.match(opening))
 
 
 def _sentences(text: str) -> list[str]:

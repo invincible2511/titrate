@@ -270,6 +270,8 @@ JOB = "write a job description for a warehouse manager with must-have skills and
                                   "Next step - ", "Let me try again: ", "New one: ", "Second try: ", "Client project - "])
 def test_a_few_words_that_introduce_the_request_do_not_hide_it(library, lead):
     assert "writing-job-descriptions" in _names(suggest(library, lead + JOB)[0])
+    if lead in ("Task: ", "Urgent - ", "For work - "):   # known lead-ins need no verb after them
+        assert "writing-job-descriptions" in _names(suggest(library, lead + JOB.replace("write", "We need"))[0])
     assert suggest(library, lead + "what time is it")[0] == []
 
 
@@ -282,6 +284,19 @@ def test_a_short_sentence_about_the_problem_counts(library, text):
 def test_a_greeting_on_its_own_line_does_not_let_pasted_text_win(library, greeting):
     paste = "\n\nMeeting minutes from the project kickoff, action items and decisions, agenda for the next meeting\nBest,\nTom"
     assert _names(suggest(library, greeting + "make this SQL query faster" + paste)[0]) == ["sql-pro"]
+
+
+@pytest.mark.parametrize("reply", ["What do you think?", "Looks good, thanks!", "Try again"])
+def test_a_reply_above_a_long_paste_brings_up_nothing(library, reply):
+    paste = ("Yesterday the postgres query plan showed a sequential scan on the orders table because the index is missing, the query is slow for "
+             "every customer, and the team spent the whole afternoon looking at locks and vacuum settings before somebody found the reason.")
+    assert suggest(library, f"{reply}\n\n{paste}")[0] == []
+
+
+def test_a_request_is_not_taken_for_a_lead_in(library):
+    for text in ("Translate to French: Please review the pull request before Friday, the tests are missing and the code is hard to read",
+                 "Project update: " + QUERY_NOTES):
+        assert suggest(library, text)[0] == []
 
 
 @pytest.mark.parametrize("opening", ["Hey summarize: ", "Hi translate: "])
