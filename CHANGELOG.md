@@ -4,13 +4,15 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
 ### Added
 
 - AI sessions go by their title instead of a name such as claude-8fdf: the title you gave with `/rename`, or the one Claude Code chose. Others go by their tool and when they started. You see it in the dashboard and in `titrate coord status` and `log`, and `coord stop` and `purge` accept it. Titles are never passed on to another session. See [Work in several sessions](https://invincible2511.github.io/titrate/how-to/work-in-several-sessions/#see-what-happened-pause-or-stop).
 - `titrate` on its own opens a home screen once it is set up: what is connected and switched on, and a menu. See [Get started](https://invincible2511.github.io/titrate/get-started/).
-- `titrate update` updates Titrate however you installed it, and says so when an update did not finish. On Windows it works while your AI tools are open.
-- Setup starts with one question: Recommended, or let me choose. For scripts there is `titrate install --recommended`.
-- The dashboard can disconnect an AI tool, and connecting Claude Code there adds its hooks too. Connect it again and the hooks and agents you had chosen come back.
+- `titrate update` updates Titrate however you installed it, and says so when an update did not finish. On Windows it works while your AI tools are open. See [Keep it up to date](https://invincible2511.github.io/titrate/get-started/#5-keep-it-up-to-date).
+- Setup starts with one question: Recommended, or let me choose. For scripts there is `titrate install --recommended`. See [Get started](https://invincible2511.github.io/titrate/get-started/).
+- The dashboard can disconnect an AI tool, and connecting Claude Code there adds its hooks too. Connect it again and the hooks and agents you had chosen come back. See [Use the dashboard](https://invincible2511.github.io/titrate/how-to/use-the-dashboard/).
 
 ### Changed
 
