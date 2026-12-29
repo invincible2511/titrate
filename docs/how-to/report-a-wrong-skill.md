@@ -9,7 +9,7 @@ When Titrate suggests the wrong skill, or no skill when one clearly fits, a shor
 ## 1. See what Titrate picked
 
 ```bash
-titrate route --candidates "the request you typed"
+titrate find --candidates "the request you typed"
 ```
 
 This shows the best few skills and their scores, with nothing sent anywhere.

@@ -30,51 +30,58 @@ Most skill collections list every skill in your AI tool's context at the start o
 - **Protection from overload**, optional: when several sessions run builds and tests at once, the gate holds commands back while your computer is nearly out of memory. Automatic in Claude Code, and `titrate run` for everything else.
 - **A guard for risky commands**, optional, in Claude Code: commands that match your rules are stopped. A safety net for mistakes, not a security boundary.
 - **A cheaper model for simple chores**, optional: hand them to a hosted or local model you choose.
-- **A dashboard**: `titrate ui` shows who is at work, which files each session holds and what every feature costs, and lets you decide when two want the same file.
+- **A dashboard**: `titrate dashboard` shows who is at work, which files each session holds and what every feature costs, and lets you decide when two want the same file.
 - **Measured accuracy**, guarded by tests that fail if a release gets worse.
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
 - **Private**: no account and no telemetry. Skills and notes are matched on your machine; only the cheaper model, if you set one up, is sent the files you give it.
 
 ## Install
 
-One line installs Titrate and starts a guided setup that asks which skills you want and which AI tools to connect. Nothing changes until you confirm.
+One line installs Titrate and sets it up. Choose **Recommended** and you are done; nothing changes until you say yes.
 
-```bash
-# macOS, Linux, WSL
-curl -LsSf https://raw.githubusercontent.com/invincible2511/titrate/main/install.sh | sh
-```
+**Windows**, in PowerShell:
 
 ```powershell
-# Windows
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/invincible2511/titrate/main/install.ps1 | iex"
 ```
 
-Or, with [uv](https://docs.astral.sh/uv/) or pip:
+**macOS, Linux and WSL**:
 
 ```bash
-uv tool install titrate-ai     # or: pip install titrate-ai
-titrate                        # guided setup
+curl -LsSf https://raw.githubusercontent.com/invincible2511/titrate/main/install.sh | sh
 ```
 
-`npx titrate-ai` works with Node.js and uv. Homebrew and Scoop work too: `brew install invincible2511/titrate/titrate`, or `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate` and then `scoop install titrate`.
+Prefer VS Code? Install the [Titrate extension](https://marketplace.visualstudio.com/items?itemName=invincible2511.titrate) and set it up from there.
 
-Claude Code users with uv can install the plugin instead, inside Claude Code:
+<details>
+<summary>Other ways: uv, pip, npm, Homebrew, Scoop, Claude Code plugin</summary>
 
-```text
-/plugin install titrate --marketplace invincible2511/titrate
-```
+| With | Command |
+|---|---|
+| [uv](https://docs.astral.sh/uv/) | `uv tool install titrate-ai` |
+| pip, Python 3.11 or newer | `pip install titrate-ai` |
+| npm, needs uv | `npm install -g titrate-ai`, or `npx titrate-ai` |
+| Homebrew | `brew install invincible2511/titrate/titrate` |
+| Scoop | `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate`, then `scoop install titrate` |
+| Claude Code plugin, needs uv | `/plugin install titrate --marketplace invincible2511/titrate`, inside Claude Code |
+
+Then type `titrate` to set it up. The plugin needs no setup.
+
+</details>
 
 ## Usage
 
 ```bash
-titrate doctor                                              # token costs and what is connected
-titrate route "help me write a firm email to my landlord"   # which skill a request would load
+titrate                                                     # home screen: how things stand, and a menu
+titrate dashboard                                           # sessions, skills and settings in a window
+titrate find "help me write a firm email to my landlord"   # which skill a request would load
 titrate list --role teacher                                 # the skills in one pack
 titrate memory on                                           # keep notes your AI tools can find
+titrate update                                              # get the newest version
 titrate uninstall                                           # remove it; asks whether to keep your data
 ```
 
-Try it without installing: `uvx titrate-ai route "plan my week"`. Every command is in the [command reference](https://invincible2511.github.io/titrate/reference/cli/).
+Try it without installing: `uvx titrate-ai find "plan my week"`. Every command is in the [command reference](https://invincible2511.github.io/titrate/reference/cli/).
 
 ## How it works
 

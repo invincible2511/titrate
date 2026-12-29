@@ -41,7 +41,7 @@ what is the capital of France
 
 No skill is needed, so nothing is added.
 
-To see what Titrate would pick without using Claude, run `titrate route "your request"` in a terminal.
+To see what Titrate would pick without using Claude, run `titrate find "your request"` in a terminal.
 
 ## 3. Save a decision
 

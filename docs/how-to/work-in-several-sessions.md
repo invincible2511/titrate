@@ -71,7 +71,7 @@ titrate coord leave
 
 ## See what happened, pause or stop
 
-The [dashboard](use-the-dashboard.md) shows all of this in one window: `titrate ui`. The same from a terminal:
+The [dashboard](use-the-dashboard.md) shows all of this in one window: `titrate dashboard`. The same from a terminal:
 
 You stay in charge of what sessions tell each other. No session is offered these commands as a tool:
 
@@ -88,7 +88,9 @@ These only stop the sharing, and letting go of claims always works. The commands
 
 Purge also works for a session that was stopped or has left, by the name the log shows. It takes every session here that had that name, including one at work now; `titrate coord status` shows those. A session that is still open goes on with its own work and starts a new hint history, so close it first. The hint history (which skills and notes a session was shown) can be found only for sessions that the Claude Code hook brought in since 0.10.0; purge says so when there is none on record. Purge cannot be undone. It erases only what Titrate kept: your notes, your files and the AI tool's own chat history stay.
 
-For scripts and editor extensions, `titrate coord status --json` prints the sessions here, their claims, what is wanted, and heavy commands that wait.
+In a terminal, `titrate coord status` and `titrate coord log` show you each session's title above or instead of its short name, and `stop` and `purge` accept a title in quotes. When another program reads their output, an AI session for example, they print short names only. Titles are written from your chat, so Titrate never passes one on to another session.
+
+For scripts and editor extensions, `titrate coord status --json` prints the sessions here with their titles, their claims, what is wanted, and heavy commands that wait.
 
 ## Good to know
 

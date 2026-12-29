@@ -8,16 +8,16 @@ description: "Open Titrate's dashboard to see which AI sessions are at work, who
 The dashboard shows your AI sessions at work in one window, and lets you decide when they get in each other's way. It runs on your computer only: nothing is sent anywhere, and there is no account.
 
 ```bash
-titrate ui
+titrate dashboard
 ```
 
 It opens in a window of its own when Chrome or Edge is installed, and otherwise in your browser. Leave the terminal open while you use it. Press Ctrl+C to close it; it also stops by itself half an hour after its page is closed.
 
-![The dashboard's Bench page: three AI sessions in one project, the files each one holds, and two things that need a decision](../assets/dashboard.png)
+![The dashboard's Sessions page: three AI sessions in one project with their titles, the files each one holds, and one file that two of them want](../assets/dashboard.png)
 
-## Bench: who is at work
+## Sessions: who is at work
 
-Each session has a card with the files it holds and how long it holds them. The list on the left has every project with sessions in it. Sessions appear once [coord](work-in-several-sessions.md) is on; the page offers to turn it on.
+Each session has a card with the files it holds and how long it holds them. A Claude Code session goes by its title, the one you gave it with `/rename` or the one Claude Code chose. Any other goes by its tool and when it started, such as "Claude Code, started 09:40". Point at the line below the title to see its short name, which commands and messages use. The list on the left has every project with sessions in it. Sessions appear once [coord](work-in-several-sessions.md) is on; the page offers to turn it on.
 
 Pink means that something needs you:
 
@@ -46,7 +46,7 @@ Ctrl+K (Cmd+K on a Mac) searches pages, projects, skills and actions. Everything
 
 ## Good to know
 
-- `titrate ui --browser` opens a normal browser tab, and `titrate ui --no-open` only prints the address. That address works once, for two minutes.
+- `titrate dashboard --browser` opens a normal browser tab, and `titrate dashboard --no-open` only prints the address. That address works once, for two minutes.
 - Run it again while it is open, and the same dashboard opens in one more window.
 - Windows and WSL keep separate settings, so start it on the side where your AI tools run.
 - How the page is protected from other websites and other users of the computer is described in the [security model](../concepts/security-model.md#the-dashboard).

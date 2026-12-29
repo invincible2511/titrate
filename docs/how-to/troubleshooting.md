@@ -25,7 +25,7 @@ If you only ever ran `uvx titrate-ai`, nothing was installed. Install it with `u
 
 1. **Open a new session.** A running session does not see a new hook.
 2. **Check the connection.** `titrate doctor` should list the Claude Code hook under "Titrate connected". Inside Claude Code, `/hooks` shows it too. If it is missing, run `titrate install`.
-3. **Check the request.** Run `titrate route "your request"`. If it says no skill is needed, Titrate is working and stayed quiet, because no skill clearly fits. Very short requests often end this way.
+3. **Check the request.** Run `titrate find "your request"`. If it says no skill is needed, Titrate is working and stayed quiet, because no skill clearly fits. Very short requests often end this way.
 4. **Check your packs.** With [packs](choose-packs.md) chosen, only their skills are suggested. A project's `titrate.toml` can choose packs too, and doctor shows it.
 
 Each skill gets one clear hint per session, so a second similar request gets no second one. If the wrong skill came up, or none did when one should, [report it](report-a-wrong-skill.md): it becomes a test case.
@@ -63,7 +63,7 @@ That is the [gate](protect-your-machine.md), which you turned on earlier. It hol
 
 ## The dashboard does not open or has closed
 
-It runs only while `titrate ui` does. Closing the terminal ends it, and it stops by itself half an hour after its page is closed. Run `titrate ui` again.
+It runs only while `titrate dashboard` does. Closing the terminal ends it, and it stops by itself half an hour after its page is closed. Run `titrate dashboard` again.
 
 ## Something broke after going back to an older version
 

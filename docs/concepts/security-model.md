@@ -107,7 +107,7 @@ What Titrate does not do: detect or filter instructions inside notes. Marking te
 
 ## The dashboard
 
-[`titrate ui`](../how-to/use-the-dashboard.md) starts a small web server on your computer. Any website you visit, and any other user of the computer, could try to talk to it.
+[`titrate dashboard`](../how-to/use-the-dashboard.md) starts a small web server on your computer. Any website you visit, and any other user of the computer, could try to talk to it.
 
 - It listens on `127.0.0.1` only, so no other computer can reach it.
 - Every answer needs a random token that only the opened page has. The address given to the browser holds a code that works once, for two minutes, and never the token. On Linux and macOS other users of a computer can see the address a program was started with, so there the code is taken only over a connection that your own user, or root, opened.

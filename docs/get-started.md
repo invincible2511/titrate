@@ -65,7 +65,7 @@ titrate list --role teacher
 Ask Burette which skill a request needs. Nothing is sent anywhere; it runs on your machine.
 
 ```bash
-titrate route "I need to write a firm but polite email to my landlord about the broken heating"
+titrate find "I need to write a firm but polite email to my landlord about the broken heating"
 ```
 
 ```text
@@ -77,7 +77,7 @@ drafting-difficult-emails  (15.81)
 A request that needs no skill gets no suggestion:
 
 ```bash
-titrate route "what is the capital of France"
+titrate find "what is the capital of France"
 ```
 
 ```text
@@ -89,19 +89,19 @@ No skill needed for this request.
 The easiest way is the guided setup. In a terminal, run `titrate` on its own (or `titrate setup`). `uvx titrate-ai` starts the same setup without installing anything first, and offers to install the `titrate` command your tools will call.
 
 ```text
-Titrate: exactly enough context for your AI tools.
+Welcome to Titrate
+Skills, memory, teamwork and protection for your AI tools. Free, and it all stays on this computer.
 
 AI tools found: Claude Code, Cursor
 
-? Which skills should Titrate offer?  (space to tick, enter to go on)
- > [x] All skills
-   [ ] Teacher (5)
-   [ ] Software developer (5)
-   ...
-? How should Titrate connect?
- > [x] Automatic hints in Claude Code (router hook, 0 tokens until a skill fits)
-   [x] MCP server for your MCP tools (about 292 tokens per session)
+Recommended adds about 1,500 tokens to each AI session. You can switch parts off later.
+
+How would you like to set it up?
+  > Recommended: skills, memory, session sharing and overload protection
+    Let me choose
 ```
+
+Move with the arrow keys and press Enter. **Recommended** suits most people. **Let me choose** asks about each part, and about which skills you want. You can change all of it later in the [dashboard](how-to/use-the-dashboard.md).
 
 It shows what it will change and asks before going ahead. Nothing is changed until you say yes.
 
@@ -116,18 +116,29 @@ titrate install --dry-run
 Then connect:
 
 ```bash
-titrate install
+titrate install --recommended   # skills, memory, session sharing and overload protection
+titrate install                 # only skills; add --memory, --coord or --gate for more
 ```
 
 It lists what it will change and asks before going ahead (`--yes` skips the question). Titrate adds a hook to Claude Code and an MCP server entry to each other supported tool it finds. It backs up every settings file before changing it and records each change, so [uninstall](how-to/uninstall.md) can undo exactly what it did.
 
 ## 4. Check the result
 
+From now on, `titrate` on its own opens a home screen: what is connected and switched on, and a menu to open the dashboard, find a skill, change the setup, check for problems or update.
+
 ```bash
-titrate doctor
+titrate
 ```
 
-It shows the token cost of each way of using Titrate, the AI tools it found, and where Titrate is now connected.
+For every detail, run `titrate doctor`. It shows the token cost of each way of using Titrate, the AI tools it found, and where Titrate is now connected.
+
+## 5. Keep it up to date
+
+```bash
+titrate update
+```
+
+It works out how you installed Titrate, shows the command it will run, and asks first. Your AI tools can stay open; restart them afterwards to use the new version.
 
 ## Next steps
 
