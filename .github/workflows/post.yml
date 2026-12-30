@@ -1,0 +1,43 @@
+# Posts about a release of Titrate, its library, its second brain or its VS Code extension. A maintainer starts it with
+# the text. The run's page then shows it with a link that opens X, and Bluesky waits there for approval.
+# Bluesky needs, in the environment `bluesky`: the variable BLUESKY_HANDLE and the secret BLUESKY_APP_PASSWORD, which is
+# an app password from Bluesky's settings and never the account's own.
+name: Post
+
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: The post, at most 280 characters, with an https link
+        required: true
+      bluesky:
+        description: Offer it to Bluesky too
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      POST: ${{ inputs.text }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 tools/post.py >> "$GITHUB_STEP_SUMMARY"
+
+  bluesky:
+    needs: draft
+    if: inputs.bluesky
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: bluesky
+    env:
+      POST: ${{ inputs.text }}
+      BLUESKY_HANDLE: ${{ vars.BLUESKY_HANDLE }}
+      BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 tools/post.py --bluesky >> "$GITHUB_STEP_SUMMARY"
