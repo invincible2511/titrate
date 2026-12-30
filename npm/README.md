@@ -2,7 +2,7 @@
 
 **Skills, memory, teamwork and protection for your AI tools.** Titrate is the free, open source toolkit that finds the right skill for a task, remembers your decisions, coordinates your AI sessions, and helps keep heavy work from overloading your computer. It works with Claude Code, Cursor and any other MCP tool, and it runs on your computer.
 
-- **120 skills** in 20 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, researchers, paralegals, and HR and recruiting, plus curated skills for developers and operations. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
+- **129 skills** in 22 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, office administrators, data analysts, healthcare and finance admin, researchers, paralegals, and HR and recruiting, plus curated skills for developers and operations. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
 - **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.
 - **Your own skills and agents**: `titrate new skill` starts one from a template, and it is found like the others.
 - **21 specialist agents**, optional, for Claude Code and OpenCode: a code reviewer, a debugger, a codebase scout and more, each working in its own context.

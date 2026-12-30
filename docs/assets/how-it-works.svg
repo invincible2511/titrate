@@ -11,7 +11,7 @@
 <rect class="home" x="24" y="112" width="512" height="222" rx="12"/>
 <text class="s" x="40" y="138">On your computer</text>
 <rect class="box" x="130" y="152" width="300" height="66" rx="10"/>
-<text class="t" x="280" y="180" text-anchor="middle">Titrate compares it with 120 skills</text><text class="s" x="280" y="204" text-anchor="middle">no AI model, nothing sent</text>
+<text class="t" x="280" y="180" text-anchor="middle">Titrate compares it with 129 skills</text><text class="s" x="280" y="204" text-anchor="middle">no AI model, nothing sent</text>
 <path class="l" d="M220 218v24H160v14"/><path class="h" d="m153 254 7 11 7-11z"/><path class="l" d="M340 218v24h60v14"/><path class="h" d="m393 254 7 11 7-11z"/>
 <rect class="on" x="44" y="266" width="232" height="54" rx="10" stroke-width="1.5"/><text class="t" x="160" y="289" text-anchor="middle">One skill fits</text><text class="s" x="160" y="310" text-anchor="middle">adds one line, about 90 tokens</text>
 <rect class="box" x="292" y="266" width="224" height="54" rx="10"/><text class="t" x="404" y="289" text-anchor="middle">Nothing fits</text><text class="s" x="404" y="310" text-anchor="middle">adds nothing, 0 tokens</text>

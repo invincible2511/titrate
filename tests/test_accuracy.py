@@ -73,6 +73,8 @@ def test_near_misses_rarely_load_a_skill(result):
 # for 0.382 of dev and 0.317 of held-out):
 #   dev      shown 0.850, right when shown 0.985, anything shown on 7 of 292 messages that need no skill
 #   held-out shown 0.643, right when shown 0.987, anything shown on 6 of 493 (0.9.0: 3)
+# 0.12.0, with nine new skills: held-out precision 0.979, recall 0.774, top-3 0.977; held-out short shown 0.690, right when
+# shown 0.994, anything shown on 10 of 493.
 EVALS = Path(__file__).resolve().parent.parent / "library" / "evals"
 FLOORS = {
     "dev": {"precision": 0.858, "recall": 0.534, "top3": 0.848, "max_no_skill_fire": 0.067},
@@ -361,3 +363,9 @@ def test_text_between_paste_tags_is_told_apart():
 
     assert _split('fix <pasted_content id="1">a</pasted_content> this <pasted_content>b</pasted_content id="1">') == ("fix \n this \n", "a b")
     assert _split("fix <pasted_content>a") == ("fix <pasted_content>a", "")
+
+
+def test_a_short_message_needs_more_than_words_from_examples(library):
+    # "human", "body" and "bones" are all in example requests for quizzes, but this asks for a fact
+    assert suggest(library, "how many bones in adult human body")[0] == []
+    assert "writing-quiz-questions" in _names(suggest(library, "write quiz questions about the human body")[0])

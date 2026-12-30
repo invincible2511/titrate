@@ -18,6 +18,10 @@ except ImportError:            # Python 3.11
 MAX_HITS, MIN_SCORE, MIN_TERMS = 2, 12.0, 4
 CLOSE = 0.85        # a second skill is suggested too when it scores at least this share of the first
 RATIO = 1.2         # otherwise the best skill must beat the runner-up by this factor
+# A hint needs this many matching words that are more than chat. In a short message a few words weigh so much that example
+# requests alone can add up to a hint, as in "how many bones in the human body" for a skill that writes quizzes. So up to
+# this many words, part of the request must be in the skill's own name and description too. Chosen on the dev sets.
+HINT_TERMS, SHORT_WORDS, SHORT_OWN = 3, 12, 0.15
 # When there is no hint, the skills worth naming as possible. The best one needs this fit: its score, times the share of
 # the request's word weight it matches, times half plus the share found in its own name and description. A short request
 # cannot add up to a high score, but a skill that matches all of it in its own words is still right. Example requests
@@ -31,7 +35,7 @@ LINE_WORDS, LINES, WHOLE_COVER = 25, 10, 0.5   # for a message with several part
 OPENING_WORDS, COLON_WORDS, SENTENCE_COVER, LINE_COVER, OPENING_COVER, ALONE_COVER = 7, 12, 0.5, 0.25, 0.4, 0.4
 HEAD, TAIL = 4000, 2000   # characters read of a long message: a log or a file must not make the user wait
 NAME_WEIGHT = 3     # the name is the strongest signal
-INDEX_VERSION = 4
+INDEX_VERSION = 5
 TRIGGERS = ("evals", "triggers")
 
 # NLTK English stopwords plus request filler: ordinary vocabulary is never routing evidence.
@@ -90,8 +94,19 @@ LABELS = CHAT | {stem(w) for w in """task request urgent important actually prio
 ticket idea goal topic subject project homework part item number option version sorry well anyway""".split()}
 
 
+# American and British spelling of the same word, in one of the two. Only pairs that never mean something else.
+SPELLINGS = tuple((re.compile(rf"\b{old}"), new) for old, new in (
+    (r"([a-z]{3,}?)iz(?=(?:e[sd]?|ers?|ing|ations?)\b)", r"\1is"), ("analyz", "analys"),
+    ("(col|fav|hon|lab|behavi|neighb)our", r"\1or"), ("(cance|labe|mode|trave)ll(?=e|ing)", r"\1l"),
+    (r"centre(?=s?\b)", "center"), (r"programme(?=s?\b)", "program"), ("catalogue", "catalog"),
+    ("licence", "license"), ("practise", "practice"), ("enquir", "inquir")))
+
+
 def words(text: str) -> list[str]:
-    tokens = re.findall(r"[a-z0-9][a-z0-9+#]*", text.lower())
+    text = text.lower()
+    for old, new in SPELLINGS:
+        text = old.sub(new, text)
+    tokens = re.findall(r"[a-z0-9][a-z0-9+#]*", text)
     return [stem(w) for w in tokens if w not in STOP and len(w) > 1 and not w.isdigit()]
 
 
@@ -271,7 +286,8 @@ def _suggest(index: dict, text: str, least_cover: float = 0) -> tuple[list[Hit],
     terms, cover, own = _fit(index, text, doc)
     if cover < least_cover:
         return [], False
-    if clear:
+    named = _plain(doc["name"]) in _plain(text)
+    if clear and (named or terms >= HINT_TERMS and (own >= SHORT_OWN or len(text.split()) > SHORT_WORDS)):
         return _hits(clear), True
     if terms < POSSIBLE_TERMS or cover < POSSIBLE_COVER or best * cover * (0.5 + own) < POSSIBLE_FIT:
         return [], False

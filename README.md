@@ -16,15 +16,17 @@
 
 Most skill collections list every skill in your AI tool's context at the start of every session, whether you need them or not. Titrate keeps that list out. Its router, Burette, runs on your machine with no model call and points the AI to a skill only when one clearly fits.
 
-| | Standing cost per session (120 skills) |
+| | Standing cost per session (129 skills) |
 |---|---|
-| Listing every skill up front, in full | about 13,500 tokens |
+| Listing every skill up front, in full | about 14,400 tokens |
 | Titrate's router hook (Claude Code) | 0, plus about 90 per hint |
 | Titrate's MCP tools (any MCP client) | about 300 |
 
+Claude Code limits its own list to 1% of the model's context window. What does not fit [loses its description](https://code.claude.com/docs/en/skills), and such a skill is hard to find.
+
 ## Features
 
-- **120 skills** in 20 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, healthcare and finance admin, researchers, paralegals, and HR and recruiting, plus curated skills for developers and operations. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
+- **129 skills** in 22 packs: everyday tasks, developers, testers, product and people managers, designers, writers, teachers, students, job seekers, small businesses, sales, support, mechanics, electricians, office administrators, data analysts, healthcare and finance admin, researchers, paralegals, and HR and recruiting, plus curated skills for developers and operations. They come from [ai-skills-library](https://github.com/invincible2511/ai-skills-library).
 - **Automatic hints** in Claude Code, and `find_skill` and `get_skill` MCP tools for any MCP client.
 - **Your own skills and agents**: `titrate new skill` starts one from a template, and it is found like the others.
 - **21 specialist agents**, optional, for Claude Code and OpenCode: a code reviewer, a debugger, a codebase scout and more, each working in its own context.

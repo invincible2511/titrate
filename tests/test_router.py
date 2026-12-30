@@ -92,6 +92,15 @@ def test_stem_maps_forms_to_one_key():
     assert match.stem("class") == "class"
 
 
+@pytest.mark.parametrize(("american", "british"), [
+    ("organize", "organise"), ("analyzing", "analysing"), ("colors", "colours"), ("canceled", "cancelled"),
+    ("modeling", "modelling"), ("center", "centre"), ("programs", "programmes"), ("optimizations", "optimisations"),
+    ("inquiry", "enquiry"),
+])
+def test_american_and_british_spelling_are_one_word(american, british):
+    assert match.words(american) == match.words(british) != []
+
+
 def test_words_drop_stopwords_digits_and_single_letters():
     assert match.words("Please make me a quiz for 9 kids") == ["quiz", "kid"]
 
@@ -279,7 +288,9 @@ def ranked(*rows):
 
 
 @pytest.mark.parametrize(("rows", "fit", "expected", "sure"), [   # fit: matching words, share matched, share of its own
-    ([("a", 12, 4), ("b", 9, 3)], (8, 0.1, 0.1), ["a"], True),
+    ([("a", 12, 4), ("b", 9, 3)], (3, 0.1, 0.15), ["a"], True),
+    ([("a", 12, 4)], (3, 0.6, 0.14), [], False),                       # short, and nearly all from its example requests
+    ([("a", 12, 4)], (2, 0.9, 0.9), ["a"], False),                     # the other two matching words are only chat
     ([("a", 12, 4), ("b", 11, 4)], (8, 0.7, 0.7), ["a", "b"], False),  # a near tie with a weak one is only possible
     ([("a", 14, 3)], (3, 1.0, 0.5), ["a"], False),                     # three words are never enough for a hint
     ([("a", 10, 2), ("b", 7, 2), ("c", 6.9, 2)], (3, 0.9, 0.5), ["a", "b"], False),
@@ -300,6 +311,13 @@ def test_what_is_a_hint_and_what_is_only_possible(monkeypatch, rows, fit, expect
     hits, hint = router.suggest({}, "x")
     assert (names(hits), hint) == (expected, sure)
     assert names(router.route({}, "x")) == (expected if sure else [])
+
+
+def test_a_longer_message_may_match_example_requests_alone(monkeypatch):
+    monkeypatch.setattr(match, "_ranked", lambda index, prompt: ranked(("a", 20, 5)))
+    monkeypatch.setattr(match, "_fit", lambda index, prompt, doc: (5, 0.4, 0.0))
+    long = "word " * match.SHORT_WORDS + "word"
+    assert router.suggest({}, long)[1] and not router.suggest({}, long[5:])[1]
 
 
 def test_how_much_of_a_request_a_skill_matches():

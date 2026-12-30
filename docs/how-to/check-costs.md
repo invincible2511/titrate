@@ -11,10 +11,10 @@ titrate doctor
 ```
 
 ```text
-Titrate {{ version }}: 120 skills in ~/...
+Titrate {{ version }}: 129 skills in ~/...
 
 Token cost
-  list every skill up front    ~13,514 tokens
+  list every skill up front    ~14,400 tokens
   router hook (standing)       ~0 tokens
   router hook (per hint)       ~90 tokens
   compaction hook (each)       ~205 tokens

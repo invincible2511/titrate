@@ -4,6 +4,18 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- Nine more skills, 129 in all, from version 0.6.0 of the library: two new packs, office administrator and data analyst, and a skill for service level objectives. See [Choose packs](https://invincible2511.github.io/titrate/how-to/choose-packs/).
+
+### Changed
+
+- More short requests are shown the right skill: 69.0% instead of 64.3% on requests kept aside for testing. American and British spelling count as the same word, and 23 skills got more examples in everyday words. The price: 10 of 493 messages that need no skill now get a line, instead of 6.
+
+### Fixed
+
+- No skill hint on messages that no person wrote, such as the report of a finished background task or another agent's message.
+
 ## [0.11.0] - 2026-12-29
 
 ### Added

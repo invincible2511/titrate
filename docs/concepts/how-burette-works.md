@@ -14,7 +14,7 @@ For every skill Burette builds a small word index from three sources:
 - its **description**;
 - its **example requests**: a handful of things a real person might type when they need the skill, written in everyday words. These come from the trigger cases in [ai-skills-library](https://github.com/invincible2511/ai-skills-library). They teach Burette that "a hard email to my landlord" and "chasing a client who has not paid" belong to the difficult-emails skill, even though neither uses the skill's own words.
 
-Words are reduced to a common stem ("queries" and "query" match) and filler words ("please", "my", "can") are ignored. Pasted material only counts when you typed almost nothing around it, so a pasted log does not drown out what you asked.
+Words are reduced to a common stem ("queries" and "query" match), American and British spelling count as the same word ("organize" and "organise") and filler words ("please", "my", "can") are ignored. Pasted material only counts when you typed almost nothing around it, so a pasted log does not drown out what you asked.
 
 ## How it scores a request
 
@@ -25,6 +25,7 @@ Each skill gets a BM25 score, the same ranking idea search engines have used for
 A wrong hint costs tokens and trust, so Burette only speaks automatically when it is confident:
 
 - the best skill must score highly and match several words of the request;
+- in a message of up to twelve words, some of them must be in the skill's own name or description, not only in its example requests;
 - it must clearly beat the runner-up. If two skills are nearly tied and both qualify, both are suggested; if the runner-up is close but weak, Burette stays quiet.
 
 ## When it is unsure
@@ -33,7 +34,7 @@ A short request, such as "make this SQL query faster", has too few words for tha
 
 When your message has several lines, Burette asks about each short line on its own before it looks at longer lines and the whole message. So a greeting, code, a log or an email around your request does not hide it. Long text matches some skill by chance, so it only counts when a skill covers half of it. Of a very long message, Burette reads the start and the end.
 
-Notes on the same line, as in "shorten this: met the caterer, budget is 12k", are told apart by length. Greetings, thanks and short lead-ins such as "Task:" or "Urgent -" are set aside. When what is left opens with a short sentence, that sentence is the request. The rest only counts when a skill covers much of the whole line, when you name the skill, or when a later sentence is a question. This is a guess, and [about one in six](accuracy.md#results) such messages still gets a line it does not need. Put the notes on a new line to avoid it. An unusual lead-in before a long story, as in "Client project - we moved last month and ...", can still hide the request.
+Notes on the same line, as in "shorten this: met the caterer, budget is 12k", are told apart by length. Greetings, thanks and short lead-ins such as "Task:" or "Urgent -" are set aside. When what is left opens with a short sentence, that sentence is the request. The rest only counts when a skill covers much of the whole line, when you name the skill, or when a later sentence is a question. This is a guess, and [about one in five](accuracy.md#results) such messages still gets a line it does not need. Put the notes on a new line to avoid it. An unusual lead-in before a long story, as in "Client project - we moved last month and ...", can still hide the request.
 
 When nothing comes close, nothing is added to the conversation. An AI tool connected through [MCP](../reference/mcp-tools.md) can still ask Burette for its best few candidates with `find_skill`; there are no thresholds on that path, and the AI judges which candidate fits.
 

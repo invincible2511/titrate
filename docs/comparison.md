@@ -22,7 +22,7 @@ Titrate is not always the right choice. This page says when it helps, when somet
 | Topic | A list of every skill | Titrate |
 |---|---|---|
 | At the start of a session | names and descriptions of all skills | nothing in Claude Code; about 300 tokens in other tools |
-| With 120 skills, listed in full | about 13,500 tokens | the same as with five |
+| With 129 skills, listed in full | about 14,400 tokens | the same as with five |
 | Who picks | the AI model, from the list | Titrate suggests, and the AI model decides |
 | When it misses | a skill whose description was cut or dropped is hard to find | a hint may not come: about one in four fitting requests do not get the right one, and of short requests about two in five are not shown it |
 | Setup | copy a folder | install a program |
