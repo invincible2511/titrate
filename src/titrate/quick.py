@@ -15,7 +15,7 @@ from .match import Hit, fingerprint, sha256, suggest
 NOTE = "hook.json"
 POSSIBLE_SEEN = "possible:"   # seen-cache prefix: a skill named as possible may still get a full hint later
 SEEN_DAYS = 7
-AUTOMATIC = ("<task-notification", "<agent-message", "<system-reminder", "[SYSTEM NOTIFICATION",
+AUTOMATIC = ("<task-notification", "<agent-message", "<cross-session-message", "<system-reminder", "[SYSTEM NOTIFICATION",
              "Another Claude session sent a message")
 
 

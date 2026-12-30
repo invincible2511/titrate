@@ -145,7 +145,8 @@ def test_one_old_file_that_cannot_go_does_not_keep_the_others(tmp_path, monkeypa
 
 
 @pytest.mark.parametrize("opening", [
-    "<task-notification>\n<summary>Done</summary>", '<agent-message from="a1">', '<system-reminder id="1">\nA report came in.',
+    "<task-notification>\n<summary>Done</summary>", '<agent-message from="a1">', '<cross-session-message from="x">',
+    '<system-reminder id="1">\nA report came in.',
     "[SYSTEM NOTIFICATION - NOT USER INPUT]", "Another Claude session sent a message:\n<agent-message>", "\n  <task-notification>"])
 def test_a_message_no_person_wrote_gets_no_hint(ready, opening):
     text = message(f"{opening}\n{PROMPTS[0]}")
