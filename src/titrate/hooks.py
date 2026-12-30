@@ -118,7 +118,7 @@ def claude_code(stdin_text: str, cache: Path | None = None) -> str:
     try:
         data = json.loads(stdin_text)
         prompt, session = data.get("prompt") or "", str(data.get("session_id") or "")
-        if not prompt or "<task-notification>" in prompt[:200]:
+        if not prompt or quick.automatic(prompt):
             return ""
         cache = cache or cache_dir()
         cwd = data.get("cwd")   # the session's folder, which may differ from the hook process's

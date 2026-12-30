@@ -142,3 +142,16 @@ def test_one_old_file_that_cannot_go_does_not_keep_the_others(tmp_path, monkeypa
     monkeypatch.setattr(quick.os, "unlink", gone_first)
     quick._forget_old(str(tmp_path))
     assert sorted(p.name for p in tmp_path.iterdir()) == ["seen-1.json", "seen-3.json"]
+
+
+@pytest.mark.parametrize("opening", [
+    "<task-notification>\n<summary>Done</summary>", '<agent-message from="a1">', '<system-reminder id="1">\nA report came in.',
+    "[SYSTEM NOTIFICATION - NOT USER INPUT]", "Another Claude session sent a message:\n<agent-message>", "\n  <task-notification>"])
+def test_a_message_no_person_wrote_gets_no_hint(ready, opening):
+    text = message(f"{opening}\n{PROMPTS[0]}")
+    assert hooks.claude_code(text) == quick.answer(text) == ""
+
+
+def test_a_person_who_writes_about_such_a_message_still_gets_one(ready):
+    text = message(PROMPTS[0] + ". Ignore the <task-notification> above.")
+    assert "writing-job-descriptions" in quick.answer(text) and "writing-job-descriptions" in hooks.claude_code(text)

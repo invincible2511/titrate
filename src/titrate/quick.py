@@ -15,6 +15,8 @@ from .match import Hit, fingerprint, sha256, suggest
 NOTE = "hook.json"
 POSSIBLE_SEEN = "possible:"   # seen-cache prefix: a skill named as possible may still get a full hint later
 SEEN_DAYS = 7
+AUTOMATIC = ("<task-notification", "<agent-message", "<system-reminder", "[SYSTEM NOTIFICATION",
+             "Another Claude session sent a message")
 
 
 def places() -> tuple[str, str]:
@@ -38,11 +40,17 @@ def settings_mark(settings: str) -> str:
         return ""
 
 
+def automatic(prompt: str) -> bool:
+    """Whether a program wrote this message: a finished task, or another agent's report. Claude Code sends those through
+    the same hook, and a hint on them only costs tokens. A person who asks about such a message starts with own words."""
+    return prompt.lstrip().startswith(AUTOMATIC)
+
+
 def answer(stdin_text: str) -> str | None:
     """What the hook prints for a message, or None when only the full way can tell."""
     data = json.loads(stdin_text)
     prompt, session = data.get("prompt") or "", str(data.get("session_id") or "")
-    if not prompt or "<task-notification>" in prompt[:200]:
+    if not prompt or automatic(prompt):
         return ""
     settings, cache = places()
     note = _load(os.path.join(cache, NOTE))
