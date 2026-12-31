@@ -35,6 +35,7 @@ LINE_WORDS, LINES, WHOLE_COVER = 25, 10, 0.5   # for a message with several part
 OPENING_WORDS, COLON_WORDS, SENTENCE_COVER, LINE_COVER, OPENING_COVER, ALONE_COVER = 7, 12, 0.5, 0.25, 0.4, 0.4
 HEAD, TAIL = 4000, 2000   # characters read of a long message: a log or a file must not make the user wait
 NAME_WEIGHT = 3     # the name is the strongest signal
+building = False   # while router.py makes the index, which a hook that runs out of time finishes first
 INDEX_VERSION = 5
 TRIGGERS = ("evals", "triggers")
 

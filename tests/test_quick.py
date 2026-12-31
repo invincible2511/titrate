@@ -167,6 +167,15 @@ def test_a_hook_that_takes_too_long_ends_quietly(event, handler):
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
 
 
+def test_a_hook_that_makes_the_index_finishes_it(tmp_path):
+    code = ("import sys, time, titrate.__main__ as m, titrate.quick as q, titrate.match as match\n"
+            "def work():\n"
+            "    match.building = True; time.sleep(1.5); print('made', flush=True); match.building = False; time.sleep(60)\n"
+            "m.STEP_ASIDE = 0.2; q.run = work; sys.argv = ['titrate', 'hook', 'claude-code']; m.main()")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=50)
+    assert (done.returncode, done.stdout.strip(), done.stderr) == (0, "made", "")
+
+
 def test_the_gate_may_wait_longer(monkeypatch):
     from titrate import __main__
 

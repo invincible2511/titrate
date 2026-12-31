@@ -139,7 +139,7 @@ base, code = address.split("/#enter=")
 
 def ask(path, body=None, token=""):
     request = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(),
-                                     {"Content-Type": "application/json", "X-Titrate-Token": token})
+                                     {"Content-Type": "application/json", "X-Page-Token": token})
     try:
         with urllib.request.urlopen(request, timeout=60) as answer:
             return answer.status, answer.read()
@@ -157,6 +157,8 @@ check(token and ask("/api/enter", {"code": code})[0] == 403, "the dashboard's ad
 check(ask("/api/state")[0] == 401 and ask("/api/state", token=token)[0] == 200, "the dashboard answers only with its token")
 costs = json.loads(ask("/api/settings", token=token)[1])
 check(costs.get("measured") and costs.get("skills", 0) >= 100, "the dashboard measures what Titrate costs")
+stopped = ask("/api/stop-session", {"project": "", "name": "nobody"}, token)[0]
+check(stopped not in (0, 200) and ask("/api/state", token=token)[0] == 200, "stopping a session leaves the dashboard running")
 dashboard.terminate()
 dashboard.wait(30)
 watchdog.cancel()

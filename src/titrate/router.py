@@ -21,6 +21,7 @@ from pathlib import Path
 
 from second_brain.files import cache_dir, display_path, network_path, plain_path, which  # noqa: F401  (from here too)
 
+from . import match
 from .match import (  # noqa: F401  (some are taken from here by the rest of Titrate)
     INDEX_VERSION,
     NAME_WEIGHT,
@@ -140,6 +141,14 @@ def load_index(root: Path | None = None, cache: Path | None = None, packs: list[
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
+    match.building = True
+    try:
+        return _make_index(root, cache, path, content, packs, mine)
+    finally:
+        match.building = False
+
+
+def _make_index(root: Path, cache: Path, path: Path, content: str, packs: list[str] | None, mine: bool) -> dict:
     skills = discover(root, mine)
     names = {s.name for s in skills}
     index = build_index(skills, {n: ex for n, ex in load_examples(root, mine).items() if n in names})

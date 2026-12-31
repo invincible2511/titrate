@@ -1,6 +1,6 @@
 // The frame around every page: sidebar, live state, command search, messages and questions.
 import { html, render, useCallback, useEffect, useMemo, useRef, useState } from "/preact-htm.js";
-import { Action, Dialog, Icon, cx, enter, get, number, plural, post, useKept } from "/lib.js";
+import { Action, Dialog, Failed, Icon, cx, enter, get, number, plural, post, useKept } from "/lib.js";
 import { called, layers, learn, total, who } from "/parts.js";
 import { Ask, Gone, THEMES, Theme, Toasts, keep, saved, useTheme, useToasts } from "/frame.js";
 import { Notes, useNotes } from "/notes.js";
@@ -10,17 +10,20 @@ import { Skills } from "/skills.js";
 import { Settings } from "/settings.js";
 
 // The notes window of the second brain, inside the dashboard. While memory is off there is nothing to show.
-function OpenNotes({ rest, say, ask, heading }) {
-  const [project, set] = useState(saved("notes-project", "")), notes = useNotes(project, say), { data } = notes;
+function OpenNotes({ rest, say, ask, heading, settings }) {
+  const [project, set] = useState(saved("notes-project", "")), notes = useNotes(project, say), { data, lost } = notes;
+  const bad = ["", "stopped", "locked"].includes(lost) ? "" : lost;   // the frame says those two
+  useEffect(() => { if (bad) settings.load(); }, [bad]);   // memory may have been turned off in a terminal
   const choose = (e) => { keep("notes-project", e.target.value); set(e.target.value); };
-  return html`<${Notes} base="notes" notes=${notes} rest=${rest} say=${say} ask=${ask} heading=${heading} projects=${data && html`<div class="places">
+  if (bad && !data) return html`<header class="bar"><h1 ref=${heading} tabindex="-1">Notes</h1></header><${Failed} why=${bad} again=${notes.load} />`;
+  return html`${bad && html`<p class="lost" role="alert"><${Icon} name="warn" />${bad}</p>`}<${Notes} base="notes" notes=${notes} rest=${rest} say=${say} ask=${ask} heading=${heading} projects=${data && html`<div class="places">
     <label class="choose"><span class="sr">Project</span><select value=${data.project} onChange=${choose}><option value="">All notes</option>${data.projects.map((p) => html`<option key=${p.id} value=${p.id}>${p.name} (${p.notes})</option>`)}</select></label>
     ${data.forgotten > 0 && html`<a href="#notes/forgotten">Forgotten notes (${data.forgotten})</a>`}</div>`} />`;
 }
 
 function NotesPage({ settings, attempt, ...shared }) {
   const memory = settings.data?.features.find((f) => f.id === "memory");
-  if (memory?.on) return html`<${OpenNotes} ...${shared} />`;
+  if (memory?.on) return html`<${OpenNotes} settings=${settings} ...${shared} />`;
   const start = () => settings.during(() => attempt(() => post("/api/feature", { id: "memory", on: true })));
   return html`<header class="bar"><h1 ref=${shared.heading} tabindex="-1">Notes</h1></header><div class="scroll pane">${memory ? html`<section class="start"><h2>Memory is off</h2>
     <p>With memory on, your AI tools save decisions as notes on this computer and find them again later. Here you can read, change and add them.</p>
@@ -130,7 +133,7 @@ function App() {
   const act = {
     pause: (on) => change("/api/pause", { project: state.project, on }, on ? "Sharing is paused" : "Sharing goes on"),
     stop: (name) => ask({ title: `Stop ${called(name)}?`, yes: "Stop it", text: "Its files are released, and the other sessions no longer see its messages. The AI tool itself keeps running.",
-      run: () => change("/api/stop", { project: state.project, name }, `${called(name)} is stopped`) }),
+      run: () => change("/api/stop-session", { project: state.project, name }, `${called(name)} is stopped`) }),
     purge: (name) => ask({ title: `Erase ${called(name)}?`, yes: "Erase it", text: "Titrate forgets this session here: its messages, its lines in the log and which hints it was shown. Its files are released. The AI tool and its own history are not touched. This cannot be undone.",
       run: () => change("/api/purge", { project: state.project, name }, "The session is erased") }),
     free: (name, path) => change("/api/free", { project: state.project, name, path }, `${path} is free`),
@@ -179,4 +182,5 @@ function App() {
 }
 
 const root = document.getElementById("app");
+if (saved("titrate-theme", "") && !saved("page-theme", "")) keep("page-theme", saved("titrate-theme", ""));   // its name before 0.12
 enter("#bench").then((ok) => render(ok ? html`<${App} />` : html`<${Gone} why="locked" command="titrate dashboard" />`, root));

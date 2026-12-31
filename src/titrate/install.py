@@ -602,10 +602,13 @@ def connect(home: Path, exe: str, tool: str) -> list[dict]:
         from . import coord, gate
 
         before = _taken_out(tool, "events")
-        wanted = [*([PROMPT] if not before or PROMPT in before else []), *(FEATURES["coord"][0] if coord.enabled() else ()), *(FEATURES["gate"][0] if gate.enabled() else ())]
+        wanted = [*([PROMPT] if before is None or PROMPT in before else []),
+                  *(FEATURES["coord"][0] if coord.enabled() else ()), *(FEATURES["gate"][0] if gate.enabled() else ())]
         # what a switch turned on or off since then counts, not what was there
-        wanted += [h for h in before if h in CLAUDE_HOOKS and h not in wanted
+        wanted += [h for h in before or () if h in CLAUDE_HOOKS and h not in wanted
                    and not h.endswith((":coord", ":gate"))]
+        if not steps and not wanted:   # hints were off, but there is nothing else to connect
+            wanted = [PROMPT]
         steps += [(tool, lambda h=h: add_claude_hook(home, exe, h)) for h in wanted]
     names = _taken_out(tool, "agents")
     if steps and names:
@@ -620,11 +623,21 @@ def _taken_out_file() -> Path:
     return config.config_dir() / "disconnected.json"
 
 
-def _taken_out(tool: str, kind: str) -> list[str]:
-    """The Claude Code hooks ("events") or the agents a disconnect took out of a tool, so that connecting it brings them back."""
+def _taken_out(tool: str, kind: str) -> list[str] | None:
+    """The Claude Code hooks ("events") or the agents a disconnect took out of a tool, so that connecting it brings them back.
+    None when nothing is known about it."""
     was = (_read_json(_taken_out_file())[0] or {}).get(tool)
     names = was.get(kind) if isinstance(was, dict) else None
-    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else None
+
+
+def _remember(tool: str, was: dict) -> None:
+    config.write_atomic(_taken_out_file(), json.dumps({**(_read_json(_taken_out_file())[0] or {}), tool: was}, indent=2))
+
+
+def keep_hints_off() -> None:
+    """The user turned the hints off, so connecting Claude Code must not bring them back."""
+    _remember("Claude Code", {"events": [], "agents": _taken_out("Claude Code", "agents") or []})
 
 
 def add_feature(home: Path, exe: str, name: str) -> list[dict]:
@@ -730,7 +743,7 @@ def _delete_data(delete_notes: bool) -> list[str]:
     return report
 
 
-def _undo(change: dict) -> str:
+def undo(change: dict) -> str:
     """Take back one recorded change; what came of it, which is in DONE when nothing of it is left."""
     try:
         if change.get("kind") == "hook":
@@ -762,8 +775,8 @@ def disconnect(tool: str) -> list[str] | None:
         return None
     was = {"events": [c.get("event", PROMPT) for c in ours if c.get("kind") == "hook"],
            "agents": [Path(c["file"]).stem for c in ours if c.get("kind") == "agent" and c.get("file")]}
-    config.write_atomic(_taken_out_file(), json.dumps({**(_read_json(_taken_out_file())[0] or {}), tool: was}, indent=2))
-    outcomes = [(c, _undo(c)) for c in ours]
+    _remember(tool, was)
+    outcomes = [(c, undo(c)) for c in ours]
     left = [c for c, outcome in outcomes if outcome not in DONE]
     config.save_manifest({"changes": [c for c in changes if c.get("tool") != tool or c in left]})
     return [f"{display_path(c.get('file', tool))} {outcome}" for c, outcome in outcomes if outcome not in DONE]
@@ -778,7 +791,7 @@ def uninstall(delete_data: bool, delete_notes: bool = False) -> list[str]:
 
     report, left = [], []
     for change in config.load_manifest().get("changes", []):
-        outcome = _undo(change)
+        outcome = undo(change)
         report.append(f"{change.get('tool')} ({change.get('kind')}): {outcome}")
         if outcome not in DONE:
             left.append(change)

@@ -43,7 +43,7 @@ class Api:
         self.routes = {
             ("GET", "/api/state"): self.now, ("GET", "/api/log"): self.log, ("GET", "/api/settings"): self.settings,
             ("GET", "/api/skills"): self.skills, ("GET", "/api/skill"): self.skill, ("GET", "/api/own"): self.own,
-            ("POST", "/api/pause"): self.pause, ("POST", "/api/stop"): self.stop, ("POST", "/api/free"): self.free, ("POST", "/api/purge"): self.purge,
+            ("POST", "/api/pause"): self.pause, ("POST", "/api/stop-session"): self.stop, ("POST", "/api/free"): self.free, ("POST", "/api/purge"): self.purge,
             ("POST", "/api/allow"): self.allow, ("POST", "/api/route"): self.route, ("POST", "/api/packs"): self.packs,
             ("POST", "/api/feature"): self.feature, ("POST", "/api/limit"): self.limit,
             ("POST", "/api/connect"): self.connect, ("POST", "/api/disconnect"): self.disconnect, ("POST", "/api/save"): self.save, ("POST", "/api/try"): self.attempt,
@@ -297,13 +297,12 @@ class Api:
 
     # settings
 
-    def _agents(self) -> list[dict]:
+    @staticmethod
+    def _agents(library: list) -> list[dict]:
         """The library's agents that Titrate gave to AI tools; the user's own are shared one by one on the Skills page."""
-        from ..skills import content_root
-
-        shipped = {p.stem for p in (content_root() / "agents").glob("*.md")}
+        names = {a.name for a in library}
         return [c for c in config.load_manifest().get("changes", [])
-                if c.get("kind") == "agent" and Path(str(c.get("file"))).stem in shipped]
+                if c.get("kind") == "agent" and Path(str(c.get("file"))).stem in names]
 
     def _tokens(self, memory: bool, ladder: bool, coord_on: bool) -> int | None:
         from ..doctor import mcp_tokens
@@ -341,7 +340,12 @@ class Api:
             {"id": "compact", "on": found["Claude Code compaction hook"], "tokens": 0, "each": compact_tokens()},
         ]
         if install.agent_targets(self.home):
-            features.append({"id": "agents", "on": bool(self._agents()), "tokens": agent_tokens(discover(mine=False))})
+            agents = discover(mine=False)
+            given: dict[str, set] = {}   # each AI tool lists its own agents to its sessions, so the longest list counts
+            for change in self._agents(agents):
+                given.setdefault(change["tool"], set()).add(Path(change["file"]).stem)
+            features.append({"id": "agents", "on": bool(given), "tokens": max(
+                (agent_tokens([a for a in agents if a.name in names]) for names in given.values()), default=agent_tokens(agents))})
         if ladder:
             features.append({"id": "ladder", "on": True, "tokens": adds(ladder=True)})
         ours = {c.get("tool") for c in config.load_manifest().get("changes", [])}
@@ -349,7 +353,8 @@ class Api:
         tools = []
         for tool in (t["tool"] for t in detect_tools(self.home)):
             entry = "VS Code (Copilot)" if tool == "VS Code" else tool
-            on = found.get(f"{entry} MCP", False) or tool == "Claude Code" and (plugin or found["Claude Code hook"])
+            on = found.get(f"{entry} MCP", False) or tool == "Claude Code" and any(
+                there for name, there in found.items() if name == "Claude Code plugin" or name.startswith("Claude Code") and "hook" in name)
             tools.append({"id": entry, "name": tool, "on": on, "can": entry in can, "ours": entry in ours})
         table = saved.get("ui") if isinstance(saved.get("ui"), dict) else {}
         budget, heavy = table.get("budget"), gate.settings_table().get("heavy")
@@ -384,6 +389,8 @@ class Api:
                         raise Refused(note, 409)
                 else:
                     self._take_out(install.FEATURES[name][0])
+                    if name == "hints":
+                        install.keep_hints_off()
                 return {"ok": True, "note": ""}
             if name == "agents":
                 return self._share_library(on)
@@ -443,10 +450,13 @@ class Api:
                 return _outcome(changes, "No AI tool that supports agents was found here.")
             return {"ok": True, "note": f"{len(left)} were left out, because you have agents with those names." if left else LATER,
                     "warn": bool(left)}
-        ours = self._agents()
-        kept = [c for c in ours if install.remove_agent(Path(c["file"]), c.get("sha256")) == install.KEPT]
-        self._forget(ours)
-        return {"ok": True, "note": f"{len(kept)} that you changed stay where they are." if kept else ""}
+        done = [(c, install.undo(c)) for c in self._agents(discover(mine=False))]
+        self._forget([c for c, outcome in done if outcome in install.DONE])
+        left = [f"{display_path(c['file'])}: {outcome}" for c, outcome in done if outcome not in install.DONE]
+        if left:
+            raise Refused(f"{len(left)} could not be removed. {left[0]}", 409)
+        kept = sum(outcome == install.KEPT for _, outcome in done)
+        return {"ok": True, "note": f"{kept} that you changed stay where they are." if kept else ""}
 
     def limit(self, data: dict) -> dict:
         name, value = _text(data, "id"), data.get("value")

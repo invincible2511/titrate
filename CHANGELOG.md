@@ -15,7 +15,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 - More short requests are shown the right skill: 69.0% instead of 64.3% on requests kept aside for testing. American and British spelling count as the same word, and 23 skills got more examples in everyday words. The price: 10 of 493 messages that need no skill now get a line, instead of 6.
 - A smaller package: the dashboard and the second brain's notes window share one server, typeface and set of controls.
-- After an update, `titrate dashboard` replaces a dashboard that is still open from the version before.
+- From this version on, `titrate dashboard` replaces a dashboard that an older version left open. For this update, close an open one yourself.
 
 ### Fixed
 
@@ -37,7 +37,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 - Clearer names: `titrate dashboard` (was `ui`) and `titrate find` (was `route`). The old names keep working. In the dashboard, Bench is now Sessions, and the gate is called overload protection.
 - `titrate --help` shows the commands in groups, and what a person reads in a terminal has colour. Piped output has none, and `NO_COLOR` turns it off.
-- Three packages fewer to install: the setup questions no longer need a library, which also took longer to load than the rest of Titrate.
+- The setup questions no longer need a library, which took longer to load than the rest of Titrate. (An earlier text here said three packages fewer to install. That was wrong: the second brain still brings them.)
 - `titrate uninstall` ends with the command that removes the program itself.
 
 ### Fixed

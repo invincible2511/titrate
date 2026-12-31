@@ -15,7 +15,15 @@ def _end_in_time(seconds: float) -> None:
     import os
     import time
 
-    _thread.start_new_thread(lambda: (time.sleep(seconds), os._exit(0)), ())
+    from . import match
+
+    def end() -> None:
+        time.sleep(seconds)
+        while match.building:   # cut off, it would start again with every message and never be ready
+            time.sleep(0.1)
+        os._exit(0)
+
+    _thread.start_new_thread(end, ())
 
 
 def main() -> int:

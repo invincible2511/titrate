@@ -188,6 +188,18 @@ def test_pause_stop_and_letting_back_in(api, project):
         api.stop({**here, "name": "web"})
 
 
+def test_the_page_can_ask_for_everything_and_stopping_a_session_leaves_the_dashboard_running(live, project):
+    kept = {("POST", f"/api/{name}") for name in ("stop", "code", "enter", "hello")}   # the server answers these itself
+    assert not kept & set(live.api.routes)
+    asked = {(kind.upper(), path) for f in STATIC.glob("*.js")
+             for kind, path in re.findall(r'\b(get|post|change)\("(/api/[a-z-]+)"', f.read_text(encoding="utf-8"))}
+    assert len(asked) > 15 and {("POST" if kind == "CHANGE" else kind, path) for kind, path in asked} | {("GET", "/api/skills"), ("GET", "/api/settings")} <= set(live.api.routes)
+    two(project)
+    assert ask(live, "/api/stop-session", {"project": live.api.start["key"], "name": "web"})[0] == 200
+    answer = ask(live, "/api/state")
+    assert answer[0] == 200 and "web" not in [s["name"] for s in answer[1]["sessions"]]
+
+
 def test_a_session_is_erased(api, project):
     two(project)
     here = {"project": api.start["key"], "name": "web"}
@@ -495,9 +507,34 @@ def test_hints_that_were_turned_off_stay_off_when_claude_code_is_connected_again
     api.feature({"id": "compact", "on": True})
     api.connect({"tool": "Claude Code"})
     api.feature({"id": "hints", "on": False})
+    assert next(t for t in api.settings({})["tools"] if t["id"] == "Claude Code")["on"]   # by its other hook
     api.disconnect({"tool": "Claude Code"})
     api.connect({"tool": "Claude Code"})
     assert list(json.loads(claude.read_text(encoding="utf-8"))["hooks"]) == ["PreCompact"]
+    api.feature({"id": "compact", "on": False})
+    install.keep_hints_off()
+    api.connect({"tool": "Claude Code"})   # nothing else is left to connect
+    assert list(json.loads(claude.read_text(encoding="utf-8"))["hooks"]) == ["UserPromptSubmit"]
+
+
+def test_an_agent_that_cannot_be_removed_is_named_and_the_others_go(api, claude, monkeypatch):
+    from pathlib import Path as P
+
+    api.feature({"id": "agents", "on": True})
+    every, real = features(api)["agents"]["tokens"], P.unlink
+
+    def locked(self, *a, **k):
+        if self.name == "debugger.md":
+            raise PermissionError("locked")
+        return real(self, *a, **k)
+
+    with monkeypatch.context() as m, pytest.raises(Refused, match="1 could not be removed.*debugger"):
+        m.setattr(P, "unlink", locked)
+        api.feature({"id": "agents", "on": False})
+    left = features(api)["agents"]
+    assert left["on"] and 0 < left["tokens"] < every / 5
+    api.feature({"id": "agents", "on": False})
+    assert not features(api)["agents"]["on"] and not list((claude.parent / "agents").glob("*.md"))
 
 
 def test_the_librarys_agents_come_and_go_but_never_your_own(api, claude):
