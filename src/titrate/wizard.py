@@ -5,8 +5,10 @@ Questions go through an Asker, so tests can answer them without a terminal.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 from second_brain.look import mark, paint
@@ -49,7 +51,15 @@ def install_command(out) -> str | None:
     return exe
 
 
-def run(ask=None, out=print, home: Path | None = None) -> int:
+def say(line: str) -> None:
+    """Print a line without breaking a word at the edge of the terminal; what follows lines up below its first word."""
+    text = line.lstrip(" -")
+    start = line[:len(line) - len(text)]
+    print(textwrap.fill(text, shutil.get_terminal_size().columns - 1, initial_indent=start, subsequent_indent=" " * len(start),
+                        break_long_words=False, break_on_hyphens=False) if text and "\x1b" not in line else line)
+
+
+def run(ask=None, out=say, home: Path | None = None) -> int:
     home = home or Path.home()
     ask = ask or Asker()
     out(paint("Welcome to Titrate", "bold", "brand"))
@@ -125,7 +135,7 @@ def _next_steps(found: list[str], changes: list[dict], wanted: bool) -> list[str
         return [*lines, f"Then {again}."]
     lines, connected = [f"{mark('good')} Done."], installer.connected(changes)
     if connected:
-        lines.append(f"Restart {', '.join(connected)}.")
+        lines.append(f"Restart {' and '.join(filter(None, (', '.join(connected[:-1]), connected[-1])))}.")
     hints = any(c["kind"] == "hook" and c.get("event", installer.PROMPT) == installer.PROMPT and c["status"] in installer.WORKS for c in changes)
     packs = config.chosen_packs()
     if hints and (packs is None or "general" in packs):   # the pack with the skill for this

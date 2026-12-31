@@ -259,6 +259,15 @@ def test_nothing_to_try_when_the_skill_for_it_is_not_offered_or_the_hook_is_miss
     assert "Restart Cursor." in lines and "landlord" not in "\n".join(lines)
 
 
+def test_long_lines_break_between_words_and_line_up(monkeypatch, capsys):
+    monkeypatch.setenv("COLUMNS", "30")
+    wizard.say("  - Claude Code: hold heavy commands back for a while")
+    wizard.say("")
+    wizard.say("  ~/a/very/long/path/that/must/stay/whole.json")
+    out = capsys.readouterr().out.split("\n")
+    assert out == ["  - Claude Code: hold heavy", "    commands back for a while", "", "  ~/a/very/long/path/that/must/stay/whole.json", ""]
+
+
 def test_recommended_leaves_memory_to_a_second_brain_that_is_there(home, monkeypatch):
     monkeypatch.setattr(install, "second_brain_connections", lambda home: ["Cursor"])
     ask, lines = ScriptedAsker("recommended", True), []

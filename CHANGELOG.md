@@ -6,7 +6,7 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ### Changed
 
-- Setup speaks plain words: one line for each AI tool instead of eight with hook names, and at the end something to try. The one-line installer no longer lists 35 Python packages.
+- Setup speaks plain words: one line for each AI tool instead of eight with hook names, long lines that break between words, and at the end something to try. The one-line installer no longer lists 35 Python packages.
 
 ### Fixed
 
