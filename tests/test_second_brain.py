@@ -67,3 +67,9 @@ def test_a_note_can_be_added_found_forgotten_and_put_back(make_cfg, tmp_path, mo
 def test_with_memory_off_each_command_says_how_to_turn_it_on(command, capsys):
     assert cli.main(["memory", *command]) == 1
     assert capsys.readouterr().err == "titrate: memory is off; turn it on with: titrate memory on\n"
+
+
+def test_the_tests_run_with_the_version_that_is_installed_for_users():
+    root = Path(__file__).parents[1]
+    wanted = re.search(r'"(titrate-second-brain[^"]+)"', (root / "pyproject.toml").read_text("utf-8"))[1]
+    assert wanted in (root / "requirements-dev.txt").read_text("utf-8").splitlines()
