@@ -128,6 +128,7 @@ jobs:
           npm install -g titrate-ai
           python tools/first_run.py --installed "$(npm prefix -g)/bin:$(dirname "$(command -v node)"):$(dirname "$(command -v uv)")"
       - if: matrix.way == 'Scoop'
+        shell: pwsh
         run: |
           pip install pywinpty==3.1.2
           iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
