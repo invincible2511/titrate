@@ -11,10 +11,12 @@ from .ask import Asker
 
 
 def is_set_up() -> bool:
-    """Whether setup has run here, or the Claude Code plugin does its work."""
+    """Whether setup has nothing left to do here: Titrate is connected, or it was set up and there is no AI tool to connect."""
     from .doctor import detect_connections
+    from .install import connectable
 
-    return bool(config.load_manifest().get("changes")) or any(detect_connections(Path.home()).values())
+    return (bool(config.load_manifest().get("changes")) or any(detect_connections(Path.home()).values())
+            or config.settings_path().exists() and not connectable(Path.home()))
 
 
 def _tools() -> list[str]:
@@ -57,11 +59,15 @@ def _facts() -> list[tuple[str, bool, str]]:
 def show(out=print) -> None:
     import titrate
 
+    from .install import connectable
+
     tools = _tools()
+    missing = ("Not connected to an AI tool yet. Choose Change setup." if connectable(Path.home()) else
+               "No AI tool to connect yet. Open yours once, or install one such as Claude Code or Cursor. Then type titrate again.")
     out("")
     out(f"  {paint('Titrate', 'bold', 'brand')} {paint(titrate.__version__, 'soft')}")
     out(f"  {mark('good')} Connected to {', '.join(tools)}" if tools else
-        f"  {mark('warn')} Not connected to an AI tool yet. Choose Change setup.")
+        f"  {mark('warn')} {missing}")
     out("")
     facts = _facts()
     width = max(len(name) for name, _, _ in facts)

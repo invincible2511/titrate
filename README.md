@@ -60,12 +60,12 @@ curl -LsSf https://raw.githubusercontent.com/invincible2511/titrate/main/install
 **In VS Code**: install the [Titrate extension](https://marketplace.visualstudio.com/items?itemName=invincible2511.titrate) and set Titrate up from there.
 
 <details>
-<summary>Other ways: uv, pip, npm, Homebrew, Scoop, Claude Code plugin</summary>
+<summary>Other ways: uv, pipx, npm, Homebrew, Scoop, Claude Code plugin</summary>
 
 | With | Command |
 |---|---|
 | [uv](https://docs.astral.sh/uv/) | `uv tool install titrate-ai` |
-| pip, Python 3.11 or newer | `pip install titrate-ai` |
+| pipx, Python 3.11 or newer | `pipx install titrate-ai` |
 | npm, needs uv | `npm install -g titrate-ai`, or `npx titrate-ai` |
 | Homebrew | `brew install invincible2511/titrate/titrate` |
 | Scoop | `scoop bucket add titrate https://github.com/invincible2511/scoop-titrate`, then `scoop install titrate` |

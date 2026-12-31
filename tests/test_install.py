@@ -159,7 +159,7 @@ def test_cli_install_can_save_packs_alone_without_a_lasting_command(home, capsys
 def test_cli_install_dry_run_changes_nothing(home, capsys):
     (home / ".claude").mkdir()
     assert cli.main(["install", "--exe", EXE, "--dry-run"]) == 0
-    assert "add the router hook" in capsys.readouterr().out
+    assert "name the skill that fits a request" in capsys.readouterr().out
     assert not (home / ".claude" / "settings.json").exists()
 
 
@@ -462,7 +462,8 @@ def test_install_adds_the_compaction_hook_only_when_asked(home):
 def test_install_command_takes_compact_and_a_later_install_keeps_it(home, capsys):
     (home / ".claude").mkdir()
     assert cli.main(["install", "--exe", EXE, "--yes", "--no-mcp", "--compact"]) == 0
-    assert "Claude Code (hook PreCompact): added" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "a session is compacted" in out and "Claude Code: connected\n" in out
     assert cli.main(["install", "--exe", EXE, "--yes", "--no-mcp"]) == 0
     assert set(read(home / ".claude" / "settings.json")["hooks"]) == {"UserPromptSubmit", "PreCompact"}
 

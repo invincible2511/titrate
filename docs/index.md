@@ -27,12 +27,12 @@ See it [in one picture](concepts/how-it-works.md), or read [when you do not need
 - **You can see what it costs.** `titrate doctor` shows the tokens each way of using Titrate takes and where it is connected.
 - **It stays on your computer.** No account and no telemetry. Titrate sends nothing anywhere, unless you set up the optional [model ladder](how-to/use-the-model-ladder.md). [Privacy and your data](concepts/privacy-and-data.md)
 
-The skills work as soon as you connect a tool. You switch on the rest yourself, and the dashboard shows what each part costs in tokens.
+The skills work as soon as you connect a tool. **Recommended** in the setup also switches on memory, teamwork and protection. You can switch every part on or off later, and the dashboard shows what each one costs in tokens.
 
 ## Quick start
 
 ```bash
-uv tool install titrate-ai    # or: pip install titrate-ai
+uv tool install titrate-ai    # or: pipx install titrate-ai
 titrate                       # guided setup: pick skills, connect your AI tools
 titrate doctor                # see token costs and what is connected
 ```

@@ -11,11 +11,13 @@ You need Titrate installed. If `titrate --version` does not print a version, sta
 
 ## 1. Connect Claude Code
 
+If you chose **Recommended** in the setup, this is done. Otherwise:
+
 ```bash
 titrate install
 ```
 
-Titrate lists what it will change and asks first. Say yes, then open a new Claude Code session, because running sessions do not see the change.
+Titrate lists what it will change and asks first. Say yes. Either way, open a new Claude Code session now, because running sessions do not see the change.
 
 ## 2. Ask for something
 
@@ -45,7 +47,7 @@ To see what Titrate would pick without using Claude, run `titrate find "your req
 
 ## 3. Save a decision
 
-Turn memory on. It is off until you do:
+**Recommended** turned memory on. If you chose the parts yourself and left it out, turn it on:
 
 ```bash
 titrate memory on

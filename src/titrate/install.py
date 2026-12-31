@@ -66,6 +66,8 @@ FEATURES = {
 INSTALL_COMMAND = "uv tool install titrate-ai"
 KEPT = "kept, because it changed after Titrate added it"
 DONE = {"removed", "nothing to remove", "file is gone", KEPT}
+OWN_INDEX = re.compile(r"(index|usage)\.db(-wal|-shm)?|(writer|backup)\.lock|\.snapshot-.*\.db")
+WORKS = ("added", "updated", "already there")
 RECOMMENDED = ("coord", "gate")   # with the hook, the MCP tools and memory: what a new install gets unless told otherwise
 RECOMMENDED_TOKENS = 1500   # about what that adds to each AI session; a test measures it, so that setup need not
 ALL_SKILLS = "all"   # packs value that clears an earlier choice of packs
@@ -504,12 +506,10 @@ def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = (), agen
          memory: bool = False) -> list[str]:
     """What install would do, in plain words, without changing anything."""
     steps = []
-    if hook and claude_dir(home).exists():
-        steps.append(f"Claude Code: add the router hook to {claude_dir(home) / 'settings.json'}")
     if claude_dir(home).exists():
-        for hooks, does in (FEATURES[f] for f in features):
-            steps.append(f"Claude Code: {does} ({'a ' if len(hooks) == 1 else ''}"
-                         f"{', '.join(map(_event, hooks))} hook{'s' * (len(hooks) != 1)})")
+        steps += [f"Claude Code: {FEATURES[f][1]}" for f in [*["hints"] * hook, *features]]
+        if steps:
+            steps.append(f"Claude Code: add the hooks for this to {display_path(claude_dir(home) / 'settings.json')}")
     if agents:
         steps += [f"{tool}: add {len(agents)} agent{'s' * (len(agents) != 1)} to {folder}"
                   for tool, folder in agent_targets(home)]
@@ -517,8 +517,8 @@ def plan(home: Path, hook: bool, mcp: bool, features: tuple[str, ...] = (), agen
         if _uses_claude_mcp(home):
             steps.append("Claude Code: add the titrate MCP server (claude mcp add --scope user)")
         if _uses_codex_mcp(home):
-            steps.append(f"Codex: add the titrate MCP server to {codex_dir(home) / 'config.toml'} (codex mcp add)")
-        steps += [f"{t['tool']}: add the titrate MCP server to {t['file']}"
+            steps.append(f"Codex: add the titrate MCP server to {display_path(codex_dir(home) / 'config.toml')} (codex mcp add)")
+        steps += [f"{t['tool']}: add the titrate MCP server to {display_path(t['file'])}"
                   for t in mcp_targets(home, "titrate") if t["folder"].exists()]
     if memory:
         steps.append("turn memory on: your own notes, as Markdown files on this computer")
@@ -595,6 +595,11 @@ def mcp_steps(home: Path, exe: str) -> list[tuple]:
     return steps + [(t["tool"], lambda t=t: add_json_mcp(t)) for t in mcp_targets(home, exe) if t["folder"].exists()]
 
 
+def connectable(home: Path) -> list[str]:
+    """The AI tools that can be connected now. Others may be here too, but were never opened or need something more."""
+    return ["Claude Code"] * claude_dir(home).exists() + [tool for tool, _ in mcp_steps(home, "titrate") if tool != "Claude Code"]
+
+
 def connect(home: Path, exe: str, tool: str) -> list[dict]:
     """Add the MCP server to one tool, and to Claude Code its hooks too; empty when it is not one Titrate can connect here."""
     steps = [step for step in mcp_steps(home, exe) if step[0] == tool]
@@ -663,12 +668,22 @@ def _apply(steps: list[tuple]) -> list[dict]:
     return changes
 
 
+def connected(changes: list[dict]) -> list[str]:
+    """The AI tools that these changes left connected."""
+    return list(dict.fromkeys(c["tool"] for c in changes if c.get("kind") != "agent" and c["status"] in WORKS))
+
+
 def report_lines(changes: list[dict]) -> list[str]:
-    """What install did, one line per change; agents written without trouble are counted, not listed one by one."""
+    """What install did: one line for each AI tool, the number of agents, and in full whatever did not go as planned."""
     lines, counted = [], {}
+    for tool in connected(changes):
+        new = any(c["tool"] == tool and c.get("kind") != "agent" and c["status"] in ("added", "updated") for c in changes)
+        lines.append(f"{tool}: {'connected' if new else 'connected already'}")
     for change in changes:
         if change.get("kind") == "agent" and not change.get("reason"):
             counted[(change["tool"], change["status"])] = counted.get((change["tool"], change["status"]), 0) + 1
+            continue
+        if change["status"] in WORKS and not change.get("reason") and not change.get("paste"):
             continue
         what = change.get("event") or (Path(change["file"]).stem if change.get("kind") == "agent" else None)
         line = f"{change['tool']} ({' '.join(filter(None, (change['kind'], what)))}): {change['status']}"
@@ -677,7 +692,6 @@ def report_lines(changes: list[dict]) -> list[str]:
             lines.append(f"  Add this to {change['file']} yourself: {change['paste']}")
     lines += [f"{tool} ({n} agent{'s' * (n != 1)}): {status}" for (tool, status), n in counted.items()]
     return lines
-
 
 def second_brain_connections(home: Path) -> list[str]:
     """Where the second brain is connected as a program of its own. With Titrate's memory on as well, notes and tools
@@ -723,7 +737,11 @@ def _delete_data(delete_notes: bool) -> list[str]:
               else "Deleted your Titrate settings and data"]
     for folder, count, inside in folders:
         where = display_path(folder)
-        if not delete_notes:
+        if inside and not count and _only_indexes(folder):
+            if failed := _remove_tree(folder):
+                report.append(f"Could not delete {where}, because a program still uses {display_path(failed[0])}. Close your AI tools and "
+                              "run this again")
+        elif not delete_notes:
             report.append(f"Kept your {count} note{'s' * (count != 1)} in {where}; delete that folder yourself if you no longer want them")
         elif not inside:
             report.append(f"Did not delete your {count} note{'s' * (count != 1)} in {where}: it is outside Titrate's own folder, so delete"
@@ -741,6 +759,18 @@ def _delete_data(delete_notes: bool) -> list[str]:
     with contextlib.suppress(OSError):
         own.rmdir()   # only once nothing is left in it
     return report
+
+
+def _only_indexes(folder: Path) -> bool:
+    """Whether a notes folder holds nothing but the index and lock files of the second brain; not when it cannot be read."""
+    def stop(error: OSError) -> None:
+        raise error
+
+    try:
+        return all(not (Path(root) / name).is_symlink() and (name in folders or OWN_INDEX.fullmatch(name))
+                   for root, folders, names in os.walk(folder, onerror=stop) for name in [*folders, *names])
+    except OSError:
+        return False
 
 
 def undo(change: dict) -> str:

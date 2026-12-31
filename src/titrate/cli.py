@@ -411,7 +411,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         if not interactive():
             print("titrate: say --keep-data or --delete-data", file=sys.stderr)
             return 2
-        deletable = [(count, folder) for folder, count, inside in memory_folders() if inside]
+        deletable = [(count, folder) for folder, count, inside in memory_folders() if inside and count]
         try:
             choice = choose_uninstall(notes=(sum(c for c, _ in deletable), display_path(deletable[0][1]))
                                       if deletable else None)

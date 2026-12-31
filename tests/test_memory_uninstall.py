@@ -33,6 +33,27 @@ def test_delete_data_keeps_the_notes_and_says_where(default_notes):
             " longer want them") in report
 
 
+@pytest.mark.parametrize("mine", ["mine.txt", "my-own.db", "notes/other.lock"])
+def test_a_notes_folder_without_notes_goes_with_the_data_unless_something_else_is_in_it(mine):
+    config.save_settings({"memory": {"enabled": True}})
+    folder = default_data_dir()
+    (folder / "notes").mkdir(parents=True)
+    for own in ("index.db", "index.db-wal", "usage.db", "writer.lock"):
+        (folder / own).write_bytes(b"x")
+    (folder / mine).write_text("keep me", encoding="utf-8")
+    install.uninstall(delete_data=True)
+    assert (folder / mine).exists()
+    (folder / mine).unlink()
+    assert not any("notes" in line for line in install.uninstall(delete_data=True)) and not config.config_dir().exists()
+
+
+def test_an_index_that_is_still_in_use_is_reported(monkeypatch):
+    config.save_settings({"memory": {"enabled": True}})
+    default_data_dir().mkdir(parents=True)
+    monkeypatch.setattr("second_brain.connect._remove_tree", lambda folder: [folder / "index.db"])
+    assert any("Close your AI tools" in line for line in install.uninstall(delete_data=True))
+
+
 def test_delete_notes_also_deletes_the_default_memory_folder(default_notes):
     report = install.uninstall(delete_data=True, delete_notes=True)
     assert not default_notes.exists() and not config.config_dir().exists()

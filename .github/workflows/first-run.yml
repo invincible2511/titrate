@@ -1,0 +1,137 @@
+# What a new user meets on a clean computer: an install, the guided setup in a real terminal, a first hint and an
+# uninstall. Weekly, because a new release of uv or of a dependency can break it without a change here.
+name: First run
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  push:
+    branches: [main]
+    paths: &paths   # the installers are live as soon as they are on main
+      - install.sh
+      - install.ps1
+      - src/titrate/home.py
+      - src/titrate/install.py
+      - src/titrate/wizard.py
+      - tools/first_run.py
+      - .github/workflows/first-run.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TITRATE_THROWAWAY: "1"
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - run: pip wheel --no-deps -w dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel
+          path: dist/
+
+  linux:
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "debian:13", "fedora:43"]
+        package: [this checkout]
+        include:
+          - { image: "ubuntu:24.04", package: the released one }   # with the installers of this checkout, as users get them
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel
+          path: dist
+      - name: The one-line install in ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/titrate:ro" -e TITRATE_THROWAWAY -e PACKAGE ${{ matrix.image }} sh -c '
+            if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq curl ca-certificates python3 >/dev/null
+            else dnf install -y -q python3 util-linux shadow-utils >/dev/null; fi
+            useradd -m -s /bin/bash sam && su sam -c "cd && python3 /titrate/tools/first_run.py $PACKAGE"'
+        env:
+          PACKAGE: ${{ matrix.package == 'this checkout' && '--package $(ls /titrate/dist/*.whl)' || '' }}
+
+  desktop:
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        package: [this checkout]
+        include:
+          - { os: windows-latest, package: the released one }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel
+          path: dist
+      - if: runner.os == 'Windows'
+        run: pip install pywinpty==3.1.2
+      - name: The one-line install
+        shell: bash
+        run: |
+          if [ "$PACKAGE" = "this checkout" ]; then
+            set -- --package "$(python -c 'import pathlib; print(next(pathlib.Path("dist").glob("*.whl")).resolve())')"
+          fi
+          python tools/first_run.py "$@"
+        env:
+          PACKAGE: ${{ matrix.package }}
+
+  # The released package, in the other ways the readme names.
+  other-ways:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { way: Homebrew, os: macos-latest }
+          - { way: npm, os: ubuntu-latest }
+          - { way: Scoop, os: windows-latest }
+    name: ${{ matrix.way }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - if: matrix.way == 'Homebrew'
+        run: |
+          brew install invincible2511/titrate/titrate
+          python tools/first_run.py --installed "$(brew --prefix)/bin"
+      - if: matrix.way == 'npm'
+        run: |
+          pip install uv
+          npm install -g titrate-ai
+          python tools/first_run.py --installed "$(npm prefix -g)/bin:$(dirname "$(command -v node)"):$(dirname "$(command -v uv)")"
+      - if: matrix.way == 'Scoop'
+        run: |
+          pip install pywinpty==3.1.2
+          iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
+          $env:Path = "$HOME\scoop\shims;$env:Path"
+          scoop bucket add titrate https://github.com/invincible2511/scoop-titrate
+          scoop install titrate
+          python tools/first_run.py --installed "$HOME\scoop\shims"

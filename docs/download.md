@@ -31,13 +31,16 @@ The latest version is **{{ version }}**, released on {{ date }}. [What is new](p
     uv tool install titrate-ai
     ```
 
-=== "pip"
+=== "pipx or pip"
 
     Needs Python 3.11 or newer.
 
     ```bash
-    pip install titrate-ai
+    pipx install titrate-ai    # keeps Titrate apart from your other Python programs
+    pip install titrate-ai     # inside a virtual environment, or on Windows
     ```
+
+    On macOS and newer Linux systems, `pip` on its own stops with `externally-managed-environment`. Use [pipx](https://pipx.pypa.io/), uv or the line for your system.
 
 === "Homebrew"
 

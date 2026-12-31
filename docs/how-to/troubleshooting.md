@@ -13,13 +13,19 @@ titrate doctor
 
 ## The titrate command is not found
 
-The folder where uv puts commands is not on your `PATH` yet. Run this, then open a new terminal:
+Right after installing, open a new terminal: the old one does not know the command yet. In VS Code, close and open VS Code itself.
+
+If that does not help, the folder where uv puts commands is not on your `PATH`. Run this, then open a new terminal:
 
 ```bash
 uv tool update-shell
 ```
 
 If you only ever ran `uvx titrate-ai`, nothing was installed. Install it with `uv tool install titrate-ai`.
+
+## pip says externally-managed-environment
+
+macOS and newer Linux systems do not let `pip` install programs beside their own. Use `pipx install titrate-ai`, `uv tool install titrate-ai` or the [one-line installer](../get-started.md#1-install).
 
 ## No skill hints appear in Claude Code
 

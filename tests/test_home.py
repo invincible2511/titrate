@@ -36,7 +36,8 @@ def test_the_screen_says_how_things_stand(monkeypatch):
     assert [line.split()[-1] for line in lines if "Memory" in line or "Overload" in line] == ["on", "off"]
 
 
-def test_a_computer_that_is_not_connected_is_told_what_to_do():
+def test_a_computer_that_is_not_connected_is_told_what_to_do(monkeypatch):
+    monkeypatch.setattr("titrate.install.connectable", lambda _: ["Cursor"])
     lines = []
     home.show(lines.append)
     assert "Not connected to an AI tool yet. Choose Change setup." in "\n".join(lines)

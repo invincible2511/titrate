@@ -49,7 +49,7 @@ def test_full_setup_connects_claude_code_with_chosen_packs(home):
     assert config.chosen_packs() == ["teacher", "student"]
     settings = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"] == EXE
-    assert any("Claude Code (hook): added" in line for line in lines)
+    assert any("Claude Code: connected" in line for line in lines) and not any("UserPromptSubmit" in line for line in lines)
     packs_question = ask.asked[1]
     assert packs_question[2][0] == wizard.ALL and "teacher" in packs_question[2]
 
@@ -201,6 +201,62 @@ def test_recommended_asks_one_question_and_turns_the_usual_parts_on(home):
     assert all(saved[part]["enabled"] is True for part in ("memory", "coord", "gate"))
     events = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]
     assert {"UserPromptSubmit", "SessionStart", "PreToolUse", "SessionEnd"} <= set(events) and "PreCompact" not in events
+
+
+def test_the_last_lines_say_what_to_try_and_whether_this_terminal_knows_the_command(home, monkeypatch):
+    (home / ".claude").mkdir()
+
+    def end():
+        lines = []
+        assert wizard.run(ScriptedAsker("recommended", True), out=lines.append, home=home) == 0
+        return lines[-4:]
+
+    monkeypatch.setattr(install, "lasting_command", lambda: EXE)
+    done, restart, first, last = end()
+    assert done.endswith("Done.") and restart == "Restart Claude Code." and "landlord" in first
+    assert last == "To see how things stand, type titrate."
+    monkeypatch.setattr(install, "lasting_command", lambda: None)
+    assert end()[-1] == "To see how things stand, open a new terminal and type titrate."
+
+
+def test_without_an_ai_tool_setup_says_so_and_does_not_start_over_each_time(home):
+    from titrate import home as screen
+
+    lines = []
+    assert not screen.is_set_up()
+    assert wizard.run(ScriptedAsker("recommended", True), out=lines.append, home=home) == 0
+    said = "\n".join(lines)
+    assert "no AI tool is connected yet" in said and "Install one" in said and "Restart" not in said and "Done" not in said
+    assert screen.is_set_up()
+    lines.clear()
+    screen.show(lines.append)
+    assert "No AI tool to connect yet" in "\n".join(lines)
+    (home / ".cursor").mkdir()   # once there is one, titrate offers to connect it
+    assert not screen.is_set_up()
+
+
+@pytest.mark.parametrize("tool, needs", [("VS Code", "needs GitHub Copilot"), ("Claude Code", "Open Claude Code once")])
+def test_a_tool_that_cannot_be_connected_yet_is_no_success_and_no_endless_setup(home, monkeypatch, tool, needs):
+    from titrate import home as screen
+
+    monkeypatch.setattr(wizard, "detect_tools", lambda _: [{"tool": tool}])
+    lines = []
+    assert wizard.run(ScriptedAsker("recommended", True), out=lines.append, home=home) == 0
+    assert needs in "\n".join(lines) and "Done" not in "\n".join(lines) and screen.is_set_up()
+
+
+def test_nothing_to_try_when_the_skill_for_it_is_not_offered_or_the_hook_is_missing(home):
+    (home / ".claude").mkdir()
+    for packs, tried in ((["teacher"], False), ([wizard.ALL], True)):
+        lines = []
+        assert wizard.run(ScriptedAsker("custom", packs, ["hook"], True), out=lines.append, home=home) == 0
+        assert ("landlord" in "\n".join(lines)) is tried
+    config.save_manifest({"changes": []})
+    (home / ".claude" / "settings.json").write_text('{"theme": "dark" // mine\n}', encoding="utf-8")
+    (home / ".cursor").mkdir()
+    lines = []
+    assert wizard.run(ScriptedAsker("recommended", True), out=lines.append, home=home) == 0
+    assert "Restart Cursor." in lines and "landlord" not in "\n".join(lines)
 
 
 def test_recommended_leaves_memory_to_a_second_brain_that_is_there(home, monkeypatch):

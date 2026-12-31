@@ -42,6 +42,10 @@ def install_command(out) -> str | None:
     exe, reason = installer.find_executable()
     if not exe:
         out(f"Installed, but {reason}. Open a new terminal (or run `uv tool update-shell`), then run `titrate install`.")
+    elif not installer.lasting_command():   # its folder is not on PATH; uv adds it for new terminals
+        shell = subprocess.run([uv, "tool", "update-shell"], capture_output=True, encoding="utf-8", errors="replace")
+        if shell.returncode and "up-to-date" not in shell.stderr:   # which it is when setup runs twice in one terminal
+            out(f"Add {Path(exe).parent} to your PATH, so that the titrate command is found.")
     return exe
 
 
@@ -52,7 +56,7 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     out("Skills, memory, teamwork and protection for your AI tools. Free, and it all stays on this computer.")
     out("")
     tools = [t["tool"] for t in detect_tools(home)]
-    out("AI tools found: " + (", ".join(tools) if tools else "none"))
+    out("AI tools found: " + (", ".join(tools) if tools else "none yet"))
     out("")
 
     own = installer.second_brain_connections(home)
@@ -76,7 +80,7 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
     out("")
     out("Titrate will:")
     if needs_command:
-        out(f"  - install the titrate command: {installer.INSTALL_COMMAND}")
+        out(f"  - install the titrate command, and put it on your PATH: {installer.INSTALL_COMMAND}")
     for step in steps or ["connect nothing yet (no supported tools chosen)"]:
         out(f"  - {step}")
     if packs:
@@ -91,16 +95,42 @@ def run(ask=None, out=print, home: Path | None = None) -> int:
             installer.install(home, "titrate", hook=False, mcp=False, packs=packs, memory=memory)
             out("Saved your choice of skills; your AI tools are not connected yet.")
             return 2
-    for line in installer.report_lines(installer.install(home, exe, hook=hook, mcp=mcp, packs=packs, features=features,
-                                                          agents=agents, memory=memory)):
+    changes = installer.install(home, exe, hook=hook, mcp=mcp, packs=packs, features=features, agents=agents, memory=memory)
+    for line in installer.report_lines(changes):
         out(f"  {line}")
     if hook:
         from .router import prepare
 
         prepare(exe)
     out("")
-    out(f"{mark('good')} Done. Restart your AI tools. Type titrate at any time to see how things stand.")
+    for line in _next_steps(tools, changes, wanted=bool(hook or mcp or features or agents)):
+        out(line)
     return 0
+
+
+def _next_steps(found: list[str], changes: list[dict], wanted: bool) -> list[str]:
+    """The end of the setup: whether it worked, what to try first, and how to come back."""
+    again = "type titrate" if installer.lasting_command() else "open a new terminal and type titrate"
+    if wanted and not any(c["status"] in installer.WORKS for c in changes):
+        lines = [f"{mark('warn')} Your choices are saved, but no AI tool is connected yet."]
+        if changes:
+            return [*lines, f"The lines above say why. Then {again}."]
+        opened = [tool for tool in found if tool != "VS Code"]
+        if opened:
+            lines.append(f"Open {' or '.join(opened)} once, so that its settings exist.")
+        if "VS Code" in found:
+            lines.append("VS Code needs GitHub Copilot, or the Titrate extension from its Marketplace.")
+        if not found:
+            lines.append("Install one, such as Claude Code or Cursor.")
+        return [*lines, f"Then {again}."]
+    lines, connected = [f"{mark('good')} Done."], installer.connected(changes)
+    if connected:
+        lines.append(f"Restart {', '.join(connected)}.")
+    hints = any(c["kind"] == "hook" and c.get("event", installer.PROMPT) == installer.PROMPT and c["status"] in installer.WORKS for c in changes)
+    packs = config.chosen_packs()
+    if hints and (packs is None or "general" in packs):   # the pack with the skill for this
+        lines.append("Try it: ask Claude Code to write a firm but polite email to your landlord about the broken heating.")
+    return [*lines, f"To see how things stand, {again}."]
 
 
 def _choose(ask, out, home: Path, own: list[str]) -> tuple:

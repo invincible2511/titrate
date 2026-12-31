@@ -4,6 +4,18 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Changed
+
+- Setup speaks plain words: one line for each AI tool instead of eight with hook names, and at the end something to try. The one-line installer no longer lists 35 Python packages.
+
+### Fixed
+
+- After the one-line install, `titrate` was not found in the same terminal and nothing clear said why. The installer now ends with that, and puts the command on your PATH by itself when needed.
+- On Windows the one-line installer could stop with "The uv installer failed" in a terminal that was opened from PowerShell 7, such as the one in VS Code after `code .`.
+- Without an AI tool on the computer, setup said "Done. Restart your AI tools", and `titrate` started the same setup every time. It now says what is missing, and offers the setup again once there is a tool to connect.
+- `titrate uninstall --delete-data` no longer keeps an empty notes folder and reports "Kept your 0 notes".
+- The guides named `pip install titrate-ai`, which macOS and newer Linux systems refuse. They now name pipx, and say what the message means.
+
 ## [0.12.0] - 2026-12-31
 
 ### Added

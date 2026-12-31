@@ -31,13 +31,16 @@ This takes about five minutes: install Titrate, connect it to your AI tools, and
     uv tool install titrate-ai
     ```
 
-=== "pip"
+=== "pipx or pip"
 
     Needs Python 3.11 or newer.
 
     ```bash
-    pip install titrate-ai
+    pipx install titrate-ai    # keeps Titrate apart from your other Python programs
+    pip install titrate-ai     # inside a virtual environment, or on Windows
     ```
+
+    On macOS and newer Linux systems, `pip` on its own stops with `externally-managed-environment`. Use [pipx](https://pipx.pypa.io/), uv or the one line above.
 
 === "From source"
 
@@ -50,7 +53,7 @@ This takes about five minutes: install Titrate, connect it to your AI tools, and
 
     `--recurse-submodules` matters: the skills come from a submodule, and without it the install has none.
 
-Check it works:
+The one line above goes straight on to the [guided setup](#3-connect-your-ai-tools). Then open a new terminal, because the one you used does not know the `titrate` command yet, and check that it works:
 
 ```bash
 titrate --version
