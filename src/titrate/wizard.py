@@ -9,13 +9,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+from second_brain.look import mark, paint
+
 from . import config
 from . import install as installer
 from .agents import discover as discover_agents
 from .agents import listing_tokens as agent_tokens
 from .ask import Asker
 from .doctor import compact_tokens, detect_tools, mcp_tokens
-from .look import mark, paint
 from .router import which
 from .skills import CURATED, discover, roles
 

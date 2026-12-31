@@ -7,14 +7,21 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - Nine more skills, 129 in all, from version 0.6.0 of the library: two new packs, office administrator and data analyst, and a skill for service level objectives. See [Choose packs](https://invincible2511.github.io/titrate/how-to/choose-packs/).
+- The dashboard has a Notes page: search, read, correct, add and forget what your AI tools remember, and bring back an earlier version. See [Use the dashboard](https://invincible2511.github.io/titrate/how-to/use-the-dashboard/#notes-what-your-ai-tools-remember).
+- Erase a session in the dashboard, as `titrate coord purge` does in a terminal: its messages, log lines and hint history go, your notes stay. See [Use the dashboard](https://invincible2511.github.io/titrate/how-to/use-the-dashboard/#sessions-who-is-at-work).
+- Switches for the hints in Claude Code and for the specialist agents, on the Settings page of the dashboard. See [Use the dashboard](https://invincible2511.github.io/titrate/how-to/use-the-dashboard/#settings-what-it-costs).
 
 ### Changed
 
 - More short requests are shown the right skill: 69.0% instead of 64.3% on requests kept aside for testing. American and British spelling count as the same word, and 23 skills got more examples in everyday words. The price: 10 of 493 messages that need no skill now get a line, instead of 6.
+- A smaller package: the dashboard and the second brain's notes window share one server, typeface and set of controls.
+- After an update, `titrate dashboard` replaces a dashboard that is still open from the version before.
 
 ### Fixed
 
 - No skill hint on messages that no person wrote, such as the report of a finished background task or another agent's message.
+- On an overloaded computer a message no longer waits up to 10 seconds for Titrate's hooks in Claude Code: after 6 seconds they end by themselves and the message goes on.
+- In the dashboard, a long session name no longer hides the file name beside it, and the log shows names in full.
 
 ## [0.11.0] - 2026-12-29
 

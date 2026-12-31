@@ -1,6 +1,7 @@
 // What every session did, with the messages they left each other.
 import { html, useEffect, useMemo, useRef, useState } from "/preact-htm.js";
-import { Icon, Mark, called, clock, cx, day, list, plural, who } from "/lib.js";
+import { Icon, clock, cx, day, list, plural } from "/lib.js";
+import { Mark, called, who } from "/parts.js";
 import { entryKey, told, useLog } from "/bench.js";
 
 const KINDS = [["all", "Everything"], ["msg", "Messages"], ["file", "Files"], ["you", "What you did"]];
@@ -27,7 +28,8 @@ function Detail({ e, act, live, back }) {
     ${e.removed?.length > 0 && html`<p class="note"><${Icon} name="check" /><span>Taken out before it was saved: ${list(e.removed, 9)}. ${called(e.who)} was told.</span></p>`}
     ${e.paths?.length > 0 && html`<ul class="files">${e.paths.map((p) => html`<li key=${p}><${Icon} name="file" size="18" />${p}</li>`)}${e.more ? html`<li>and ${plural(e.more, "more file", "more files")}</li>` : ""}</ul>`}
     ${MORE[e.action] && html`<p>${MORE[e.action](e)}</p>`}
-    ${live && html`<button class="btn small" onClick=${() => act.stop(e.who)}>Stop ${called(e.who)}</button>`}</article>`;
+    ${e.who !== "you" && html`<div class="acts">${live && html`<button class="btn small" onClick=${() => act.stop(e.who)}>Stop ${called(e.who)}</button>`}
+      <button class="btn small quiet" onClick=${() => act.purge(e.who)}><${Icon} name="trash" size="16" />Erase ${called(e.who)}</button></div>`}</article>`;
 }
 
 export function Log({ state, act, say, heading, projects }) {

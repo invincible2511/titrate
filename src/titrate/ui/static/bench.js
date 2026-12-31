@@ -1,6 +1,7 @@
 // Who is at work, what they hold, and what needs the user.
 import { html, useEffect, useMemo, useState } from "/preact-htm.js";
-import { Action, Icon, Mark, Path, ago, called, clock, cx, gb, get, learn, left, list, number, plural, post, toolName, who, words } from "/lib.js";
+import { Action, Icon, ago, clock, cx, get, list, number, plural, post, words } from "/lib.js";
+import { Mark, Path, called, gb, learn, left, toolName, who } from "/parts.js";
 
 const LINE = "Other AI sessions may be at work in this project. Before you edit files, call coord_join with this folder, then coord_claim the files you change.";
 
@@ -52,7 +53,7 @@ function Session({ s, now, wants, act }) {
       ${mine.map((w) => html`<li key=${"want" + w.path} class="clash"><${Icon} name="warn" size="18" /><${Path} path=${w.path} /><span class="when">held by ${called(w.held[0]?.name)}</span></li>`)}
       ${s.claims.map((c) => html`<li key=${c.path} class=${taken(c.path) && "clash"} title=${c.reason || undefined}><${Ring} share=${(c.until - now) / 1800} /><${Path} path=${c.path} /><span class="when">${left(c.until - now)}</span></li>`)}
     </ul>` : html`<p class="nothing">Holds no files right now.</p>`}
-    <footer><span>Joined at ${clock(s.started)}</span><button class="btn small quiet" onClick=${() => act.stop(s.name)}>Stop<span class="sr"> ${who(s.name)}</span></button></footer>
+    <footer><span>Joined at ${clock(s.started)}</span><span><button class="btn small quiet" onClick=${() => act.stop(s.name)}>Stop<span class="sr"> ${who(s.name)}</span></button><button class="btn small quiet" onClick=${() => act.purge(s.name)}>Erase<span class="sr"> ${who(s.name)}</span></button></span></footer>
   </article>`;
 }
 

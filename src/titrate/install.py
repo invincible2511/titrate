@@ -55,6 +55,7 @@ HOOK_FIELDS = {   # where a hook differs from the usual timeout, or need not be 
 }
 # Optional Claude Code features: the settings key, the hooks it needs, and what install says it adds.
 FEATURES = {
+    "hints": ((PROMPT,), "name the skill that fits a request"),
     "compact": (("PreCompact",), "keep decisions, open questions and the next step when a session is compacted"),
     "guard": (("PreToolUse",), "stop shell commands that match your guard rules"),
     "coord": (tuple(h for h in CLAUDE_HOOKS if h.endswith(":coord")),
@@ -118,6 +119,16 @@ def _on_path() -> list[str]:
 
 def lasting_command(found: list[str] | None = None) -> str | None:
     return next((exe for exe in (_on_path() if found is None else found) if not _temporary(exe)), None)
+
+
+def program():
+    """This program, for the code it shares with the second brain that updates or removes one, however it was installed."""
+    from second_brain.program import Program
+
+    import titrate
+
+    return Program("Titrate", "titrate-ai", "titrate", titrate.__version__, __file__, lambda: lasting_command() or "",
+                   ("npm", "scoop", "homebrew"), "git pull --recurse-submodules")
 
 
 def _temporary(exe: str) -> bool:
@@ -590,9 +601,10 @@ def connect(home: Path, exe: str, tool: str) -> list[dict]:
     if tool == "Claude Code" and claude_dir(home).exists():
         from . import coord, gate
 
-        wanted = [PROMPT, *(FEATURES["coord"][0] if coord.enabled() else ()), *(FEATURES["gate"][0] if gate.enabled() else ())]
+        before = _taken_out(tool, "events")
+        wanted = [*([PROMPT] if not before or PROMPT in before else []), *(FEATURES["coord"][0] if coord.enabled() else ()), *(FEATURES["gate"][0] if gate.enabled() else ())]
         # what a switch turned on or off since then counts, not what was there
-        wanted += [h for h in _taken_out(tool, "events") if h in CLAUDE_HOOKS and h not in wanted
+        wanted += [h for h in before if h in CLAUDE_HOOKS and h not in wanted
                    and not h.endswith((":coord", ":gate"))]
         steps += [(tool, lambda h=h: add_claude_hook(home, exe, h)) for h in wanted]
     names = _taken_out(tool, "agents")

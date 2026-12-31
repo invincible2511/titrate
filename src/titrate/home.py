@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from second_brain.look import mark, paint
+
 from . import config
 from .ask import Asker
-from .look import mark, paint
 
 
 def is_set_up() -> bool:

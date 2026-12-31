@@ -8,6 +8,9 @@ import threading
 import time
 from pathlib import Path
 
+from second_brain.ui.server import Page, Refused
+from second_brain.ui.server import text as _text
+
 import titrate
 
 from .. import config, coord, gate, install, pressure
@@ -16,22 +19,10 @@ from ..router import display_path, plain_path
 DEFAULT_BUDGET = 2000
 LOG_ENTRIES = 1000
 MAX_REQUEST = 4000   # characters of a request to try, as many as the router looks at
+PAGE = Page("Titrate", "titrate dashboard", 8767, "ui.json", (Path(__file__).with_name("static"),))
+NOTES = [("GET", "/api/notes"), ("GET", "/api/note"), ("GET", "/api/forgotten"),
+         *(("POST", f"/api/note/{work}") for work in ("add", "edit", "restore", "forget", "put_back"))]
 LATER = "Your AI tools pick this up the next time they start."
-
-
-class Refused(Exception):
-    """Something the page asked for that cannot be done, in words for the user."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.status = status
-
-
-def _text(data: dict, name: str, most: int = 200) -> str:
-    value = data.get(name, "")
-    if not isinstance(value, str) or len(value) > most:
-        raise Refused(f"{name} must be text of up to {most} characters")
-    return value
 
 
 def _flag(data: dict, name: str) -> bool:
@@ -46,16 +37,18 @@ class Api:
         self.home, self.start = Path.home(), {"key": coord.project_key(root), "name": root.name or str(root)}
         self.is_project = (root / ".git").exists()
         self.costs: dict[tuple, int | None] = {}
-        self.catalog = self.examples = None
+        self.catalog = self.examples = self.notes = None
+        self.state = titrate.__version__   # an open dashboard of another version is replaced
         self.lock = threading.Lock()   # for what is measured or loaded once, and for changes to the settings
         self.routes = {
-            ("GET", "/api/state"): self.state, ("GET", "/api/log"): self.log, ("GET", "/api/settings"): self.settings,
+            ("GET", "/api/state"): self.now, ("GET", "/api/log"): self.log, ("GET", "/api/settings"): self.settings,
             ("GET", "/api/skills"): self.skills, ("GET", "/api/skill"): self.skill, ("GET", "/api/own"): self.own,
-            ("POST", "/api/pause"): self.pause, ("POST", "/api/stop"): self.stop, ("POST", "/api/free"): self.free,
+            ("POST", "/api/pause"): self.pause, ("POST", "/api/stop"): self.stop, ("POST", "/api/free"): self.free, ("POST", "/api/purge"): self.purge,
             ("POST", "/api/allow"): self.allow, ("POST", "/api/route"): self.route, ("POST", "/api/packs"): self.packs,
             ("POST", "/api/feature"): self.feature, ("POST", "/api/limit"): self.limit,
             ("POST", "/api/connect"): self.connect, ("POST", "/api/disconnect"): self.disconnect, ("POST", "/api/save"): self.save, ("POST", "/api/try"): self.attempt,
             ("POST", "/api/share-agent"): self.share_agent,
+            **{route: self._of_notes(route) for route in NOTES},
         }
 
     def warm(self) -> None:
@@ -83,7 +76,7 @@ class Api:
         here = self.start["key"]
         return here if here in found else max(found, key=lambda k: found[k]["sessions"]), found
 
-    def state(self, data: dict) -> dict:
+    def now(self, data: dict) -> dict:
         try:
             key, projects = self._choose(_text(data, "project", 1000))
             now, problem = coord.overview(key), None
@@ -127,6 +120,9 @@ class Api:
 
     def stop(self, data: dict) -> dict:
         return self._coord(coord.stop, self._project(data), _text(data, "name"))
+
+    def purge(self, data: dict) -> dict:
+        return self._coord(coord.purge, self._project(data), _text(data, "name"))
 
     def free(self, data: dict) -> dict:
         return self._coord(coord.free, self._project(data), _text(data, "name"), _text(data, "path", coord.MAX_PATH))
@@ -278,7 +274,36 @@ class Api:
         with self.lock:
             return _outcome(install.add_agents(self.home, [agent]), "No AI tool that supports agents was found here.")
 
+    # notes
+
+    def _of_notes(self, route: tuple[str, str]):
+        """The same answer as in the notes window of the second brain, with the settings as they are now."""
+        def answer(data: dict) -> dict:
+            from second_brain.settings import load
+            from second_brain.ui.api import NotesApi, state
+
+            try:
+                cfg = load(config.load_settings(strict=True))
+            except (config.SettingsError, ValueError) as exc:
+                raise Refused(f"Memory cannot start with your settings: {exc}", 409) from exc
+            if not cfg.enabled:
+                raise Refused("Memory is off, so your notes are not open here.", 409)
+            with self.lock:
+                if self.notes is None or self.notes.state != state(cfg):
+                    self.notes = NotesApi(cfg)
+                notes = self.notes
+            return notes.routes[route](data)
+        return answer
+
     # settings
+
+    def _agents(self) -> list[dict]:
+        """The library's agents that Titrate gave to AI tools; the user's own are shared one by one on the Skills page."""
+        from ..skills import content_root
+
+        shipped = {p.stem for p in (content_root() / "agents").glob("*.md")}
+        return [c for c in config.load_manifest().get("changes", [])
+                if c.get("kind") == "agent" and Path(str(c.get("file"))).stem in shipped]
 
     def _tokens(self, memory: bool, ladder: bool, coord_on: bool) -> int | None:
         from ..doctor import mcp_tokens
@@ -290,8 +315,11 @@ class Api:
             return self.costs[key]
 
     def settings(self, data: dict) -> dict:
-        from ..doctor import compact_tokens, detect_connections, detect_tools, listing_tokens
+        from ..agents import discover
+        from ..agents import listing_tokens as agent_tokens
+        from ..doctor import compact_tokens, detect_connections, detect_tools, hint_tokens, listing_tokens
         from ..ladder import config as ladder_config
+        from ..skills import MINE
 
         saved, found = config.load_settings(), detect_connections(self.home)
         plugin = found["Claude Code plugin"]
@@ -302,14 +330,18 @@ class Api:
         def adds(**one: bool) -> int:
             return (self._tokens(**{"memory": False, "ladder": False, "coord_on": False, **one}) or base or 0) - (base or 0)
 
+        library = [s for s in self._library().skills.values() if s.group != MINE]
         features = [
             {"id": "skills", "on": True, "tokens": base or 0},
+            {"id": "hints", "on": plugin or found["Claude Code hook"], "tokens": 0, "each": hint_tokens(library), "fixed": plugin},
             {"id": "memory", "on": memory, "tokens": adds(memory=True)},
             {"id": "coord", "on": together, "tokens": adds(coord_on=True),
              "missing": together and not found["Claude Code coord hooks"]},
             {"id": "gate", "on": gate.enabled(), "tokens": 0, "missing": gate.enabled() and not found["Claude Code gate hooks"]},
             {"id": "compact", "on": found["Claude Code compaction hook"], "tokens": 0, "each": compact_tokens()},
         ]
+        if install.agent_targets(self.home):
+            features.append({"id": "agents", "on": bool(self._agents()), "tokens": agent_tokens(discover(mine=False))})
         if ladder:
             features.append({"id": "ladder", "on": True, "tokens": adds(ladder=True)})
         ours = {c.get("tool") for c in config.load_manifest().get("changes", [])}
@@ -325,8 +357,7 @@ class Api:
         with contextlib.suppress(Exception):
             total = pressure.memory()["total"]
         return {"features": features, "measured": base is not None, "tools": tools,
-                "all_skills": listing_tokens([s for s in self._library().skills.values() if s.group != "mine"]),
-                "skills": sum(s.group != "mine" for s in self._library().skills.values()),
+                "all_skills": listing_tokens(library), "skills": len(library),
                 "budget": budget if isinstance(budget, int) and not isinstance(budget, bool) and budget > 0 else DEFAULT_BUDGET,
                 "heavy": gate.heavy_limit(total), "heavy_chosen": isinstance(heavy, int) and not isinstance(heavy, bool),
                 "file": display_path(config.settings_path()), "processors": os.cpu_count() or 1}
@@ -346,14 +377,16 @@ class Api:
                 self._change(name, "enabled", on)
                 note = self._hooks(name) if on else ""
                 return {"ok": True, "note": note or (LATER if name == "coord" else ""), "warn": bool(note)}
-            if name == "compact":
+            if name in ("compact", "hints"):
                 if on:
                     note = self._hooks(name)
                     if note:
                         raise Refused(note, 409)
                 else:
-                    self._no_compaction()
+                    self._take_out(install.FEATURES[name][0])
                 return {"ok": True, "note": ""}
+            if name == "agents":
+                return self._share_library(on)
         raise Refused("This cannot be turned on or off here.")
 
     def _memory(self, on: bool) -> dict:
@@ -386,15 +419,34 @@ class Api:
             return f"The Claude Code part could not be added: {exc}"
         return ""
 
-    def _no_compaction(self) -> None:
+    def _take_out(self, events: tuple[str, ...]) -> None:
         path = install.claude_dir(self.home) / "settings.json"
-        outcome = install.remove_claude_hook(path, "PreCompact")
-        if outcome not in install.DONE:
-            raise Refused(f"{display_path(path)} {outcome}", 409)
+        for event in events:
+            outcome = install.remove_claude_hook(path, event)
+            if outcome not in install.DONE:
+                raise Refused(f"{display_path(path)} {outcome}", 409)
+        self._forget([c for c in config.load_manifest()["changes"] if c.get("kind") == "hook" and c.get("file") == str(path)
+                      and c.get("event", install.PROMPT) in events])
+
+    def _forget(self, gone: list[dict]) -> None:
         manifest = config.load_manifest()
-        manifest["changes"] = [c for c in manifest["changes"]
-                               if not (c.get("kind") == "hook" and c.get("event") == "PreCompact" and c.get("file") == str(path))]
+        manifest["changes"] = [c for c in manifest["changes"] if c not in gone]
         config.save_manifest(manifest)
+
+    def _share_library(self, on: bool) -> dict:
+        from ..agents import discover
+
+        if on:
+            changes = install.add_agents(self.home, discover(mine=False))
+            left = [c for c in changes if c.get("status") == "skipped"]
+            if not changes or len(left) == len(changes):
+                return _outcome(changes, "No AI tool that supports agents was found here.")
+            return {"ok": True, "note": f"{len(left)} were left out, because you have agents with those names." if left else LATER,
+                    "warn": bool(left)}
+        ours = self._agents()
+        kept = [c for c in ours if install.remove_agent(Path(c["file"]), c.get("sha256")) == install.KEPT]
+        self._forget(ours)
+        return {"ok": True, "note": f"{len(kept)} that you changed stay where they are." if kept else ""}
 
     def limit(self, data: dict) -> dict:
         name, value = _text(data, "id"), data.get("value")

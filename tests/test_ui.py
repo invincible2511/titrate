@@ -1,24 +1,21 @@
-"""The dashboard: who may talk to its server, and what its answers and buttons do."""
+"""The dashboard: its page, and what its answers and buttons do. Who may talk to the server is tested in the second brain,
+whose server this is."""
 
 import functools
 import http.client
 import json
 import re
-import socket
-import subprocess
-import sys
 import threading
-import time
 from pathlib import Path
 
 import pytest
+from second_brain.ui import server, window
 
 from titrate import cli, config, coord, doctor, gate, install, new, skills
 from titrate.pressure import GB
-from titrate.ui import server, window
-from titrate.ui.api import Api, Refused
+from titrate.ui.api import NOTES, PAGE, Api, Refused
 
-STATIC = Path(server.__file__).with_name("static")
+STATIC, SHARED = PAGE.folders[0], server.STATIC
 
 
 measured = functools.lru_cache(doctor.mcp_tokens)   # builds a whole MCP server each time
@@ -42,7 +39,7 @@ def api(project):
 
 @pytest.fixture
 def live(api):
-    s = server.Server(api, 0)
+    s = server.Server(PAGE, api, 0)
     thread = threading.Thread(target=s.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
     yield s
@@ -53,7 +50,7 @@ def live(api):
 
 def ask(s, path, body=None, method=None, **headers):
     """(status, answer, headers) as the page itself would ask, apart from the headers given; None leaves one out."""
-    sent = {"Host": f"127.0.0.1:{s.server_port}", "X-Titrate-Token": s.token, "Content-Type": "application/json",
+    sent = {"Host": f"127.0.0.1:{s.server_port}", "X-Page-Token": s.token, "Content-Type": "application/json",
             **{k.replace("_", "-"): v for k, v in headers.items()}}
     data = None if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
     c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=10)
@@ -71,86 +68,10 @@ def ask(s, path, body=None, method=None, **headers):
         c.close()
 
 
-LINUX = """  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
-   0: 0100007F:223F 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1 1
-   1: {row} 00000000:00000000 00:00000000 00000000  {uid}        0 2 1
-"""
-
-
-@pytest.mark.parametrize("row, uid, wsl, allowed", [
-    ("0100007F:C350 0100007F:223F 01", 1000, False, True), ("0100007F:C350 0100007F:223F 01", 1001, False, False),
-    ("0100007F:C350 0100007F:223F 01", 0, False, True), ("0100007F:223F 0100007F:C350 01", 1000, False, False),
-    ("0100007F:C351 0100007F:223F 01", 1000, False, False), ("0100007F:C350 0100007F:223F 06", 0, False, False),
-    ("0000000000000000FFFF00000100007F:C350 0000000000000000FFFF00000100007F:223F 01", 1000, False, True),
-    ("0100007F:C351 0100007F:223F 01", 1001, True, True), ("0100007F:C350 0100007F:223F 01", 1001, True, False)])
-def test_on_linux_the_code_works_for_its_own_user_only(monkeypatch, tmp_path, row, uid, wsl, allowed):
-    if sys.byteorder != "little":
-        pytest.skip("the sample is from a little-endian machine")
-    listed = tmp_path / "tcp"
-    listed.write_text(LINUX.format(row=row, uid=uid), encoding="utf-8")
-    monkeypatch.setattr(server, "Path", lambda *parts: listed if parts == ("/proc/net", "tcp") else tmp_path / "none")
-    monkeypatch.setattr(server.os, "name", "posix")
-    monkeypatch.setattr(server.os, "getuid", lambda: 1000, raising=False)
-    monkeypatch.setattr(server.sys, "platform", "linux")
-    monkeypatch.setattr(server, "in_wsl", lambda: wsl)
-    result = server.same_user("127.0.0.1", 50000, 8767)
-    monkeypatch.undo()
-    assert result is allowed
-
-
-@pytest.mark.parametrize("line, allowed", [("n127.0.0.1:50000->127.0.0.1:8767", True), ("n127.0.0.1:8767->127.0.0.1:50000", False), ("", False)])
-def test_on_macos_the_code_works_for_its_own_user_only(monkeypatch, line, allowed):
-    monkeypatch.setattr(server.os, "name", "posix")
-    monkeypatch.setattr(server.os, "getuid", lambda: 501, raising=False)
-    monkeypatch.setattr(server.sys, "platform", "darwin")
-    monkeypatch.setattr(server.shutil, "which", lambda *_, **__: "/usr/sbin/lsof")
-    monkeypatch.setattr(server.subprocess, "run", lambda *_, **__: subprocess.CompletedProcess([], 0, f"p1\nf3\n{line}\n", ""))
-    result = server.same_user("127.0.0.1", 50000, 8767)
-    monkeypatch.undo()
-    assert result is allowed
-
-
-def test_another_users_try_does_not_use_up_the_code(live, monkeypatch):
-    code = live.new_code()
-    with monkeypatch.context() as m:
-        m.setattr(server, "same_user", lambda *_: False)
-        assert ask(live, "/api/enter", {"code": code}, X_Titrate_Token=None)[0] == 403
-    assert ask(live, "/api/enter", {"code": code}, X_Titrate_Token=None)[1] == {"token": live.token}
-
-
-def test_a_port_that_another_program_has_now_is_not_a_dashboard():
-    with socket.create_server(("127.0.0.1", 0)) as other:
-        def answer():
-            c, _ = other.accept()
-            c.recv(4096)
-            c.sendall(b"SSH-2.0-nothing\r\n")
-            c.close()
-
-        threading.Thread(target=answer, daemon=True).start()
-        server._record().parent.mkdir(parents=True, exist_ok=True)
-        server._record().write_text(json.dumps({"port": other.getsockname()[1], "token": "x"}), encoding="utf-8")
-        assert server.running() is None
-
-
-def test_a_computer_that_slept_does_not_stop_the_dashboard(api, monkeypatch):
-    now, stopped = [1000.0], []
-    s = server.Server(api, 0)
-    try:
-        s.last = now[0]
-        monkeypatch.setattr(server.time, "monotonic", lambda: now[0])
-        naps = iter([8 * 3600])
-        monkeypatch.setattr(server.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + next(naps, seconds)))
-        monkeypatch.setattr(s, "shutdown", lambda: stopped.append(now[0]))
-        s.stop_when_idle()
-        assert stopped[0] >= 1000 + 8 * 3600 + server.IDLE
-    finally:
-        s.server_close()
-
-
 # who may ask
 
 def test_the_page_and_its_files_are_served_with_strict_headers(live):
-    status, page, headers = ask(live, "/", X_Titrate_Token=None)
+    status, page, headers = ask(live, "/", X_Page_Token=None)
     assert status == 200 and b'<div id="app">' in page
     policy = headers["Content-Security-Policy"]
     assert "default-src 'none'" in policy and "unsafe" not in policy and "http" not in policy
@@ -161,7 +82,7 @@ def test_the_page_and_its_files_are_served_with_strict_headers(live):
 
 def test_the_page_asks_no_other_site_for_anything():
     for path in STATIC.iterdir():
-        if path.suffix in (".html", ".css", ".js") and path.name != "preact-htm.js":
+        if path.suffix in (".html", ".css", ".js"):
             text = path.read_text(encoding="utf-8")
             assert not re.search(r"""(?:src|href|url|from|fetch|import)\s*[=(]?\s*["'`]?(?:https?:)?//(?!/)\w""", text), path.name
             assert "innerHTML" not in text and "dangerouslySet" not in text
@@ -170,105 +91,22 @@ def test_the_page_asks_no_other_site_for_anything():
 def test_every_file_a_script_imports_is_there():
     for path in STATIC.glob("*.js"):
         for name in re.findall(r'from "/([^"]+)"', path.read_text(encoding="utf-8")):
-            assert (STATIC / name).is_file(), f"{path.name} imports {name}"
+            assert (STATIC / name).is_file() or (SHARED / name).is_file(), f"{path.name} imports {name}"
+    for path in STATIC.iterdir():
+        assert not (SHARED / path.name).exists(), f"{path.name} would take the place of a shared file"
 
 
 @pytest.mark.parametrize("token", [None, "", "wrong"])
 def test_nothing_is_said_without_the_token(live, token):
     for path in live.api.routes:
-        status, answer, _ = ask(live, path[1], {} if path[0] == "POST" else None, X_Titrate_Token=token)
+        status, answer, _ = ask(live, path[1], {} if path[0] == "POST" else None, X_Page_Token=token)
         assert status == 401 and list(answer) == ["error"]
-    assert ask(live, "/api/code", {}, X_Titrate_Token=token)[0] == 401
-
-
-@pytest.mark.parametrize("headers", [
-    {"Host": "evil.example"}, {"Host": "evil.example:8767"}, {"Host": None}, {"Host": "127.0.0.1"},
-    {"Origin": "https://evil.example"}, {"Origin": "null"}, {"Origin": "http://127.0.0.1:1"},
-    {"Sec_Fetch_Site": "cross-site"}, {"Sec_Fetch_Site": "same-site"}])
-def test_requests_from_other_sites_are_refused_even_with_the_token(live, headers):
-    assert ask(live, "/", **headers)[0] == 403
-    assert ask(live, "/api/state", **headers)[0] == 403
-    assert ask(live, "/api/pause", {"project": live.api.start["key"], "on": True}, **headers)[0] == 403
-    assert not coord.overview(live.api.start["key"])["paused"]
-
-
-def test_the_page_itself_is_let_in(live):
-    own = {"Origin": f"http://localhost:{live.server_port}", "Host": f"localhost:{live.server_port}", "Sec_Fetch_Site": "same-origin"}
-    assert ask(live, "/api/state", **own)[0] == 200
-
-
-def test_a_code_works_once_and_not_for_long(live, monkeypatch):
-    code = live.address().split("#enter=")[1]
-    assert live.token not in live.address()
-    assert ask(live, "/api/enter", {"code": code}, X_Titrate_Token=None)[1] == {"token": live.token}
-    assert ask(live, "/api/enter", {"code": code}, X_Titrate_Token=None)[0] == 403
-    for wrong in (None, 3, [], "x"):
-        assert ask(live, "/api/enter", {"code": wrong}, X_Titrate_Token=None)[0] == 403
-    late, now = live.new_code(), time.monotonic()
-    monkeypatch.setattr(server.time, "monotonic", lambda: now + server.CODE_SECONDS + 5)
-    assert not live.use_code(late)
-
-
-@pytest.mark.parametrize("body, headers, status", [
-    (b"{", {}, 400), (b"[]", {}, 400), (b"{}", {"Content_Type": "text/plain"}, 415),
-    (b"{}", {"Content_Type": "application/x-www-form-urlencoded"}, 415), (b"[" * 100_000, {}, 400)])
-def test_only_json_objects_are_read(live, body, headers, status):
-    assert ask(live, "/api/pause", body, **headers)[0] == status
-
-
-def test_a_body_that_is_too_long_is_not_read(live):
-    assert ask(live, "/api/save", None, method="POST", Content_Length=str(server.MAX_BODY + 1))[0] == 413
+    assert ask(live, "/api/code", {}, X_Page_Token=token)[0] == 401
 
 
 @pytest.mark.parametrize("path", ["/../server.py", "/..%2fserver.py", "/LICENSES.txt", "/index.html", "/api/nothing", "//etc/passwd"])
 def test_no_other_file_or_answer_is_reachable(live, path):
     assert ask(live, path)[0] == 404
-
-
-def test_a_fault_is_said_without_its_details(live, monkeypatch, capsys):
-    monkeypatch.setitem(live.api.routes, ("GET", "/api/state"), lambda data: 1 / 0)
-    status, answer, _ = ask(live, "/api/state")
-    assert status == 500 and "ZeroDivisionError" in answer["error"] and "division" not in answer["error"]
-    assert "division" in capsys.readouterr().err
-
-
-def test_many_requests_at_once_are_all_answered(live):
-    results = []
-    threads = [threading.Thread(target=lambda: results.append(ask(live, "/logo.svg")[0])) for _ in range(40)]
-    [t.start() for t in threads], [t.join(20) for t in threads]
-    assert results == [200] * 40
-
-
-def test_it_stops_when_nobody_asks_any_more(api):
-    s = server.Server(api, 0)
-    thread = threading.Thread(target=s.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
-    thread.start()
-    s.stop_when_idle(0.1)
-    thread.join(5)
-    assert not thread.is_alive()
-    s.server_close()
-
-
-def test_a_second_start_opens_the_one_that_runs(live, api):
-    assert server.running() is None
-    server._record().parent.mkdir(parents=True, exist_ok=True)
-    server._record().write_text(json.dumps({"port": live.server_port, "token": live.token}), encoding="utf-8")
-    address = server.running()
-    assert address.startswith(f"http://127.0.0.1:{live.server_port}/#enter=") and live.use_code(address.split("=")[1])
-    server._record().write_text(json.dumps({"port": live.server_port, "token": "old"}), encoding="utf-8")
-    assert server.running() is None
-    for damaged in ("", "[]", '{"port": "x"}'):
-        server._record().write_text(damaged, encoding="utf-8")
-        assert server.running() is None
-
-
-def test_a_taken_port_gives_another_unless_it_was_asked_for(live, project, monkeypatch):
-    monkeypatch.setattr(server, "PORT", live.server_port)
-    other = server.start(project)
-    assert other.server_port != live.server_port
-    other.server_close()
-    with pytest.raises(OSError):
-        server.start(project, live.server_port)
 
 
 # the command
@@ -283,11 +121,11 @@ def test_the_command_opens_the_page_and_cleans_up(no_timer, project, monkeypatch
     monkeypatch.chdir(project)
     shown = []
     monkeypatch.setattr(window, "show", lambda address, app: shown.append((address, app)) or True)
-    monkeypatch.setattr(server.Server, "serve_forever", lambda self: shown.append(server._record().read_text(encoding="utf-8")))
+    monkeypatch.setattr(server.Server, "serve_forever", lambda self: shown.append(server._record(PAGE).read_text(encoding="utf-8")))
     assert cli.main(["ui", "--browser"]) == 0
     (address, app), record = shown
     assert "/#enter=" in address and app is False and json.loads(record)["port"] == int(re.search(r":(\d+)/", address)[1])
-    assert not server._record().exists() and address not in capsys.readouterr().out
+    assert not server._record(PAGE).exists() and address not in capsys.readouterr().out
 
 
 def test_the_address_is_printed_when_no_browser_opens(no_timer, project, monkeypatch, capsys):
@@ -296,18 +134,6 @@ def test_the_address_is_printed_when_no_browser_opens(no_timer, project, monkeyp
     monkeypatch.setattr(window, "show", lambda *a, **k: pytest.fail("asked not to open") if k else False)
     assert cli.main(["ui", "--no-open"]) == 0
     assert "/#enter=" in capsys.readouterr().out
-
-
-def test_an_app_window_when_there_is_a_browser_for_it(monkeypatch):
-    started, opened = [], []
-    monkeypatch.setattr(window.subprocess, "Popen", lambda command, **k: started.append(command))
-    monkeypatch.setattr(window.webbrowser, "open", lambda address: opened.append(address) or True)
-    monkeypatch.setattr(window, "in_wsl", lambda: False)
-    monkeypatch.setattr(window, "app_browser", lambda: "chrome")
-    assert window.show("http://x/") and started == [["chrome", "--app=http://x/"]]
-    assert window.show("http://y/", app=False) and opened == ["http://y/"]
-    monkeypatch.setattr(window, "app_browser", lambda: None)
-    assert window.show("http://z/") and opened[-1] == "http://z/"
 
 
 # sessions
@@ -321,7 +147,7 @@ def two(project):
 
 def test_the_state_shows_who_holds_and_who_wants(api, project):
     two(project)
-    now = api.state({})
+    now = api.now({})
     assert now["project"] == api.start["key"] and now["projects"][0] == {"key": now["project"], "name": "shop-api", "sessions": 2, "wants": 1}
     assert [s["name"] for s in now["sessions"]] == ["claude-7f3a", "web"]
     assert now["sessions"][1]["claims"][0]["path"] == "src" and now["sessions"][1]["claims"][0]["reason"] == "delivery costs"
@@ -338,7 +164,7 @@ def test_the_state_never_holds_a_key(live, project):
 def test_releasing_a_file_gives_it_to_whoever_asks_next(api, project):
     a, b = two(project)
     api.free({"project": api.start["key"], "name": "web", "path": "src"})
-    now = api.state({})
+    now = api.now({})
     assert now["wants"] == [] and len(now["sessions"]) == 2
     assert coord.claim(b, ["src/cart.py"])["claimed"] == ["src/cart.py"]
     with pytest.raises(Refused, match="no longer holds"):
@@ -353,13 +179,22 @@ def test_pause_stop_and_letting_back_in(api, project):
     a, _ = two(project)
     here = {"project": api.start["key"]}
     api.pause({**here, "on": True})
-    assert api.state({})["paused"] is True
+    assert api.now({})["paused"] is True
     api.pause({**here, "on": False})
     api.stop({**here, "name": "web"})
-    now = api.state({})
+    now = api.now({})
     assert (now["paused"], now["stopped"], [s["name"] for s in now["sessions"]]) == (False, ["web"], ["claude-7f3a"])
     with pytest.raises(Refused, match="no session named"):
         api.stop({**here, "name": "web"})
+
+
+def test_a_session_is_erased(api, project):
+    two(project)
+    here = {"project": api.start["key"], "name": "web"}
+    api.purge(here)
+    assert "web" not in json.dumps([api.now({})["sessions"], api.log(here)["entries"]])
+    with pytest.raises(Refused, match="nothing is kept"):
+        api.purge(here)
 
 
 def test_only_projects_that_are_known(api, tmp_path):
@@ -368,13 +203,13 @@ def test_only_projects_that_are_known(api, tmp_path):
             api.log({"project": key})
         with pytest.raises(Refused, match="does not know"):
             api.pause({"project": key, "on": True})
-    assert api.state({"project": "c:/windows"})["project"] == api.start["key"]
+    assert api.now({"project": "c:/windows"})["project"] == api.start["key"]
 
 
 def test_a_project_elsewhere_is_shown_when_this_folder_is_none(tmp_path, project):
     two(project)
     (tmp_path / "loose").mkdir()
-    now = Api(tmp_path / "loose").state({})
+    now = Api(tmp_path / "loose").now({})
     assert now["project"] == coord.project_key(project) and [p["name"] for p in now["projects"]] == ["shop-api"]
 
 
@@ -400,7 +235,7 @@ def test_a_broken_state_is_said_and_the_page_still_works(api, monkeypatch):
         raise coord.CoordError("could not read the coord state")
 
     monkeypatch.setattr(coord, "overview", broken)
-    now = api.state({})
+    now = api.now({})
     assert now["problem"] == "could not read the coord state" and now["sessions"] == [] and now["machine"]
 
 
@@ -446,17 +281,17 @@ def test_a_command_held_back_can_be_let_through_once(api, monkeypatch):
                                            "tool_input": {"command": "npm run build"}}))
         return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out else "go"
 
-    assert [attempt(), attempt()] == ["deny", "deny"] and api.state({})["machine"]["held"] == []
+    assert [attempt(), attempt()] == ["deny", "deny"] and api.now({})["machine"]["held"] == []
     assert attempt() == "deny"
-    held = api.state({})["machine"]["held"]
+    held = api.now({})["machine"]["held"]
     assert [h["count"] for h in held] == [3] and "npm" not in json.dumps(held)
     api.allow({"id": held[0]["id"]})
-    assert api.state({})["machine"]["held"] == []
+    assert api.now({})["machine"]["held"] == []
     assert [attempt(), attempt()] == ["go", "deny"]   # once
-    assert [attempt(), attempt(), attempt()] == ["deny", "deny", "ask"] and api.state({})["machine"]["held"]
+    assert [attempt(), attempt(), attempt()] == ["deny", "deny", "ask"] and api.now({})["machine"]["held"]
     gate.claude_code(json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t", "session_id": "s", "duration_ms": 9,
                                  "tool_input": {"command": "npm run build"}}))
-    assert api.state({})["machine"]["held"] == []   # the user said yes in Claude Code, so there is nothing left to decide
+    assert api.now({})["machine"]["held"] == []   # the user said yes in Claude Code, so there is nothing left to decide
     with pytest.raises(Refused, match="no longer waiting"):
         api.allow({"id": "made-up"})
 
@@ -599,6 +434,26 @@ def test_an_own_agent_is_saved_and_given_to_the_ai_tools(api):
     assert [c["kind"] for c in config.load_manifest()["changes"]] == ["agent"]   # so that uninstall takes it out again
 
 
+# notes
+
+def test_the_notes_are_those_of_the_second_brain_while_memory_is_on(live):
+    from second_brain.settings import load
+    from second_brain.ui.api import NotesApi
+
+    status, answer, _ = ask(live, "/api/notes")
+    assert status == 409 and "Memory is off" in answer["error"]
+    api = live.api
+    api.feature({"id": "memory", "on": True})
+    assert set(NOTES) == set(NotesApi(load(config.load_settings())).routes)
+    made = ask(live, "/api/note/add", {"title": "Deploy on Fridays", "body": "Never.", "project": ""})[1]
+    assert [n["title"] for n in ask(live, "/api/notes?q=fridays")[1]["items"]] == ["Deploy on Fridays"]
+    assert ask(live, f"/api/note?id={made['id']}")[1]["body"].strip() == "Never."
+    ask(live, "/api/note/forget", {"id": made["id"]})
+    assert ask(live, "/api/notes")[1]["forgotten"] == 1
+    api.feature({"id": "memory", "on": False})
+    assert ask(live, "/api/notes")[0] == 409
+
+
 # settings
 
 @pytest.fixture
@@ -620,10 +475,11 @@ def test_features_cost_what_doctor_measures(api):
     assert found["skills"]["tokens"] == mcp_tokens() and found["memory"]["tokens"] == mcp_tokens(memory=True) - mcp_tokens()
     parts = sum(found[name]["tokens"] for name in ("skills", "memory", "coord"))
     assert abs(parts - mcp_tokens(memory=True, coord=True)) <= 2   # each part is rounded up
-    assert [i for i, f in found.items() if f["on"]] == ["skills"]
+    assert [i for i, f in found.items() if f["on"]] == ["skills"] and found["hints"]["each"] > 50
 
 
-@pytest.mark.parametrize("name, event", [("coord", "SessionStart"), ("gate", "PostToolUse"), ("compact", "PreCompact")])
+@pytest.mark.parametrize("name, event", [("coord", "SessionStart"), ("gate", "PostToolUse"), ("compact", "PreCompact"),
+                                         ("hints", "UserPromptSubmit")])
 def test_a_feature_turns_on_with_its_hooks_and_off_again(api, claude, name, event):
     api.feature({"id": name, "on": True})
     assert features(api)[name]["on"] is True and not features(api)[name].get("missing")
@@ -632,6 +488,34 @@ def test_a_feature_turns_on_with_its_hooks_and_off_again(api, claude, name, even
     assert features(api)[name]["on"] is False
     install.uninstall(delete_data=False)
     assert json.loads(claude.read_text(encoding="utf-8")) == {}
+
+
+def test_hints_that_were_turned_off_stay_off_when_claude_code_is_connected_again(api, claude, monkeypatch):
+    monkeypatch.setattr(install, "mcp_steps", lambda home, exe: [])
+    api.feature({"id": "compact", "on": True})
+    api.connect({"tool": "Claude Code"})
+    api.feature({"id": "hints", "on": False})
+    api.disconnect({"tool": "Claude Code"})
+    api.connect({"tool": "Claude Code"})
+    assert list(json.loads(claude.read_text(encoding="utf-8"))["hooks"]) == ["PreCompact"]
+
+
+def test_the_librarys_agents_come_and_go_but_never_your_own(api, claude):
+    from titrate.agents import discover
+
+    folder, names = claude.parent / "agents", {a.name for a in discover(mine=False)}
+    first, second = sorted(names)[:2]
+    folder.mkdir()
+    (folder / f"{first}.md").write_text("mine", encoding="utf-8")
+    api.save({"kind": "agent", "name": "release-helper", "description": "Checks a release. Use before tagging.", "body": "Check it.", "tools": ["read"]})
+    api.share_agent({"name": "release-helper"})
+    assert features(api)["agents"]["on"] is False   # one of your own does not count
+    answer = api.feature({"id": "agents", "on": True})
+    assert answer["warn"] and answer["note"].startswith("1 were left out") and features(api)["agents"]["on"]
+    assert {p.stem for p in folder.glob("*.md")} == names | {"release-helper"}
+    (folder / f"{second}.md").write_text("changed by me", encoding="utf-8")
+    assert "1 that you changed" in api.feature({"id": "agents", "on": False})["note"]
+    assert {p.stem for p in folder.glob("*.md")} == {first, second, "release-helper"} and not features(api)["agents"]["on"]
 
 
 def test_a_feature_without_claude_code_says_so(api):

@@ -35,7 +35,7 @@ Claude Code limits its own list to 1% of the model's context window. What does n
 - **Protection from overload**, optional: when several sessions run builds and tests at once, Titrate holds commands back while your computer is nearly out of memory. Automatic in Claude Code, and `titrate run` for everything else.
 - **A guard for risky commands**, optional, in Claude Code: commands that match your rules are stopped. A safety net for mistakes, not a security boundary.
 - **A cheaper model for simple chores**, optional: hand them to a hosted or local model you choose.
-- **A dashboard**: `titrate dashboard` shows who is at work, which files each session holds and what every feature costs, and lets you decide when two want the same file.
+- **A dashboard**: `titrate dashboard` shows who is at work, which files each session holds and what every feature costs, lets you decide when two want the same file, and opens the notes your AI tools keep.
 - **A VS Code extension**: the [Titrate extension](https://marketplace.visualstudio.com/items?itemName=invincible2511.titrate) shows your AI sessions and their files beside your code, and searches skills and notes.
 - **Measured accuracy**, guarded by tests that fail if a release gets worse.
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
@@ -79,7 +79,7 @@ Then type `titrate` to set it up. The plugin needs no setup.
 
 ```bash
 titrate                                                     # home screen: how things stand, and a menu
-titrate dashboard                                           # sessions, skills and settings in a window
+titrate dashboard                                           # sessions, skills, notes and settings in a window
 titrate find "help me write a firm email to my landlord"   # which skill a request would load
 titrate list --role teacher                                 # the skills in one pack
 titrate memory on                                           # keep notes your AI tools can find
@@ -111,4 +111,4 @@ Bug reports, wrong-skill reports and pull requests are welcome: see [Contributin
 
 ## Licence
 
-Code: [MIT](https://github.com/invincible2511/titrate/blob/main/LICENSE). Bundled skills keep the licences recorded in ai-skills-library: original skills CC BY 4.0, curated skills their upstream MIT or Apache-2.0 licences. The dashboard carries Preact (MIT), htm (Apache-2.0) and the Atkinson Hyperlegible Next typeface (OFL-1.1).
+Code: [MIT](https://github.com/invincible2511/titrate/blob/main/LICENSE). Bundled skills keep the licences recorded in ai-skills-library: original skills CC BY 4.0, curated skills their upstream MIT or Apache-2.0 licences.

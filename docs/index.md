@@ -22,7 +22,7 @@ See it [in one picture](concepts/how-it-works.md), or read [when you do not need
 - **Teamwork.** AI sessions in one project see each other, claim files, leave messages and hand work over. A session is warned when another one holds a file. [Work in several sessions](how-to/work-in-several-sessions.md)
 - **Protection.** When several sessions run builds and tests at once, a gate holds commands back while your computer is nearly out of memory. [Keep heavy commands in check](how-to/protect-your-machine.md). In Claude Code, a guard also stops commands that match [your own rules](how-to/connect-claude-code.md#guard-risky-commands).
 - **A cheaper model for simple chores**, hosted or local, so your main model does not have to read every file. [Use the model ladder](how-to/use-the-model-ladder.md)
-- **A dashboard** of your sessions, skills and settings in one window. [Use the dashboard](how-to/use-the-dashboard.md)
+- **A dashboard** of your sessions, skills, notes and settings in one window. [Use the dashboard](how-to/use-the-dashboard.md)
 - **It works with your tools.** A hook for Claude Code, and an MCP server for Cursor, VS Code, OpenCode, Claude Desktop, Windsurf, Gemini CLI, Codex and any other MCP client.
 - **You can see what it costs.** `titrate doctor` shows the tokens each way of using Titrate takes and where it is connected.
 - **It stays on your computer.** No account and no telemetry. Titrate sends nothing anywhere, unless you set up the optional [model ladder](how-to/use-the-model-ladder.md). [Privacy and your data](concepts/privacy-and-data.md)

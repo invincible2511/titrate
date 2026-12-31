@@ -7,9 +7,10 @@ import json
 import os
 import sys
 
+from second_brain.look import paint, person
+
 import titrate
 
-from .look import paint, person
 from .skills import CURATED, discover, roles
 
 HTTP_PORT = 8766  # `titrate mcp --http`
@@ -178,25 +179,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def cmd_ui(args: argparse.Namespace) -> int:
     from pathlib import Path
 
-    from .ui import server, window
+    from second_brain.ui import server, window
+
+    from .ui.api import PAGE, Api
 
     def show(address: str) -> None:
         if args.no_open or not window.show(address, app=not args.browser):
-            print(f"Open this address within two minutes. It works once: {address}")
+            print(f"Open this address within two minutes. It works once: {address}", flush=True)
 
-    address = server.running() if args.port is None else None
+    api = Api(Path.cwd())
+    address = server.running(PAGE, api.state) if args.port is None else None
     if address:
         print("The dashboard is open already.")
         show(address)
         return 0
     try:
-        started = server.start(Path.cwd(), args.port)
+        started = server.start(PAGE, api, args.port)
     except OSError as exc:
         print(f"titrate: port {args.port} cannot be used: {exc.strerror or exc}", file=sys.stderr)
         return 2
-    show(started.address())
     print("The dashboard is running. Close it with Ctrl+C; it also stops half an hour after its page is closed.", flush=True)
-    server.serve(started)
+    server.serve(started, lambda: show(started.address()))
     return 0
 
 
@@ -425,18 +428,22 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
             return 1
     for line in uninstall(delete_data=delete, delete_notes=notes):
         print(line)
-    from .program import way
+    from second_brain.program import way
 
-    remove = way()["remove"]
+    from .install import program
+
+    remove = way(program())["remove"]
     if remove:
         print(f"Your AI tools no longer use Titrate. To remove the program too, close them and run: {remove}")
     return 0
 
 
 def cmd_update(args: argparse.Namespace) -> int:
-    from .program import update
+    from second_brain.program import update
 
-    return update(lambda: args.yes or sys.stdin.isatty() and _ask_yes("Go ahead?"))
+    from .install import program
+
+    return update(program(), lambda: args.yes or sys.stdin.isatty() and _ask_yes("Go ahead?"))
 
 
 def cmd_home(parser: argparse.ArgumentParser) -> int:

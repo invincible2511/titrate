@@ -9,7 +9,7 @@ import os
 import shutil
 import sys
 
-from .look import mark, paint, redraws
+from second_brain.look import mark, paint, redraws
 
 UP, DOWN, ENTER, SPACE = "up", "down", "enter", "space"
 

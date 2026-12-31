@@ -5,10 +5,24 @@ from __future__ import annotations
 
 import sys
 
+STEP_ASIDE = 6.0   # seconds; Claude Code stops these hooks after 10, and starting Python takes some of that
+
+
+def _end_in_time(seconds: float) -> None:
+    """On an overloaded computer the message goes on without the hook. Files are replaced whole and the system lets go of
+    locks, so ending at any point leaves nothing broken. `_thread`, because threading takes time to load."""
+    import _thread
+    import os
+    import time
+
+    _thread.start_new_thread(lambda: (time.sleep(seconds), os._exit(0)), ())
+
 
 def main() -> int:
     args = sys.argv[1:]
     if args[:2] == ["hook", "claude-code"] and not {"-h", "--help"} & set(args):
+        if args[2:] in ([], ["coord"]):   # the gate may wait for room, and nobody types while a session is compacted
+            _end_in_time(STEP_ASIDE)
         if len(args) == 2:   # the hook on every message
             from .quick import run as answer
 

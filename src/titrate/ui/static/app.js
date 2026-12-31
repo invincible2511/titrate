@@ -1,26 +1,35 @@
 // The frame around every page: sidebar, live state, command search, messages and questions.
 import { html, render, useCallback, useEffect, useMemo, useRef, useState } from "/preact-htm.js";
-import { Action, Dialog, Icon, called, cx, enter, get, layers, learn, number, plural, post, total, useKept, who } from "/lib.js";
+import { Action, Dialog, Icon, cx, enter, get, number, plural, post, useKept } from "/lib.js";
+import { called, layers, learn, total, who } from "/parts.js";
+import { Ask, Gone, THEMES, Theme, Toasts, keep, saved, useTheme, useToasts } from "/frame.js";
+import { Notes, useNotes } from "/notes.js";
 import { Bench } from "/bench.js";
 import { Log } from "/log.js";
 import { Skills } from "/skills.js";
 import { Settings } from "/settings.js";
 
-const PAGES = [["bench", "Sessions", Bench], ["log", "Log", Log], ["skills", "Skills", Skills], ["settings", "Settings", Settings]];
-const POLL = 2000, POLL_HIDDEN = 45000;
-const THEMES = { auto: ["light", "Colours follow your system"], light: ["dark", "Light colours"], dark: ["auto", "Dark colours"] };
-const saved = (key, other) => { try { return localStorage.getItem(key) || other; } catch { return other; } };
-const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private window: it lasts until the page closes */ } };
-const page = () => { const [name, rest] = location.hash.slice(1).split("/"); return [PAGES.some(([id]) => id === name) ? name : "bench", decodeURIComponent(rest || "")]; };
-
-function useTheme() {
-  const [theme, set] = useState(saved("titrate-theme", "auto"));
-  useEffect(() => {
-    if (theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
-    keep("titrate-theme", theme);
-  }, [theme]);
-  return [theme, set];
+// The notes window of the second brain, inside the dashboard. While memory is off there is nothing to show.
+function OpenNotes({ rest, say, ask, heading }) {
+  const [project, set] = useState(saved("notes-project", "")), notes = useNotes(project, say), { data } = notes;
+  const choose = (e) => { keep("notes-project", e.target.value); set(e.target.value); };
+  return html`<${Notes} base="notes" notes=${notes} rest=${rest} say=${say} ask=${ask} heading=${heading} projects=${data && html`<div class="places">
+    <label class="choose"><span class="sr">Project</span><select value=${data.project} onChange=${choose}><option value="">All notes</option>${data.projects.map((p) => html`<option key=${p.id} value=${p.id}>${p.name} (${p.notes})</option>`)}</select></label>
+    ${data.forgotten > 0 && html`<a href="#notes/forgotten">Forgotten notes (${data.forgotten})</a>`}</div>`} />`;
 }
+
+function NotesPage({ settings, attempt, ...shared }) {
+  const memory = settings.data?.features.find((f) => f.id === "memory");
+  if (memory?.on) return html`<${OpenNotes} ...${shared} />`;
+  const start = () => settings.during(() => attempt(() => post("/api/feature", { id: "memory", on: true })));
+  return html`<header class="bar"><h1 ref=${shared.heading} tabindex="-1">Notes</h1></header><div class="scroll pane">${memory ? html`<section class="start"><h2>Memory is off</h2>
+    <p>With memory on, your AI tools save decisions as notes on this computer and find them again later. Here you can read, change and add them.</p>
+    <${Action} class="btn main" run=${start}>Turn on memory<//></section>` : html`<div class="wait" aria-busy="true"><i></i><i></i></div>`}</div>`;
+}
+
+const PAGES = [["bench", "Sessions", Bench], ["log", "Log", Log], ["skills", "Skills", Skills], ["notes", "Notes", NotesPage], ["settings", "Settings", Settings]];
+const POLL = 2000, POLL_HIDDEN = 45000;
+const page = () => { const [name, rest] = location.hash.slice(1).split("/"); return [PAGES.some(([id]) => id === name) ? name : "bench", decodeURIComponent(rest || "")]; };
 
 // Asks for the state every two seconds, and seldom while the page is out of sight.
 function useLive(project) {
@@ -51,17 +60,6 @@ function useLive(project) {
   return [state, lost, ask];
 }
 
-function useToasts() {
-  const [items, set] = useState([]), n = useRef(0);
-  const say = useCallback((text, kind = "") => {
-    if (!text) return;
-    const id = ++n.current;
-    set((all) => { const rest = all.filter((t) => t.text !== text); return [...rest.filter((t) => t.kind === "bad").slice(-3), ...rest.filter((t) => t.kind !== "bad").slice(-2), { id, text, kind }]; });
-    if (kind !== "bad") setTimeout(() => set((all) => all.filter((t) => t.id !== id)), 5000);   // what went wrong stays until it is read
-  }, []);
-  return [items, say, (id) => set((all) => all.filter((t) => t.id !== id))];
-}
-
 function Command({ close, items }) {
   const [text, setText] = useState(""), [at, setAt] = useState(0), rows = useRef();
   const found = useMemo(() => {
@@ -86,13 +84,6 @@ function Command({ close, items }) {
       <p class=${found.length ? "sr" : "none"} role="status">${found.length ? "" : `Nothing matches “${text}”.`}</p></div><//>`;
 }
 
-function Ask({ question, close }) {
-  return html`<${Dialog} label=${question.title} close=${close}>
-    <h2>${question.title}</h2><p>${question.text}</p>
-    <div class="acts end"><button class="btn quiet" onClick=${close}>Cancel</button>
-      <${Action} class="btn need" autofocus run=${async () => { await question.run(); close(); }}>${question.yes}<//></div><//>`;
-}
-
 // The standing cost in small: one layer for each feature that adds tokens.
 function Cost({ settings }) {
   if (!settings?.measured) return null;
@@ -105,13 +96,6 @@ function Cost({ settings }) {
 // On a narrow screen the list of projects has no room, so this takes its place.
 const Projects = ({ state, choose }) => state && state.projects.length > 1 && html`<label class="only-narrow choose"><span class="sr">Project</span>
   <select value=${state.project} onChange=${(e) => choose(e.target.value)}>${state.projects.map((p) => html`<option key=${p.key} value=${p.key}>${p.name}${p.wants ? " (needs you)" : ""}</option>`)}</select></label>`;
-
-function Gone({ why }) {
-  return html`<div class="gone"><img src="/logo.svg" width="56" height="56" alt="" />
-    <h1>${why === "locked" ? "Open the dashboard from a terminal" : "The dashboard has stopped"}</h1>
-    <p>${why === "locked" ? "For your safety, this page only works in the window that Titrate opened." : "It stops by itself after half an hour without a page open."} Start it with:</p>
-    <code>titrate dashboard</code></div>`;
-}
 
 function App() {
   const [[name, rest], setPage] = useState(page()), [project, setProject] = useState(saved("titrate-project", ""));
@@ -130,7 +114,8 @@ function App() {
   useEffect(() => { const go = () => setPage(page()); addEventListener("hashchange", go); return () => removeEventListener("hashchange", go); }, []);
   useEffect(() => { if (first.current) first.current = false; else heading.current?.focus({ preventScroll: true }); }, [name]);
   useEffect(() => {
-    const key = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearching((on) => !on); } };
+    const key = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !document.querySelector(".notes")) {   // there it searches the notes
+      e.preventDefault(); setSearching((on) => !on); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
@@ -146,16 +131,19 @@ function App() {
     pause: (on) => change("/api/pause", { project: state.project, on }, on ? "Sharing is paused" : "Sharing goes on"),
     stop: (name) => ask({ title: `Stop ${called(name)}?`, yes: "Stop it", text: "Its files are released, and the other sessions no longer see its messages. The AI tool itself keeps running.",
       run: () => change("/api/stop", { project: state.project, name }, `${called(name)} is stopped`) }),
+    purge: (name) => ask({ title: `Erase ${called(name)}?`, yes: "Erase it", text: "Titrate forgets this session here: its messages, its lines in the log and which hints it was shown. Its files are released. The AI tool and its own history are not touched. This cannot be undone.",
+      run: () => change("/api/purge", { project: state.project, name }, "The session is erased") }),
     free: (name, path) => change("/api/free", { project: state.project, name, path }, `${path} is free`),
     allow: (id) => change("/api/allow", { id }, "It may start the next time its session tries it"),
   };
 
-  if (lost && !state && ["locked", "stopped"].includes(lost)) return html`<${Gone} why=${lost} />`;
+  if (lost && !state && ["locked", "stopped"].includes(lost)) return html`<${Gone} why=${lost} command="titrate dashboard" />`;
   const commands = searching ? [
     ...PAGES.map(([id, title]) => ({ name: title, kind: "Page", icon: id, run: () => { location.hash = id; } })),
     ...(state ? [state.paused ? { name: "Resume sharing", kind: "Action", icon: "play", run: () => act.pause(false) }
       : { name: "Pause sharing", kind: "Action", icon: "pause", run: () => act.pause(true) }] : []),
     { name: "New skill", kind: "Action", icon: "plus", run: () => { location.hash = "skills/new-skill"; } },
+    { name: "New note", kind: "Action", icon: "plus", run: () => { location.hash = "notes/new"; } },
     { name: "New agent", kind: "Action", icon: "plus", run: () => { location.hash = "skills/new-agent"; } },
     ...Object.keys(THEMES).map((t) => ({ name: THEMES[t][1], kind: "Action", icon: t, run: () => setTheme(t) })),
     ...(state?.sessions || []).map((s) => ({ name: `Stop ${who(s.name)}`, kind: "Action", icon: "stop", run: () => act.stop(s.name) })),
@@ -176,7 +164,7 @@ function App() {
         <button aria-pressed=${p.key === state.project} title=${p.key} onClick=${() => visit(p.key)}><i class=${cx("live", p.sessions && "on", p.wants && "want")}></i>
           <span>${p.name}${p.wants > 0 && html`<span class="sr">, needs you</span>`}</span>${p.sessions > 0 && html`<small aria-label=${plural(p.sessions, "session")}>${p.sessions}</small>`}</button></li>`)}</ul></div>`}
       <div class="foot"><${Cost} settings=${settings.data} />
-        <button class="theme" title=${THEMES[theme][1]} aria-label=${`${THEMES[theme][1]}. Change`} onClick=${() => setTheme(THEMES[theme][0])}><${Icon} name=${theme} size="18" /><span>${THEMES[theme][1]}</span></button></div>
+        <${Theme} theme=${theme} set=${setTheme} /></div>
     </aside>
     <main class="sheet" id="main">
       ${lost && html`<p class="lost" role="alert"><${Icon} name="warn" />${lost === "stopped" ? html`<span>The dashboard has stopped, so this page is no longer live. Start it again with <code>titrate dashboard</code>.</span>`
@@ -186,10 +174,9 @@ function App() {
     </main>
     ${searching && html`<${Command} items=${commands} close=${() => setSearching(false)} />`}
     ${question && html`<${Ask} question=${question} close=${() => ask(null)} />`}
-    <div class="toasts" role="status" aria-live="polite">${toasts.map((t) => html`<div key=${t.id} class=${cx("toast", t.kind)}>
-      <${Icon} name=${t.kind === "bad" ? "warn" : "check"} size="18" /><span>${t.text}</span><button aria-label="Dismiss" onClick=${() => unsay(t.id)}><${Icon} name="close" size="16" /></button></div>`)}</div>
+    <${Toasts} items=${toasts} drop=${unsay} />
   </div>`;
 }
 
 const root = document.getElementById("app");
-enter().then((ok) => render(ok ? html`<${App} />` : html`<${Gone} why="locked" />`, root));
+enter("#bench").then((ok) => render(ok ? html`<${App} />` : html`<${Gone} why="locked" command="titrate dashboard" />`, root));

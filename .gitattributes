@@ -4,4 +4,3 @@
 *.ico binary
 *.zip binary
 *.woff2 binary
-src/titrate/ui/static/preact-htm.js linguist-vendored -text

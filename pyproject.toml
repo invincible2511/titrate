@@ -9,10 +9,9 @@ description = "The free, open source toolkit that finds the right skill for a ta
 readme = "README.md"
 requires-python = ">=3.11"
 # Code is MIT. Bundled skills come from ai-skills-library: original text CC BY 4.0, curated skills MIT or Apache-2.0.
-# The dashboard carries Preact (MIT), htm (Apache-2.0) and the Atkinson Hyperlegible Next typeface (OFL-1.1).
-license = "MIT AND CC-BY-4.0 AND Apache-2.0 AND OFL-1.1"
+license = "MIT AND CC-BY-4.0 AND Apache-2.0"
 license-files = [
-    "LICENSE", "src/titrate/ui/static/LICENSES.txt", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md",
+    "LICENSE", "library/LICENSE-CONTENT", "library/THIRD_PARTY_NOTICES.md",
     "library/curated/**/LICENSE*", "library/curated/**/NOTICE*",
 ]
 authors = [{ name = "Ajinkya Ashokrao Pawar" }]
@@ -30,7 +29,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 # The memory is the second brain package; below 0.2, because Titrate uses its inner parts too.
-dependencies = ["PyYAML>=6", "mcp>=1.30,<2", "titrate-second-brain>=0.1.1,<0.2"]
+dependencies = ["PyYAML>=6", "mcp>=1.30,<2", "titrate-second-brain>=0.2.0,<0.3"]
 
 [project.optional-dependencies]
 mcp = []   # part of every install since 0.9.0; the name stays, so older commands with [mcp] keep working

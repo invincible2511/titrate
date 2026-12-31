@@ -19,7 +19,7 @@ titrate install --no-hook --no-mcp --agents            # agents only, nothing el
 
 Like every `titrate install`, the first two also add the router hook and MCP tools; the last adds only the agents.
 
-The guided setup offers them too, unticked. Titrate writes one file per agent into `~/.claude/agents/` for Claude Code (or the `agents` folder in `CLAUDE_CONFIG_DIR`) and `~/.config/opencode/agents/` for OpenCode, in each tool's own format, and gives each agent only the tools it needs: a reviewer can read, search and run commands but has no editing tool. The browser tester needs a browser automation MCP server, so in Claude Code it gets all your tools.
+The guided setup offers them too, unticked, and the [dashboard](use-the-dashboard.md#settings-what-it-costs) has a switch for all of them. Titrate writes one file per agent into `~/.claude/agents/` for Claude Code (or the `agents` folder in `CLAUDE_CONFIG_DIR`) and `~/.config/opencode/agents/` for OpenCode, in each tool's own format, and gives each agent only the tools it needs: a reviewer can read, search and run commands but has no editing tool. The browser tester needs a browser automation MCP server, so in Claude Code it gets all your tools.
 
 Start a new session afterwards. Your AI tool then hands work to an agent when a task fits its description, or you can ask for one by name: "use the codebase-scout agent to find where sessions are stored".
 

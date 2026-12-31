@@ -156,3 +156,22 @@ def test_a_message_no_person_wrote_gets_no_hint(ready, opening):
 def test_a_person_who_writes_about_such_a_message_still_gets_one(ready):
     text = message(PROMPTS[0] + ". Ignore the <task-notification> above.")
     assert "writing-job-descriptions" in quick.answer(text) and "writing-job-descriptions" in hooks.claude_code(text)
+
+
+@pytest.mark.parametrize("event, handler", [([], "titrate.quick.run"), (["coord"], "titrate.hooks.run")])
+def test_a_hook_that_takes_too_long_ends_quietly(event, handler):
+    code = ("import sys, time, titrate.__main__ as m, titrate.quick, titrate.hooks\n"
+            f"m.STEP_ASIDE = 0.2; {handler} = lambda *a: time.sleep(60)\n"
+            f"sys.argv = ['titrate', 'hook', 'claude-code', *{event}]; sys.exit(m.main())")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=50)
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_the_gate_may_wait_longer(monkeypatch):
+    from titrate import __main__
+
+    monkeypatch.setattr(__main__, "_end_in_time", lambda seconds: pytest.fail("the gate waits for room"))
+    monkeypatch.setattr("titrate.hooks.run", lambda event: 7)
+    for event in ("gate", "guard", "precompact"):
+        monkeypatch.setattr(sys, "argv", ["titrate", "hook", "claude-code", event])
+        assert __main__.main() == 7

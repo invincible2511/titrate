@@ -3,8 +3,9 @@
 import io
 
 import pytest
+from second_brain import look
 
-from titrate import ask, look
+from titrate import ask
 
 
 @pytest.fixture
