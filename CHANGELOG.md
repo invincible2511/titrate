@@ -4,6 +4,8 @@ Notable changes to Titrate. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-31
+
 ### Added
 
 - Nine more skills, 129 in all, from version 0.6.0 of the library: two new packs, office administrator and data analyst, and a skill for service level objectives. See [Choose packs](https://invincible2511.github.io/titrate/how-to/choose-packs/).
