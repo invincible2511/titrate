@@ -41,6 +41,10 @@ Claude Code limits its own list to 1% of the model's context window. What does n
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
 - **Private**: no account and no telemetry. Skills and notes are matched on your machine; only the cheaper model, if you set one up, is sent the files you give it.
 
+Two sessions want the same file, and you decide who gets it:
+
+![Two AI sessions want the same file. The dashboard says which one had it first, and one click releases it](https://raw.githubusercontent.com/invincible2511/titrate/main/docs/assets/two-sessions-one-file.gif)
+
 ## Install
 
 One line installs Titrate and sets it up. Choose **Recommended** and you are done; nothing changes until you say yes.
@@ -92,6 +96,8 @@ Try it without installing: `uvx titrate-ai find "plan my week"`. Every command i
 ## How it works
 
 Burette scores each request against every skill's name, description and at least twelve example requests, using word statistics computed on your machine. It suggests a skill only when the match is strong and clearly ahead of the next one, once per session for each skill. A short request can get up to three possible skills instead. When nothing fits, it adds nothing. [How Burette picks a skill](https://invincible2511.github.io/titrate/concepts/how-burette-works/).
+
+![titrate find in a terminal: a request for a firm email finds one skill, a failing test gets two possible ones, and a question about the capital of France needs none](https://raw.githubusercontent.com/invincible2511/titrate/main/docs/assets/find-a-skill.gif)
 
 ## Supported tools
 

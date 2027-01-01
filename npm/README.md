@@ -17,6 +17,10 @@
 - **Safe setup**: changes only the tools you have, backs up every settings file it edits, and `titrate uninstall` removes exactly what it added.
 - **Private**: no account and no telemetry. Skills and notes are matched on your machine; only the cheaper model, if you set one up, is sent the files you give it.
 
+Two sessions want the same file, and you decide who gets it:
+
+![Two AI sessions want the same file. The dashboard says which one had it first, and one click releases it](https://raw.githubusercontent.com/invincible2511/titrate/main/docs/assets/two-sessions-one-file.gif)
+
 ## Use
 
 You need Node.js 18 or later and [uv](https://docs.astral.sh/uv/).
